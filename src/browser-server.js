@@ -355,6 +355,25 @@ const server = http.createServer(async (req, res) => {
   if (env.browser.executablePath) launch.executablePath = env.browser.executablePath;
   else launch.channel = env.browser.channel;
   ctx = await chromium.launchPersistentContext(PROFILE, launch);
+  const seedCookiesFile = process.env.POC_SEED_COOKIES_FILE;
+  if (seedCookiesFile && fs.existsSync(seedCookiesFile)) {
+    try {
+      const existing = await ctx.cookies('https://www.douyin.com');
+      const hasAuth = existing.some((c) => /^(sessionid|sessionid_ss|uid_tt|sid_tt)$/.test(c.name) && c.value);
+      if (!hasAuth) {
+        const seed = JSON.parse(fs.readFileSync(seedCookiesFile, 'utf8'));
+        if (Array.isArray(seed) && seed.length) {
+          try {
+            await ctx.addCookies(seed);
+          } catch (e) {
+            for (const c of seed) {
+              await ctx.addCookies([c]).catch(() => {});
+            }
+          }
+        }
+      }
+    } catch (e) {}
+  }
   page = ctx.pages()[0] || (await ctx.newPage());
   if (POC_CAPTURE_DIR) {
     pocWire(ctx, page);

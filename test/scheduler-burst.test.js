@@ -596,3 +596,36 @@ test('runSchedule switches to weekend random clusters on Saturday when weekendRa
   assert.equal(state.points.reduce((n, p) => n + p.count, 0), 4);
   assert.ok(state.points.every((p) => p.mode === 'random'));
 });
+
+test('runSchedule honors user-adjusted today plan times, skips, and temp points', async () => {
+  const acc = setBurst([{ mode: 'random', from: '09:00', to: '12:00', count: 2 }], { weekendRandomEnabled: false, videoSource: 'recommend' });
+  const cfg = scheduler.runtimeConfig('B1');
+  const d = today();
+  const initial = require('../src/burst').freshState({ day: d, burst: cfg.schedule, nowMs: new Date(`${d}T08:00:00`).getTime() });
+  const custom = require('../src/burst').applyCustomTodayPlan(initial, [
+    { ...initial.points[0], timeHm: '09:40', count: 1, manual: true, status: 'skipped', skippedByUser: true },
+    { id: 'temp_custom_1', mode: 'fixed', origin: 'temp', timeHm: '09:50', count: 1, manual: true },
+  ], { day: d, burst: cfg.schedule, nowMs: new Date(`${d}T09:00:00`).getTime() });
+  repos.saveBurstState(acc.id, custom);
+
+  const sendsBefore = repos.listSends({ accountId: acc.id, limit: 100 }).length;
+  const originalFetch = global.fetch;
+  const originalSend = apiSender.sendVideo;
+  global.fetch = mockFeed();
+  apiSender.sendVideo = async () => ({ ok: true, serverMessageId: 'server-custom-1' });
+  try {
+    const fixed = new Date(`${d}T09:55:00`);
+    const res = await scheduler.runSchedule(cfg, d, { now: () => fixed });
+    assert.equal(res.done, true);
+    assert.equal(res.sent, 1, 'ran only the non-skipped temp point');
+    assert.equal(res.skipped, 1);
+    assert.equal(repos.listSends({ accountId: acc.id, limit: 100 }).length, sendsBefore + 1);
+    const saved = repos.getBurstState(acc.id);
+    assert.equal(saved.customized, true);
+    assert.equal(saved.points[0].status, 'skipped');
+    assert.equal(saved.points[1].status, 'done');
+  } finally {
+    global.fetch = originalFetch;
+    apiSender.sendVideo = originalSend;
+  }
+});

@@ -25,6 +25,18 @@ const aiActions = require('./ai/actions');
 const aiPools = require('./ai/pools');
 const dbConfig = require('./db-config');
 
+const apiRefreshJobs = new Map();
+
+function lastErrorLine(text) {
+  const lines = String(text || '')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  if (!lines.length) return '';
+  const errLine = [...lines].reverse().find((l) => /^error:/i.test(l));
+  return (errLine || lines[lines.length - 1]).replace(/^error:\s*/i, '');
+}
+
 function settingOn(key, dflt = '1') {
   const value = repos.getSetting(key, dflt);
   return !(value === 0 || value === '0' || value === false);
@@ -95,6 +107,62 @@ function seededRandom(seedStr) {
   };
 }
 
+function ensureTodayPlan(acc, { refreshPending = false, planOverride = null } = {}) {
+  const day = today();
+  const nowMs = Date.now();
+  const plan = planOverride || scheduleFromAccount(acc);
+  const stored = repos.getBurstState(acc.id);
+  const next = refreshPending && stored && stored.day === day
+    ? burstPlanner.refreshPendingPlan(stored, { day, burst: plan, nowMs })
+    : burstPlanner.reconcileState(stored, { day, burst: plan, nowMs });
+  if (!stored || stored.day !== day || stored.updatedAt !== next.updatedAt || !Array.isArray(stored.points)) {
+    repos.saveBurstState(acc.id, next);
+  }
+  return { day, nowMs, plan, state: next };
+}
+
+function formatTodayPlanView(acc, { day, nowMs, plan, state }) {
+  const perSec = burstPlanner.avgPerSec(plan);
+  const points = (Array.isArray(state.points) ? state.points : []).map((p, idx) => {
+    const exp = burstPlanner.expandPointPreview(p, plan, day);
+    const origin = p.origin || (state.weekendMode ? 'weekend' : (p.mode === 'random' ? 'random' : 'fixed'));
+    const rangeLabel = p.from && p.to ? `${p.from}–${p.to}` : (p.origTime || p.time || '');
+    return {
+      id: p.id || `pt_${idx}`,
+      mode: p.mode,
+      origin,
+      manual: !!p.manual,
+      time: p.time || '',
+      from: p.from || '',
+      to: p.to || '',
+      origTime: p.origTime || '',
+      rangeLabel,
+      timeHm: exp.startHm,
+      endHm: exp.endHm,
+      startAt: Number(p.startAt) || exp.startAt,
+      nextAt: p.nextAt ? Number(p.nextAt) : null,
+      count: Math.max(1, Number(p.count) || 1),
+      sent: Math.max(0, Number(p.sent) || 0),
+      status: String(p.status || 'pending'),
+      skippedByUser: !!(p.skippedByUser || p.lastError === 'manual-skip'),
+      lastError: String(p.lastError || ''),
+      perSec: exp.perSec,
+      items: exp.items,
+    };
+  });
+  return {
+    ok: true,
+    account: acc.label,
+    day,
+    nowMs,
+    customized: !!state.customized,
+    weekendMode: !!state.weekendMode,
+    perSec,
+    points,
+    state,
+  };
+}
+
 // Today's schedule progress for the home page. Stale state from another day is ignored here;
 // the scheduler replaces it with a fresh day state.
 function scheduleRuntime(acc, day, plan, sends = []) {
@@ -110,19 +178,27 @@ function scheduleRuntime(acc, day, plan, sends = []) {
   const sourcePoints = live && Array.isArray(live.points) && live.points.length
     ? live.points
     : burstPlanner.resolveDayPoints(day, plan, seededRandom(`${day}:${acc.id}:${plan.totalCount}`));
-  const points = sourcePoints.map((p) => {
-    const sp = byKey.get(triggerKey(p)) || p;
+  const points = sourcePoints.map((p, idx) => {
+    const sp = live ? p : (byKey.get(triggerKey(p)) || p);
     const normalizedSp = sp && sp.status ? sp : null;
+    const startAtVal = normalizedSp ? Number(normalizedSp.startAt) || null : null;
+    const timeHm = startAtVal ? burstPlanner.clockHm(startAtVal) : (p.time || '');
+    const exp = startAtVal ? burstPlanner.expandPointPreview({ ...p, startAt: startAtVal, count: (normalizedSp && normalizedSp.count) || p.count }, plan, day) : null;
     return {
+      id: (normalizedSp && normalizedSp.id) || p.id || `pt_${idx}`,
       mode: p.mode,
+      origin: (normalizedSp && normalizedSp.origin) || p.origin || (weekendActive ? 'weekend' : (p.mode === 'random' ? 'random' : 'fixed')),
+      manual: Boolean(normalizedSp && normalizedSp.manual),
       time: p.time,
       from: p.from,
       to: p.to,
+      timeHm,
+      endHm: exp ? exp.endHm : '',
       label: triggerText(p, normalizedSp),
       count: Math.max(1, Number((normalizedSp && normalizedSp.count) || p.count) || 1),
       sent: normalizedSp ? Math.max(0, Number(normalizedSp.sent) || 0) : 0,
       status: normalizedSp ? String(normalizedSp.status || 'pending') : 'pending',
-      startAt: normalizedSp ? Number(normalizedSp.startAt) || null : null,
+      startAt: startAtVal,
       nextAt: normalizedSp ? Number(normalizedSp.nextAt) || null : null,
       lastError: normalizedSp ? String(normalizedSp.lastError || '') : '',
     };
@@ -165,7 +241,12 @@ function scheduleRuntime(acc, day, plan, sends = []) {
     }
   }
   const timeline = points.map((p) => ({
-    time: p.status === 'running' && p.nextAt ? clockLabel(p.nextAt) : p.label,
+    id: p.id,
+    time: p.status === 'running' && p.nextAt ? clockLabel(p.nextAt) : (p.timeHm ? `${p.timeHm} ×${p.count}` : p.label),
+    timeHm: p.timeHm || p.time || '',
+    count: p.count,
+    manual: !!p.manual,
+    origin: p.origin,
     status: mapTriggerStatus(p.status, p.lastError),
     reason: p.lastError || '',
   }));
@@ -1401,20 +1482,52 @@ function startServer({ host = env.dashboard.host, port = env.dashboard.port } = 
           videoSource: repos.getAccountSetting(acc.id, 'videoSource', 'pool'),
           autoRefresh: settingOn('apiAutoRefresh'),
           maxAgeHours: apiSession.DEFAULT_MAX_AGE_HOURS,
+          refreshJob: apiRefreshJobs.get(acc.label) || null,
         });
       }
       if (u.pathname === '/api/api-session/refresh' && req.method === 'POST') {
         try {
           const label = currentAccount().label;
+          const prevJob = apiRefreshJobs.get(label);
+          if (prevJob && prevJob.running) {
+            return send(res, 409, { ok: false, error: '当前账户正在刷新会话，请稍候…' });
+          }
+          const job = { running: true, startedAt: new Date().toISOString(), finishedAt: null, ok: null, error: null };
+          apiRefreshJobs.set(label, job);
           const child = spawn(process.execPath, [path.join(env.ROOT, 'src', 'index.js'), 'api:export', '--account', label], {
             cwd: env.ROOT,
             env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
             detached: true,
-            stdio: 'ignore',
+            stdio: ['ignore', 'pipe', 'pipe'],
             windowsHide: true,
           });
+          let output = '';
+          const collect = (chunk) => {
+            output += chunk;
+            if (output.length > 8000) output = output.slice(-8000);
+          };
+          if (child.stdout) child.stdout.on('data', collect);
+          if (child.stderr) child.stderr.on('data', collect);
+          child.on('error', (err) => {
+            apiRefreshJobs.set(label, {
+              ...job,
+              running: false,
+              finishedAt: new Date().toISOString(),
+              ok: false,
+              error: (err && err.message ? err.message : String(err)).split('\n')[0],
+            });
+          });
+          child.on('exit', (code) => {
+            apiRefreshJobs.set(label, {
+              ...job,
+              running: false,
+              finishedAt: new Date().toISOString(),
+              ok: code === 0,
+              error: code === 0 ? null : (lastErrorLine(output) || `导出退出（code ${code}）`),
+            });
+          });
           child.unref();
-          return send(res, 202, { ok: true, started: true });
+          return send(res, 202, { ok: true, started: true, account: label });
         } catch (e) {
           return send(res, 500, { ok: false, error: e.message.split('\n')[0] });
         }
@@ -2174,12 +2287,98 @@ function startServer({ host = env.dashboard.host, port = env.dashboard.port } = 
         const input = JSON.parse(body || '{}');
         const acc = accountFromInput(input);
         const cfg = sanitize(input);
-        return send(res, 200, { ok: true, config: persist(cfg, acc) });
+        const savedCfg = persist(cfg, acc);
+        let todayPlan = null;
+        if (!slowMail.isLive(repos.getSlowMailState(acc.id))) {
+          const day = today();
+          const existing = repos.getBurstState(acc.id);
+          if (input.generateToday === true || (existing && existing.day === day)) {
+            todayPlan = formatTodayPlanView(acc, ensureTodayPlan(acc, { refreshPending: true }));
+            savedCfg.scheduleState = todayPlan.state;
+          } else {
+            const plan = scheduleFromAccount(acc);
+            const nowMs = Date.now();
+            todayPlan = formatTodayPlanView(acc, {
+              day,
+              nowMs,
+              plan,
+              state: burstPlanner.freshState({ day, burst: plan, nowMs }),
+            });
+          }
+        }
+        return send(res, 200, { ok: true, config: savedCfg, todayPlan });
+      }
+      if (u.pathname === '/api/today/plan' && req.method === 'GET') {
+        const account = u.searchParams.get('account') || '';
+        const acc = accountFromInput({ account });
+        return send(res, 200, formatTodayPlanView(acc, ensureTodayPlan(acc)));
+      }
+      if (u.pathname === '/api/today/plan' && req.method === 'POST') {
+        let body = '';
+        for await (const c of req) body += c;
+        const input = JSON.parse(body || '{}') || {};
+        const acc = accountFromInput(input);
+        const action = String(input.action || 'ensure');
+        const day = today();
+        const nowMs = Date.now();
+        const plan = scheduleFromAccount(acc);
+
+        if (action === 'ensure') {
+          if (slowMail.isLive(repos.getSlowMailState(acc.id)) && input.refreshPending) {
+            return send(res, 409, { ok: false, error: '慢递进行中，先收束再重排今日计划' });
+          }
+          return send(res, 200, formatTodayPlanView(acc, ensureTodayPlan(acc, { refreshPending: !!input.refreshPending })));
+        }
+
+        if (action === 'reroll') {
+          const base = Array.isArray(input.points)
+            ? burstPlanner.applyCustomTodayPlan(repos.getBurstState(acc.id), input.points, { day, burst: plan, nowMs })
+            : ensureTodayPlan(acc).state;
+          const rolled = burstPlanner.rerollTodayPlan(base, {
+            day,
+            burst: plan,
+            nowMs,
+            includeManual: !!input.includeManual,
+            targetId: input.targetId || null,
+          });
+          if (input.persist === true) {
+            if (slowMail.isLive(repos.getSlowMailState(acc.id))) {
+              return send(res, 409, { ok: false, error: '慢递进行中，先收束再调整今日计划' });
+            }
+            repos.saveBurstState(acc.id, rolled.state);
+          }
+          return send(res, 200, {
+            ...formatTodayPlanView(acc, { day, nowMs, plan, state: rolled.state }),
+            changed: rolled.changed,
+            persisted: input.persist === true,
+          });
+        }
+
+        if (action === 'save') {
+          if (slowMail.isLive(repos.getSlowMailState(acc.id))) {
+            return send(res, 409, { ok: false, error: '慢递进行中，先收束再调整今日计划' });
+          }
+          if (!Array.isArray(input.points)) {
+            return send(res, 400, { ok: false, error: '缺少今日时间点列表' });
+          }
+          const nextState = burstPlanner.applyCustomTodayPlan(repos.getBurstState(acc.id), input.points, { day, burst: plan, nowMs });
+          repos.saveBurstState(acc.id, nextState);
+          repos.logEvent('schedule-today-customized', {
+            account: acc.label,
+            day,
+            points: nextState.points.length,
+            total: burstPlanner.counts(nextState).total,
+          });
+          return send(res, 200, { ...formatTodayPlanView(acc, { day, nowMs, plan, state: nextState }), persisted: true });
+        }
+
+        return send(res, 400, { ok: false, error: '未知操作: ' + action });
       }
       if (u.pathname === '/api/preview' && req.method === 'POST') {
         let body = '';
         for await (const c of req) body += c;
-        const cfg = sanitize(JSON.parse(body));
+        const input = JSON.parse(body || '{}');
+        const cfg = sanitize(input);
         const plan = burstPlanner.normalizeConfig({
           points: cfg.schedulePoints,
           minSec: cfg.burstMinSec, maxSec: cfg.burstMaxSec,
@@ -2189,11 +2388,22 @@ function startServer({ host = env.dashboard.host, port = env.dashboard.port } = 
         const est = burstPlanner.estimate(plan);
         const last = est.points[est.points.length - 1];
         const day = today();
+        const nowMs = Date.now();
         const weekendActive = !!(plan.weekendRandom && burstPlanner.isWeekendDay(day));
         const weekendPlan = plan.weekendRandom
           ? { ...plan, points: burstPlanner.weekendClusters(plan) }
           : null;
         const weekendEst = weekendPlan ? burstPlanner.estimate(weekendPlan) : null;
+        let todayPlan = null;
+        try {
+          const acc = accountFromInput(input);
+          const stored = repos.getBurstState(acc.id);
+          const sameLive = stored && stored.day === day && stored.pointsConfigKey === burstPlanner.pointsFingerprint(plan, day);
+          const state = sameLive
+            ? burstPlanner.reconcileState(stored, { day, burst: plan, nowMs })
+            : burstPlanner.refreshPendingPlan(stored, { day, burst: plan, nowMs });
+          todayPlan = formatTodayPlanView(acc, { day, nowMs, plan, state });
+        } catch (e) {}
         return send(res, 200, {
           ok: true,
           mode: 'schedule',
@@ -2207,6 +2417,7 @@ function startServer({ host = env.dashboard.host, port = env.dashboard.port } = 
           weekendActive,
           weekendPoints: weekendEst ? weekendEst.points : [],
           weekendSummary: weekendPlan ? burstPlanner.summary(weekendPlan) : '',
+          todayPlan,
           times: [],
           bands: [],
           allocation: [],

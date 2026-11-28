@@ -4,7 +4,7 @@ const os = require('os');
 const path = require('path');
 const test = require('node:test');
 const assert = require('node:assert');
-const { findFeedUrl, findSearchUrl, findFeedRequest, feedPathHints, isFeedRequestUrl, pickFeedHeaders, chooseExportFriend } = require('../src/api-export');
+const { findFeedUrl, findSearchUrl, findFeedRequest, feedPathHints, isFeedRequestUrl, pickFeedHeaders, chooseExportFriend, normalizeSeedCookies } = require('../src/api-export');
 
 test('findFeedUrl returns the last tab/feed request and ignores other endpoints', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dyf-capture-'));
@@ -80,4 +80,17 @@ test('chooseExportFriend prefers an explicit friend, then enabled friends, then 
   assert.equal(chooseExportFriend({ accountFriend: 'Hime', enabled: [], all: roster }), 'Hime');
   assert.equal(chooseExportFriend({ accountFriend: 'missing', enabled: [], all: roster }), 'Hime');
   assert.equal(chooseExportFriend({}), '');
+});
+
+test('normalizeSeedCookies maps Electron cookies for Playwright addCookies', () => {
+  const out = normalizeSeedCookies([
+    { name: 'sessionid', value: 'abc', domain: '.douyin.com', path: '/', expires: 1800000000, httpOnly: true, secure: true, sameSite: 'no_restriction' },
+    { name: 'ttwid', value: 'xyz', domain: '.douyin.com', expires: -1, sameSite: 'unspecified' },
+    { name: '', value: 'bad', domain: '.douyin.com' },
+  ]);
+  assert.equal(out.length, 2);
+  assert.equal(out[0].sameSite, 'None');
+  assert.equal(out[0].expires, 1800000000);
+  assert.equal(out[1].sameSite, undefined);
+  assert.equal(out[1].expires, undefined);
 });

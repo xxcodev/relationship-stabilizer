@@ -313,3 +313,79 @@ test('weekendRandom swaps weekday schedule for concentrated random clusters on S
   assert.equal(monState.weekendMode, false);
   assert.deepEqual(monState.points.map((p) => p.time), ['09:00', '18:00']);
 });
+
+test('applyCustomTodayPlan locks dragged times, protects done points, and preserves custom points across reconcileState', () => {
+  const plan = burst.normalizeConfig({
+    points: [
+      { mode: 'fixed', time: '09:00', count: 2 },
+      { mode: 'random', from: '12:00', to: '14:00', count: 3 },
+    ],
+    minSec: 15, maxSec: 45, floor: true, fallbackSec: 20,
+  });
+  const initial = burst.freshState({ day: DAY, burst: plan, nowMs: at('08:00'), random: seeded(5) });
+  initial.points[0] = { ...initial.points[0], sent: 2, status: 'done', nextAt: null };
+  burst.settleState(initial);
+
+  // User drags the random range point to 13:15 (even tries to alter the done point -> must stay protected)
+  // and adds a temporary point at 20:30.
+  const customized = burst.applyCustomTodayPlan(initial, [
+    { id: initial.points[0].id, mode: 'fixed', timeHm: '10:00', count: 9, status: 'pending' },
+    { id: initial.points[1].id, mode: 'random', from: '12:00', to: '14:00', timeHm: '13:15', count: 2, manual: true },
+    { id: 'temp_1', mode: 'fixed', origin: 'temp', timeHm: '20:30', count: 1, manual: true },
+  ], { day: DAY, burst: plan, nowMs: at('10:00') });
+
+  assert.equal(customized.customized, true);
+  assert.equal(customized.points.length, 3);
+  assert.equal(customized.points[0].status, 'done');
+  assert.equal(customized.points[0].count, 2, 'done trigger cannot be modified');
+  assert.equal(customized.points[0].startAt, at('09:00'));
+
+  assert.equal(customized.points[1].startAt, at('13:15'));
+  assert.equal(customized.points[1].count, 2);
+  assert.equal(customized.points[1].manual, true);
+  assert.equal(customized.points[1].from, '12:00');
+  assert.equal(customized.points[1].to, '14:00');
+
+  assert.equal(customized.points[2].origin, 'temp');
+  assert.equal(customized.points[2].startAt, at('20:30'));
+
+  // Scheduler loop ticks must preserve customized points and updatedAt
+  const synced = burst.reconcileState(customized, { day: DAY, burst: plan, nowMs: at('11:00'), random: seeded(99) });
+  assert.deepEqual(synced.points, customized.points);
+  assert.equal(synced.updatedAt, customized.updatedAt);
+
+  // Rolling into tomorrow restores the long-term schedule automatically
+  const tomorrow = burst.reconcileState(synced, { day: '2026-11-26', burst: plan, nowMs: at('08:00') + 86400000, random: seeded(2) });
+  assert.equal(tomorrow.customized, false);
+  assert.equal(tomorrow.points.length, 2);
+});
+
+test('rerollTodayPlan re-rolls random pending points while preserving manually adjusted ones', () => {
+  const plan = burst.normalizeConfig({
+    points: [
+      { mode: 'random', from: '10:00', to: '12:00', count: 2 },
+      { mode: 'random', from: '14:00', to: '16:00', count: 2 },
+    ],
+  });
+  const state = burst.freshState({ day: DAY, burst: plan, nowMs: at('08:00'), random: seeded(3) });
+  const custom = burst.applyCustomTodayPlan(state, [
+    { ...state.points[0], timeHm: '10:25', manual: true },
+    { ...state.points[1], manual: false },
+  ], { day: DAY, burst: plan, nowMs: at('08:05') });
+
+  const rolled = burst.rerollTodayPlan(custom, { day: DAY, burst: plan, nowMs: at('08:10'), random: seeded(42) });
+  assert.equal(rolled.changed, 1);
+  assert.equal(rolled.state.points[0].startAt, at('10:25'), 'manual point kept');
+  assert.notEqual(rolled.state.points[1].startAt, custom.points[1].startAt, 'unmodified random point re-rolled');
+});
+
+test('expandPointPreview expands per-send estimated times', () => {
+  const plan = burst.normalizeConfig({ minSec: 20, maxSec: 40, floor: true, fallbackSec: 30 });
+  const exp = burst.expandPointPreview({ mode: 'fixed', time: '12:00', startAt: at('12:00'), count: 3 }, plan, DAY);
+  assert.equal(exp.perSec, 30);
+  assert.equal(exp.startHm, '12:00');
+  assert.equal(exp.items.length, 3);
+  assert.equal(exp.items[0].exact, true);
+  assert.equal(exp.items[1].exact, false);
+  assert.equal(exp.items[1].atMs - exp.items[0].atMs, 30000);
+});

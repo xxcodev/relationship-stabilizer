@@ -11,6 +11,72 @@ const { toPgSql } = require('./db-sql');
 let client = null;
 let driver = null;
 let connecting = null;
+let inTransaction = false;
+
+const CLOSED_CODES = new Set([
+  'PROTOCOL_CONNECTION_LOST',
+  'PROTOCOL_ENQUEUE_AFTER_FATAL_ERROR',
+  'PROTOCOL_ENQUEUE_AFTER_QUIT',
+  'ECONNRESET',
+  'ECONNREFUSED',
+  'EPIPE',
+  'ETIMEDOUT',
+  'ENETUNREACH',
+  '57P01',
+  '57P02',
+  '57P03',
+  '08006',
+  '08003',
+  '08000',
+]);
+
+function isConnectionError(err) {
+  if (!err) return false;
+  if (err.fatal) return true;
+  if (err.code && CLOSED_CODES.has(String(err.code))) return true;
+  const msg = String(err.message || err);
+  return /closed state|connection.*closed|connection lost|Connection terminated|socket hang up|ECONNRESET|EPIPE/i.test(msg);
+}
+
+function isClientClosed(c) {
+  if (!c) return true;
+  if (driver === 'mysql') {
+    const raw = c.connection || c;
+    if (raw._closing || raw._fatalError || raw._protocolError) return true;
+    if (raw.stream && (raw.stream.destroyed || raw.stream.writableEnded)) return true;
+  } else if (driver === 'postgres') {
+    if (c._ending || c._ended) return true;
+    if (c.connection && c.connection.stream && c.connection.stream.destroyed) return true;
+  }
+  return false;
+}
+
+function resetClient(target = client) {
+  if (target && target !== client) return;
+  const old = client;
+  client = null;
+  inTransaction = false;
+  if (old) {
+    try {
+      if (typeof old.destroy === 'function') old.destroy();
+      else if (typeof old.end === 'function') Promise.resolve(old.end()).catch(() => {});
+    } catch (e) {}
+  }
+}
+
+function attachListeners(c) {
+  const onDrop = () => resetClient(c);
+  if (typeof c.on === 'function') {
+    c.on('error', onDrop);
+    c.on('end', onDrop);
+    c.on('close', onDrop);
+  }
+  if (c.connection && typeof c.connection.on === 'function') {
+    c.connection.on('error', onDrop);
+    c.connection.on('end', onDrop);
+    c.connection.on('close', onDrop);
+  }
+}
 
 function sslOption(ssl) {
   return ssl ? { rejectUnauthorized: false } : undefined;
@@ -23,7 +89,7 @@ async function connect() {
     // Test hook: allow a pg-compatible in-memory module (pg-mem) in integration tests.
     const pgModule = process.env.DB_PG_MODULE || 'pg';
     const { Client } = require(pgModule);
-    client = new Client(cfg.url
+    const next = new Client(cfg.url
       ? { connectionString: cfg.url, ssl: sslOption(cfg.ssl) }
       : {
         host: cfg.host,
@@ -33,12 +99,15 @@ async function connect() {
         password: cfg.password,
         ssl: sslOption(cfg.ssl),
       });
-    await client.connect();
+    await next.connect();
+    attachListeners(next);
+    client = next;
     return;
   }
   if (driver === 'mysql') {
-    const mysql = require('mysql2/promise');
-    client = cfg.url
+    const mysqlModule = process.env.DB_MYSQL_MODULE || 'mysql2/promise';
+    const mysql = require(mysqlModule);
+    const next = cfg.url
       ? await mysql.createConnection(cfg.url)
       : await mysql.createConnection({
         host: cfg.host,
@@ -48,43 +117,82 @@ async function connect() {
         password: cfg.password,
         ssl: cfg.ssl ? {} : undefined,
         connectTimeout: 15000,
+        enableKeepAlive: true,
+        keepAliveInitialDelay: 10000,
       });
+    attachListeners(next);
+    client = next;
     return;
   }
   throw new Error(`unsupported external driver: ${driver}`);
 }
 
 async function ensureConnected() {
+  if (client && isClientClosed(client)) resetClient(client);
   if (client) return;
   if (!connecting) connecting = connect().finally(() => { connecting = null; });
   await connecting;
 }
 
-async function run(sql, params = []) {
-  await ensureConnected();
-  if (driver === 'postgres') {
-    const text = toPgSql(sql);
-    const result = await client.query(text, params);
-    return {
-      rows: Array.isArray(result.rows) ? result.rows : [],
-      changes: result.rowCount || 0,
-      lastInsertRowid: null,
-      command: result.command,
-    };
+async function withReconnect(fn, { retryable = true } = {}) {
+  const wasInTx = inTransaction;
+  try {
+    return await fn();
+  } catch (e) {
+    if (!isConnectionError(e)) throw e;
+    resetClient(client);
+    if (!retryable || wasInTx) throw e;
+    return fn();
   }
-  const [rows] = await client.execute(sql, params);
-  if (Array.isArray(rows)) return { rows, changes: 0, lastInsertRowid: null };
-  return { rows: [], changes: rows.affectedRows || 0, lastInsertRowid: rows.insertId || null };
+}
+
+async function run(sql, params = []) {
+  return withReconnect(async () => {
+    await ensureConnected();
+    if (driver === 'postgres') {
+      const text = toPgSql(sql);
+      const result = await client.query(text, params);
+      return {
+        rows: Array.isArray(result.rows) ? result.rows : [],
+        changes: result.rowCount || 0,
+        lastInsertRowid: null,
+        command: result.command,
+      };
+    }
+    const [rows] = await client.execute(sql, params);
+    if (Array.isArray(rows)) return { rows, changes: 0, lastInsertRowid: null };
+    return { rows: [], changes: rows.affectedRows || 0, lastInsertRowid: rows.insertId || null };
+  });
 }
 
 async function exec(sql) {
-  await ensureConnected();
-  if (driver === 'postgres') {
-    const result = await client.query(String(sql));
-    return { rows: [], changes: result.rowCount || 0, lastInsertRowid: null };
+  const text = String(sql);
+  const isBegin = /^\s*(BEGIN|START\s+TRANSACTION)\b/i.test(text);
+  const isCommit = /^\s*COMMIT\b/i.test(text);
+  const isRollback = /^\s*ROLLBACK\b/i.test(text);
+
+  try {
+    const out = await withReconnect(async () => {
+      await ensureConnected();
+      if (driver === 'postgres') {
+        const result = await client.query(text);
+        return { rows: [], changes: result.rowCount || 0, lastInsertRowid: null };
+      }
+      const [rows] = await client.query(text);
+      return { rows: Array.isArray(rows) ? rows : [], changes: rows && rows.affectedRows ? rows.affectedRows : 0, lastInsertRowid: null };
+    }, { retryable: !isCommit && !isRollback });
+
+    if (isBegin) inTransaction = true;
+    else if (isCommit || isRollback) inTransaction = false;
+    return out;
+  } catch (e) {
+    if (isRollback && isConnectionError(e)) {
+      resetClient(client);
+      return { rows: [], changes: 0, lastInsertRowid: null };
+    }
+    if (isCommit || isRollback) inTransaction = false;
+    throw e;
   }
-  const [rows] = await client.query(String(sql));
-  return { rows: Array.isArray(rows) ? rows : [], changes: rows && rows.affectedRows ? rows.affectedRows : 0, lastInsertRowid: null };
 }
 
 function reply(msg, payload) {

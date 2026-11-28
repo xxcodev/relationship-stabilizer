@@ -9,6 +9,7 @@
 const planner = require('./planner');
 
 const MAX_POINTS = 12;
+const MAX_TODAY_POINTS = 60;
 const DEFAULTS = {
   points: [{ mode: 'fixed', time: '12:00', count: 6 }],
   minSec: 10,
@@ -273,14 +274,18 @@ function earliestTriggerAt(day, point) {
   return startAt(day, point && point.time);
 }
 
-function fingerprint(burst, day = null) {
+function pointsFingerprint(burst, day = null) {
   const b = burst || {};
   const points = Array.isArray(b.points) ? b.points : [];
   const list = points
     .map((p) => (p.mode === 'random' ? `r:${p.from}-${p.to}x${p.count}` : `f:${p.time}x${p.count}`))
     .join(',');
-  const base = [list, b.minSec, b.maxSec, b.floor ? 1 : 0, b.fallbackSec];
-  if (b.weekendRandom) base.push(`w:${day && isWeekendDay(day) ? 1 : 0}`);
+  return b.weekendRandom ? `${list}|w:${day && isWeekendDay(day) ? 1 : 0}` : list;
+}
+
+function fingerprint(burst, day = null) {
+  const b = burst || {};
+  const base = [pointsFingerprint(b, day), b.minSec, b.maxSec, b.floor ? 1 : 0, b.fallbackSec];
   return base.join('|');
 }
 
@@ -323,13 +328,44 @@ function settleState(state) {
   return state;
 }
 
-function freshPoint(day, cfgPoint, random) {
+function clockHm(ms) {
+  const d = new Date(Number(ms));
+  if (!Number.isFinite(d.getTime())) return '';
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+function clockHms(ms) {
+  const d = new Date(Number(ms));
+  if (!Number.isFinite(d.getTime())) return '';
+  return `${clockHm(ms)}:${String(d.getSeconds()).padStart(2, '0')}`;
+}
+
+function dayBounds(day) {
+  const minMs = startAt(day, '00:00');
+  const endMinMs = startAt(day, '23:59');
+  if (minMs === null || endMinMs === null) return null;
+  return { minMs, maxMs: endMinMs + 59999 };
+}
+
+function pointOrigin(cfgPoint, weekendMode = false) {
+  if (cfgPoint && ['fixed', 'random', 'weekend', 'temp'].includes(cfgPoint.origin)) return cfgPoint.origin;
+  if (weekendMode) return 'weekend';
+  return cfgPoint && cfgPoint.mode === 'random' ? 'random' : 'fixed';
+}
+
+function freshPoint(day, cfgPoint, random, opts = {}) {
   const at = resolveTriggerAt(day, cfgPoint, random);
+  const idx = opts.index != null ? opts.index : 0;
+  const origin = pointOrigin(cfgPoint, !!opts.weekendMode);
   return {
+    id: (cfgPoint && cfgPoint.id) || opts.id || `${pointKey(cfgPoint)}#${idx}`,
     mode: cfgPoint.mode,
+    origin,
+    manual: !!(cfgPoint && cfgPoint.manual),
     time: cfgPoint.time,
     from: cfgPoint.from,
     to: cfgPoint.to,
+    origTime: (cfgPoint && cfgPoint.origTime) || (cfgPoint.mode === 'fixed' ? cfgPoint.time : undefined),
     count: cfgPoint.count,
     sent: 0,
     status: 'pending',
@@ -350,8 +386,10 @@ function freshState({ day, burst, nowMs, random = Math.random }) {
     day,
     mode: 'schedule',
     weekendMode,
+    customized: false,
     configKey: fingerprint(burst, day),
-    points: dayPoints.map((p) => freshPoint(day, p, random)),
+    pointsConfigKey: pointsFingerprint(burst, day),
+    points: dayPoints.map((p, index) => freshPoint(day, p, random, { index, weekendMode })),
     active: 0,
     status: 'pending',
     sent: 0,
@@ -431,9 +469,98 @@ function samePoints(a, b) {
   }
 }
 
+function sortPointsByStart(points) {
+  return [...points].sort((a, b) => {
+    const ta = Number(a && a.startAt) || 0;
+    const tb = Number(b && b.startAt) || 0;
+    if (ta !== tb) return ta - tb;
+    const da = a && a.status === 'done' ? 0 : 1;
+    const db = b && b.status === 'done' ? 0 : 1;
+    return da - db;
+  });
+}
+
+function reconcileRunningPoint(prev, burst, nowMs, rekeyed) {
+  const point = { ...prev };
+  const sent = Math.max(0, Math.round(Number(point.sent) || 0));
+  point.sent = sent;
+  point.count = Math.max(1, Math.round(Number(point.count) || 1));
+  if (point.status === 'done') {
+    point.count = Math.max(sent, point.count);
+    point.nextAt = null;
+    return point;
+  }
+  if (sent >= point.count) {
+    point.status = 'done';
+    point.count = Math.max(sent, point.count);
+    point.nextAt = null;
+    return point;
+  }
+  if (point.status !== 'pending' && point.status !== 'running') {
+    point.nextAt = null;
+    return point;
+  }
+  if (point.status === 'pending' && sent === 0) {
+    point.nextAt = point.startAt;
+    return point;
+  }
+  point.status = 'running';
+  if (rekeyed) {
+    const gap = gapMs({
+      minSec: burst.minSec, maxSec: burst.maxSec, floor: burst.floor,
+      fallbackSec: burst.fallbackSec, prevDurationMs: point.lastDurationMs,
+    });
+    const anchor = Number(point.lastAt) > 0 ? Number(point.lastAt) : nowMs;
+    point.nextAt = Math.max(Math.round(anchor + gap.gapMs), nowMs);
+  }
+  if (!(Number(point.nextAt) > 0)) point.nextAt = Math.max(point.startAt, nowMs);
+  return point;
+}
+
+/**
+ * Rebuild today's pending points from a newly saved config while keeping triggers that
+ * already ran (done / running / aborted / system-skipped) intact.
+ */
+function refreshPendingPlan(existingState, { day, burst, nowMs, random = Math.random } = {}) {
+  const b = coerce(burst);
+  const base = migrateLegacyState(existingState);
+  if (!base || typeof base !== 'object' || base.day !== day || !Array.isArray(base.points)) {
+    return freshState({ day, burst: b, nowMs, random });
+  }
+  const weekendActive = !!(b.weekendRandom && isWeekendDay(day));
+  const preserved = base.points
+    .filter((p) => p && (p.status === 'done' || p.status === 'running' || p.status === 'aborted' || (p.status === 'skipped' && !p.skippedByUser)))
+    .map((p) => reconcileRunningPoint(p, b, nowMs, true));
+  const usedIds = new Set(preserved.map((p) => p.id).filter(Boolean));
+  const preservedKeys = new Set(preserved.map((p) => pointKey(p)));
+  const dayPoints = resolveDayPoints(day, b, random);
+  const freshPoints = [];
+  dayPoints.forEach((cfgPoint, index) => {
+    if (!weekendActive && preservedKeys.has(pointKey(cfgPoint))) return;
+    let id = `${pointKey(cfgPoint)}#${index}`;
+    while (usedIds.has(id)) id += '_n';
+    usedIds.add(id);
+    freshPoints.push(freshPoint(day, cfgPoint, random, { id, index, weekendMode: weekendActive }));
+  });
+  const merged = sortPointsByStart([...preserved, ...freshPoints]).slice(0, MAX_TODAY_POINTS);
+  const next = settleState({
+    ...base,
+    day,
+    mode: 'schedule',
+    weekendMode: weekendActive,
+    customized: false,
+    configKey: fingerprint(b, day),
+    pointsConfigKey: pointsFingerprint(b, day),
+    points: merged,
+    updatedAt: new Date(nowMs).toISOString(),
+  });
+  return next;
+}
+
 /**
  * Merge stored state with the current config.
  * - new day / missing state / old flat state -> fresh plan
+ * - customized today plans (user dragged/adjusted points) stay locked unless long-term points changed
  * - triggers match by fixed time or random range, so interval/count edits keep progress
  * - a random trigger keeps the moment chosen earlier today; only new triggers roll again
  * - settled triggers (done/skipped/aborted) stay settled; the reset button replays the day
@@ -446,8 +573,36 @@ function reconcileState(state, { day, burst, nowMs, random = Math.random }) {
     return freshState({ day, burst, nowMs, random });
   }
   const key = fingerprint(burst, day);
+  const pKey = pointsFingerprint(burst, day);
   const rekeyed = state.configKey !== key;
   const weekendActive = !!(burst && burst.weekendRandom && isWeekendDay(day));
+
+  if (state.customized) {
+    if (state.pointsConfigKey && state.pointsConfigKey !== pKey) {
+      return refreshPendingPlan(state, { day, burst, nowMs, random });
+    }
+    const points = state.points.map((p) => reconcileRunningPoint(p, burst, nowMs, rekeyed));
+    const next = {
+      ...state,
+      mode: 'schedule',
+      weekendMode: weekendActive,
+      customized: true,
+      configKey: key,
+      pointsConfigKey: pKey,
+      points,
+      updatedAt: new Date(nowMs).toISOString(),
+    };
+    settleState(next);
+    if (!rekeyed
+      && samePoints(state.points, points)
+      && state.active === next.active
+      && state.status === next.status
+      && state.sent === next.sent) {
+      next.updatedAt = state.updatedAt;
+    }
+    return next;
+  }
+
   const byKey = new Map();
   for (const point of state.points) {
     if (!point || typeof point !== 'object') continue;
@@ -461,59 +616,39 @@ function reconcileState(state, { day, burst, nowMs, random = Math.random }) {
   const targetPoints = weekendActive
     ? (keepWeekendClusters ? normalizePoints(state.points) : resolveDayPoints(day, burst, random))
     : burst.points;
-  const points = targetPoints.map((cfgPoint) => {
+  const points = targetPoints.map((cfgPoint, index) => {
     const prev = byKey.get(pointKey(cfgPoint));
-    if (!prev) return freshPoint(day, cfgPoint, random);
+    if (!prev) return freshPoint(day, cfgPoint, random, { index, weekendMode: weekendActive });
     const sent = Math.max(0, Math.round(Number(prev.sent) || 0));
     const prevCount = Math.max(1, Math.round(Number(prev.count) || 0));
     const point = {
       ...prev,
+      id: prev.id || `${pointKey(cfgPoint)}#${index}`,
       mode: cfgPoint.mode,
+      origin: prev.origin || pointOrigin(cfgPoint, weekendActive),
+      manual: !!prev.manual,
       time: cfgPoint.time,
       from: cfgPoint.from,
       to: cfgPoint.to,
-      count: cfgPoint.count,
+      count: prev.status === 'done' ? Math.max(sent, prevCount) : cfgPoint.count,
       sent,
       startAt: Number(prev.startAt) > 0 ? Number(prev.startAt) : resolveTriggerAt(day, cfgPoint, random),
       nextAt: Number(prev.nextAt) > 0 ? Number(prev.nextAt) : 0,
       lastDurationMs: Math.max(0, Math.round(Number(prev.lastDurationMs) || 0)),
       lastError: String(prev.lastError || ''),
     };
-    // A finished trigger keeps the total that actually ran, even if the count was edited later.
-    if (point.status === 'done') {
-      point.count = Math.max(sent, prevCount);
-      point.nextAt = null;
-      return point;
-    }
-    if (sent >= point.count) {
-      point.status = 'done';
-      point.count = Math.max(sent, point.count);
-      point.nextAt = null;
-      return point;
-    }
-    // Missed or failed triggers are not replayed by a config edit; the reset button does that.
-    if (point.status !== 'pending' && point.status !== 'running') {
-      point.nextAt = null;
-      return point;
-    }
-    if (point.status === 'pending' && sent === 0) {
-      point.nextAt = point.startAt;
-      return point;
-    }
-    point.status = 'running';
-    if (rekeyed) {
-      const gap = gapMs({
-        minSec: burst.minSec, maxSec: burst.maxSec, floor: burst.floor,
-        fallbackSec: burst.fallbackSec, prevDurationMs: point.lastDurationMs,
-      });
-      const anchor = Number(point.lastAt) > 0 ? Number(point.lastAt) : nowMs;
-      point.nextAt = Math.max(Math.round(anchor + gap.gapMs), nowMs);
-    }
-    if (!(Number(point.nextAt) > 0)) point.nextAt = Math.max(point.startAt, nowMs);
-    return point;
+    return reconcileRunningPoint(point, burst, nowMs, rekeyed);
   });
 
-  const next = { ...state, mode: 'schedule', weekendMode: weekendActive, configKey: key, points, updatedAt: new Date(nowMs).toISOString() };
+  const next = {
+    ...state,
+    mode: 'schedule',
+    weekendMode: weekendActive,
+    configKey: key,
+    pointsConfigKey: pKey,
+    points,
+    updatedAt: new Date(nowMs).toISOString(),
+  };
   settleState(next);
   if (!rekeyed
     && samePoints(state.points, points)
@@ -523,6 +658,184 @@ function reconcileState(state, { day, burst, nowMs, random = Math.random }) {
     next.updatedAt = state.updatedAt;
   }
   return next;
+}
+
+/**
+ * Re-roll random/weekend pending points for today. Preserves points adjusted manually by
+ * the user unless `includeManual` is true or `targetId` specifically targets one point.
+ */
+function rerollTodayPlan(state, { day, burst, nowMs = Date.now(), includeManual = false, targetId = null, random = Math.random } = {}) {
+  const b = coerce(burst);
+  const base = reconcileState(state, { day, burst: b, nowMs, random });
+  let changed = 0;
+  const points = base.points.map((p) => {
+    if (!p || p.status !== 'pending') return p;
+    const isRange = !!(p.from && p.to && (p.mode === 'random' || p.origin === 'random' || p.origin === 'weekend'));
+    if (!isRange) return p;
+    if (targetId && p.id !== targetId) return p;
+    if (!targetId && !includeManual && p.manual) return p;
+    const at = resolveTriggerAt(day, { mode: 'random', from: p.from, to: p.to }, random);
+    if (at === null) return p;
+    changed += 1;
+    return {
+      ...p,
+      mode: 'random',
+      manual: false,
+      startAt: at,
+      nextAt: at,
+    };
+  });
+  const sorted = sortPointsByStart(points);
+  const next = settleState({
+    ...base,
+    customized: Boolean(base.customized || changed > 0),
+    configKey: fingerprint(b, day),
+    pointsConfigKey: pointsFingerprint(b, day),
+    points: sorted,
+    updatedAt: new Date(nowMs).toISOString(),
+  });
+  return { state: next, changed };
+}
+
+/**
+ * Persist user-adjusted today triggers (time changes, range drags, splits, temp points, skips)
+ * while keeping already running/done/aborted points protected from overwrite.
+ */
+function applyCustomTodayPlan(existingState, incomingPoints, { day, burst, nowMs = Date.now() } = {}) {
+  const b = coerce(burst);
+  const bounds = dayBounds(day);
+  if (!bounds) throw new Error('无效日期');
+  const base = migrateLegacyState(existingState);
+  const sameDay = base && typeof base === 'object' && base.day === day && Array.isArray(base.points);
+  const prevPoints = sameDay ? base.points : [];
+  const prevById = new Map();
+  prevPoints.forEach((p) => { if (p && p.id) prevById.set(String(p.id), p); });
+
+  const immutable = [];
+  const handledPrevIds = new Set();
+  prevPoints.forEach((p) => {
+    if (p && (p.status === 'done' || p.status === 'running' || p.status === 'aborted')) {
+      immutable.push(reconcileRunningPoint(p, b, nowMs, false));
+      if (p.id) handledPrevIds.add(String(p.id));
+    }
+  });
+
+  const editable = [];
+  const usedIds = new Set(immutable.map((p) => p.id).filter(Boolean));
+  const rawList = Array.isArray(incomingPoints) ? incomingPoints : [];
+  rawList.forEach((item, index) => {
+    if (!item || typeof item !== 'object') return;
+    const rawId = item.id ? String(item.id) : '';
+    if (rawId && handledPrevIds.has(rawId)) return;
+    const prev = rawId ? prevById.get(rawId) : null;
+
+    let at = Number(item.startAt);
+    const hmInput = item.timeHm || (item.mode !== 'random' ? item.time : '') || '';
+    const hmMin = planner.toMin(hmInput);
+    const hmNormalized = hmMin !== null ? planner.hm(hmMin) : '';
+    const atValid = Number.isFinite(at) && at >= bounds.minMs && at <= bounds.maxMs;
+    if (hmNormalized && (!atValid || clockHm(at) !== hmNormalized)) {
+      const parsed = startAt(day, hmNormalized);
+      if (parsed !== null) at = parsed;
+    } else if (!atValid) {
+      const fallbackHm = prev ? clockHm(prev.startAt) : '';
+      const parsed = fallbackHm ? startAt(day, fallbackHm) : null;
+      at = parsed !== null ? parsed : bounds.minMs;
+    }
+    at = Math.max(bounds.minMs, Math.min(bounds.maxMs, Math.round(at)));
+
+    const from = planner.toMin(item.from) !== null ? planner.hm(planner.toMin(item.from)) : (prev && prev.from) || undefined;
+    const to = planner.toMin(item.to) !== null ? planner.hm(planner.toMin(item.to)) : (prev && prev.to) || undefined;
+    const hasRange = !!(from && to && planner.toMin(to) > planner.toMin(from));
+    const origin = ['fixed', 'random', 'weekend', 'temp'].includes(item.origin)
+      ? item.origin
+      : (prev && prev.origin) || (hasRange ? 'random' : 'fixed');
+    const mode = hasRange && origin !== 'fixed' && origin !== 'temp' ? 'random' : 'fixed';
+    const time = mode === 'fixed' ? clockHm(at) : undefined;
+    const origTime = item.origTime || (prev && prev.origTime) || (origin === 'fixed' ? (item.time || clockHm(at)) : undefined);
+    const count = intIn(item.count, 1, 50, prev ? prev.count : DEFAULTS.points[0].count);
+    const skipped = item.status === 'skipped' || item.skippedByUser === true;
+    const skippedByUser = skipped && (item.skippedByUser === true || item.lastError === 'manual-skip' || !prev || prev.status !== 'skipped' || !!prev.skippedByUser);
+    const lastError = skipped
+      ? (skippedByUser ? 'manual-skip' : String((prev && prev.lastError) || item.lastError || 'manual-skip'))
+      : '';
+    const manual = Boolean(
+      item.manual
+      || origin === 'temp'
+      || (prev && prev.manual)
+      || (prev && Math.abs((Number(prev.startAt) || 0) - at) >= 60000)
+    );
+
+    let id = rawId || `pt_${index}_${at}`;
+    while (usedIds.has(id)) id += '_n';
+    usedIds.add(id);
+
+    editable.push({
+      id,
+      mode,
+      origin,
+      manual,
+      time,
+      from: hasRange ? from : undefined,
+      to: hasRange ? to : undefined,
+      origTime,
+      count,
+      sent: 0,
+      status: skipped ? 'skipped' : 'pending',
+      skippedByUser,
+      startAt: at,
+      nextAt: skipped ? null : at,
+      lastAt: null,
+      lastDurationMs: 0,
+      lastTitle: '',
+      lastError,
+    });
+  });
+
+  const combined = sortPointsByStart([...immutable, ...editable]).slice(0, MAX_TODAY_POINTS);
+  const weekendMode = sameDay ? !!base.weekendMode : !!(b.weekendRandom && isWeekendDay(day));
+  return settleState({
+    ...(sameDay ? base : {}),
+    day,
+    mode: 'schedule',
+    weekendMode,
+    customized: true,
+    configKey: fingerprint(b, day),
+    pointsConfigKey: pointsFingerprint(b, day),
+    points: combined,
+    updatedAt: new Date(nowMs).toISOString(),
+  });
+}
+
+function avgPerSec(burst) {
+  const b = coerce(burst);
+  const avg = Math.round((b.minSec + b.maxSec) / 2);
+  return Math.max(1, b.floor ? Math.max(avg, b.fallbackSec) : avg);
+}
+
+function expandPointPreview(point, burst, day) {
+  const perSec = avgPerSec(burst);
+  const count = Math.max(1, Math.min(50, Math.round(Number(point && point.count) || 1)));
+  const fallbackMs = day ? (earliestTriggerAt(day, point) || Date.now()) : Date.now();
+  const baseAt = Number(point && point.startAt) > 0 ? Number(point.startAt) : fallbackMs;
+  const items = Array.from({ length: count }, (_, idx) => {
+    const atMs = baseAt + idx * perSec * 1000;
+    return {
+      index: idx + 1,
+      atMs,
+      hm: clockHms(atMs),
+      exact: idx === 0,
+    };
+  });
+  const endAt = baseAt + count * perSec * 1000;
+  return {
+    perSec,
+    startAt: baseAt,
+    endAt,
+    startHm: clockHm(baseAt),
+    endHm: clockHm(endAt),
+    items,
+  };
 }
 
 /** Counts used by results, logs and the dashboard hint. */
@@ -599,6 +912,7 @@ function estimate(burst) {
 module.exports = {
   DEFAULTS,
   MAX_POINTS,
+  MAX_TODAY_POINTS,
   FIRST_START_GRACE_MS,
   RESUME_GRACE_MS,
   MIN_GAP_MS,
@@ -610,13 +924,21 @@ module.exports = {
   startAt,
   resolveTriggerAt,
   earliestTriggerAt,
+  pointsFingerprint,
   fingerprint,
   gapMs,
   settleState,
   freshState,
   migrateLegacyState,
   resetPlan,
+  refreshPendingPlan,
   reconcileState,
+  rerollTodayPlan,
+  applyCustomTodayPlan,
+  expandPointPreview,
+  avgPerSec,
+  clockHm,
+  clockHms,
   counts,
   summary,
   estimate,

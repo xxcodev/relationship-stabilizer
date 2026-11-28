@@ -76,6 +76,13 @@ test('MySQL schema + account/config/send repositories round-trip', { skip: !enab
     repos.logEvent('mysql-test', { a: 1 }, ts);
     repos.logEvent('mysql-test', { a: 1 }, ts);
     assert.equal(repos.listEvents(20).filter((e) => e.event === 'mysql-test').length, 1);
+
+    repos.upsertAccount({ label: 'N', profileDir: '/tmp/n', port: 9336, friend: 'Other', enabled: true });
+    repos.setSetting('mutualFriends:M', { list: [] });
+    const del = repos.deleteAccount('M');
+    assert.equal(del.deleted, true);
+    assert.equal(repos.getAccount('M'), null);
+    assert.equal(repos.getSetting('mutualFriends:M', null), null);
   } finally {
     try { if (db) db.close(); } catch (e) {}
     await server.stop();

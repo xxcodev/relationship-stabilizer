@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.32.22 — 2026-11-28
+- **排班执行时间点提前预览与局部放大拖拽微调**（[burst.js](file:///Users/xcodev/Code/JavaProject/xcodev/relationship-stabilizer/src/burst.js)、[scheduler.js](file:///Users/xcodev/Code/JavaProject/xcodev/relationship-stabilizer/src/scheduler.js)、[dashboard.js](file:///Users/xcodev/Code/JavaProject/xcodev/relationship-stabilizer/src/dashboard.js)、[page.html](file:///Users/xcodev/Code/JavaProject/xcodev/relationship-stabilizer/src/page.html)）：
+  - 保存排班配置或打开「01 发送计划」时自动提前生成当日具体执行时间点（含随机时段、周末随机集中与单条预估明细），新增 `/api/today/plan` 支持重随（保留手动微调点）、临时加点、拆分为独立时刻、手动跳过/恢复与锁定应用；跨天后自动恢复长期排班规则。
+  - 24 小时时间轴支持按住圆点拖动并**按光标锚点自动局部放大区间**（4×–8× 放大、零跳变、动态局部刻度、边缘自动平移、支持限制在原随机区间内与 5 分钟/1 分钟切换），首页时刻表芯片支持点击直达调整。
+- **修复 MySQL 删除账户语法错误**（[repos.js](file:///Users/xcodev/Code/JavaProject/xcodev/relationship-stabilizer/src/repos.js)）：`deleteAccount()` 清理 `settings` 表互关缓存时改用 `${keyCol()}` 转义保留字 `key`，解决 MySQL 下删除账户报 `near 'key = ?'` 的问题。
+- **修复 MySQL 断线无法恢复问题**（[db-worker.js](file:///Users/xcodev/Code/JavaProject/xcodev/relationship-stabilizer/src/db-worker.js)）：为 MySQL 连接启用 TCP KeepAlive、断线状态检测与非事务自动重连重试，避免空闲断连后持续报错 `Can't add new command when connection is in closed state`。
+- **打通应用内扫码登录与纯 API 会话导出 Cookies**（[api-export.js](file:///Users/xcodev/Code/JavaProject/xcodev/relationship-stabilizer/src/api-export.js)、[browser-server.js](file:///Users/xcodev/Code/JavaProject/xcodev/relationship-stabilizer/src/browser-server.js)）：刷新/导出会话启动临时浏览器且 Chrome profile 未登录时自动注入已捕获的会话 Cookies，并保留已有推荐流 `feedUrl`。
+- **新增 GitHub Actions 自动发布工作流**（[release.yml](file:///Users/xcodev/Code/JavaProject/xcodev/relationship-stabilizer/.github/workflows/release.yml)）：支持打 Tag 或手动触发自动打包双端安装包并发布至 GitHub Releases（包含 `dmg` + `zip`）。
+- 补全对应单元测试及回归验证。
+
 ## 0.32.21 — 2026-11-27
 - **视频池搜索无候选自动推荐流兜底**（[scheduler.js](file:///Users/xcodev/Code/Project/xcodev/douyin-forwarder/src/scheduler.js)）：当 `videoSource='pool'` 遍历已选分类均无满足条件或未发过的视频时，只要会话已捕获首页推荐流且失败源于候选耗尽/过滤，自动降级至推荐流 `collectFeedCandidates` 选片（标记为「默认推荐（兜底）」），并严格复用当前屏蔽词、互动指标阈值、时效上限、历史去重与 AI 排序，常规/自然分享两路均支持；若推荐请求本身临时失败则回退原候选异常继续窗口退避重试。
 - **首页统一显示「下一次发送时间」**（[dashboard.js](file:///Users/xcodev/Code/Project/xcodev/douyin-forwarder/src/dashboard.js)、[page.html](file:///Users/xcodev/Code/Project/xcodev/douyin-forwarder/src/page.html)）：`/api/data` 新增统一字段 `nextSend` 并联动 `#homeNext`，无论当前处于**慢递**（运行中/暂停/准备中）、**排班**还是**周末随机**模式，均展示来源标签、目标时刻与实时倒计时。

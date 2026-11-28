@@ -574,3 +574,68 @@ test('data exposes unified nextSend across active slow-mail and schedule, and we
   assert.ok(withSchedule.nextSend);
   assert.ok(['schedule', 'weekend', 'done', 'none'].includes(withSchedule.nextSend.source));
 });
+
+test('today plan API pre-generates, re-rolls keeping manual edits, and locks customized time points', async () => {
+  const html = await (await fetch(url + '/')).text();
+  assert.ok(html.includes('id="previewBox"'));
+  assert.ok(html.includes('tpHydrate'));
+
+  const cfgSaved = await post('/api/config', {
+    account: 'A',
+    enabled: true,
+    generateToday: true,
+    schedulePoints: [
+      { mode: 'fixed', time: '09:00', count: 2 },
+      { mode: 'random', from: '14:00', to: '17:00', count: 3 },
+    ],
+    burstMinSec: 15,
+    burstMaxSec: 45,
+    burstDurationFloor: true,
+    burstFallbackSec: 20,
+    weekendRandomEnabled: false,
+    videoSource: 'pool',
+    banWords: [],
+    pools: {},
+  });
+  assert.equal(cfgSaved.ok, true);
+  assert.ok(cfgSaved.todayPlan && cfgSaved.todayPlan.points.length === 2);
+
+  const loaded = await get('/api/today/plan?account=A');
+  assert.equal(loaded.ok, true);
+  assert.equal(loaded.points.length, 2);
+  assert.ok(loaded.points[1].startAt > 0);
+  assert.equal(loaded.points[1].items.length, 3);
+
+  // User adjusts the random range point to 15:25 and adds a temporary point
+  const adjusted = await post('/api/today/plan', {
+    action: 'save',
+    account: 'A',
+    points: [
+      loaded.points[0],
+      { ...loaded.points[1], timeHm: '15:25', startAt: undefined, manual: true, count: 2 },
+      { id: 'temp_dash_1', mode: 'fixed', origin: 'temp', timeHm: '20:10', count: 1, manual: true },
+    ],
+  });
+  assert.equal(adjusted.ok, true);
+  assert.equal(adjusted.customized, true);
+  assert.equal(adjusted.points.length, 3);
+  assert.equal(adjusted.points[1].timeHm, '15:25');
+  assert.equal(adjusted.points[1].manual, true);
+  assert.equal(adjusted.points[2].timeHm, '20:10');
+
+  // Reroll keeps manual edits intact when includeManual is false
+  const rerolled = await post('/api/today/plan', {
+    action: 'reroll',
+    account: 'A',
+    points: adjusted.points,
+    persist: false,
+  });
+  assert.equal(rerolled.ok, true);
+  assert.equal(rerolled.changed, 0);
+  assert.equal(rerolled.points[1].timeHm, '15:25');
+
+  // Home data timeline reflects the customized times
+  const data = await get('/api/data');
+  assert.ok(data.todayTimeline.some((t) => t.timeHm === '15:25' && t.manual === true));
+  assert.ok(data.todayTimeline.some((t) => t.timeHm === '20:10'));
+});

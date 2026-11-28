@@ -70,3 +70,42 @@ test('external schema covers every table and quotes the reserved key column', ()
   assert.ok(externalSchema.statements('postgres').join('\n').includes('"key"'));
   assert.ok(externalSchema.statements('mysql').join('\n').includes('`key`'));
 });
+
+test('deleteAccount quotes reserved key column for mysql and postgres', () => {
+  const db = require('../src/db');
+  const repos = require('../src/repos');
+  const origOpen = db.open;
+  const origDialect = db.dialect;
+  try {
+    for (const [driver, expected] of [['mysql', '`key`'], ['postgres', '"key"']]) {
+      const sqls = [];
+      db.dialect = driver;
+      db.open = () => ({
+        prepare(sql) {
+          sqls.push(sql);
+          return {
+            get(param) {
+              if (sql.includes('FROM accounts') && param === 'A') return { id: 1, label: 'A', profile_dir: '/tmp/a', display_name: 'A' };
+              if (sql.includes('FROM accounts') && param === 'B') return { id: 2, label: 'B', profile_dir: '/tmp/b', display_name: 'B' };
+              if (sql.includes('FROM settings')) return { value: '"B"' };
+              return undefined;
+            },
+            all() {
+              return [{ id: 1, label: 'A' }, { id: 2, label: 'B' }];
+            },
+            run() {
+              return { changes: 1, lastInsertRowid: null };
+            },
+          };
+        },
+      });
+      const res = repos.deleteAccount('A');
+      assert.equal(res.deleted, true);
+      assert.ok(sqls.some((s) => s.includes(`DELETE FROM settings WHERE ${expected} = ?`)), `${driver}: ${sqls.join(' | ')}`);
+      assert.ok(!sqls.some((s) => /WHERE\s+key\s*=/.test(s)), `${driver} unquoted key`);
+    }
+  } finally {
+    db.open = origOpen;
+    db.dialect = origDialect;
+  }
+});

@@ -120,10 +120,28 @@ async function driveShare({ port, friend, keyword, logger }) {
     if (share.ok) break;
     await sleep(2000);
   }
-  log(logger, `点击好友「${friend}」（发送请求会被捕获并中断）`);
-  const sent = await postJson(base, '/send', { name: friend, confirm: true });
+  const rows = (share && Array.isArray(share.rows)) ? share.rows : [];
+  let chosenFriend = String(friend || '').trim();
+  let chosenUid = '';
+  if (!chosenFriend) {
+    const first = rows.find((r) => r && (r.name || r.userid));
+    if (!first) throw new Error('分享面板里没有可选好友，无法捕获发送模板（请先在抖音里至少有一位可分享好友）');
+    chosenFriend = first.name || '';
+    chosenUid = first.userid ? String(first.userid) : '';
+  }
+  log(logger, `点击好友「${chosenFriend || chosenUid}」（发送请求会被捕获并中断）`);
+  let sent = await postJson(base, '/send', { name: chosenFriend, userid: chosenUid, confirm: true });
+  if (sent && !sent.ok && friend && !chosenUid) {
+    const fallback = rows.find((r) => r && (r.name || r.userid));
+    if (fallback) {
+      chosenFriend = fallback.name || '';
+      chosenUid = fallback.userid ? String(fallback.userid) : '';
+      log(logger, `未在最近分享列表找到「${friend}」，改用「${chosenFriend || chosenUid}」捕获模板…`);
+      sent = await postJson(base, '/send', { name: chosenFriend, userid: chosenUid, confirm: true });
+    }
+  }
   await sleep(1500);
-  return { sent, friends: (share && share.rows) || [] };
+  return { sent, friends: rows, targetFriend: chosenFriend || chosenUid };
 }
 
 function captureLines(captureDir) {
@@ -224,12 +242,40 @@ function chooseExportFriend({ requested = '', accountFriend = '', enabled = [], 
   return first || '';
 }
 
+function normalizeSeedCookies(cookies = []) {
+  const mapSameSite = (v, secure) => {
+    const raw = String(v || '').trim().toLowerCase();
+    if (raw === 'strict') return 'Strict';
+    if (raw === 'lax') return 'Lax';
+    if (raw === 'none' || (raw === 'no_restriction' && secure)) return 'None';
+    return null;
+  };
+  return (Array.isArray(cookies) ? cookies : [])
+    .filter((c) => c && c.name && c.value != null && c.domain)
+    .map((c) => {
+      const out = {
+        name: String(c.name),
+        value: String(c.value),
+        domain: String(c.domain),
+        path: c.path ? String(c.path) : '/',
+        httpOnly: !!c.httpOnly,
+        secure: !!c.secure,
+      };
+      const exp = Number(c.expires);
+      if (Number.isFinite(exp) && exp > 0) out.expires = exp;
+      const ss = mapSameSite(c.sameSite, out.secure);
+      if (ss) out.sameSite = ss;
+      return out;
+    });
+}
+
 /**
  * @param {{accountLabel?:string, keyword?:string, friend?:string, logger?:Function}} opts
  */
 async function exportSession({ accountLabel = process.env.ACCOUNT || null, keyword, friend, logger } = {}) {
   const acc = repos.getAccount(accountLabel || repos.getSetting('activeAccount', null));
   if (!acc) throw new Error('没有账号，请先 init 或导入数据');
+  const prevSession = apiSession.load(acc.label);
   const enabledFriends = repos.listEnabledFriendNames(acc.id);
   const allFriends = repos.listFriends(acc.id);
   const targetFriend = chooseExportFriend({
@@ -238,7 +284,6 @@ async function exportSession({ accountLabel = process.env.ACCOUNT || null, keywo
     enabled: enabledFriends,
     all: allFriends,
   });
-  if (!targetFriend) throw new Error('账号还没有配置好友，先在面板里填写好友昵称');
 
   const base = `http://127.0.0.1:${acc.port}`;
   if (await stateOf(base)) {
@@ -253,6 +298,12 @@ async function exportSession({ accountLabel = process.env.ACCOUNT || null, keywo
   const captureDir = path.join(env.DATA_DIR, 'api-capture-tmp');
   fs.rmSync(captureDir, { recursive: true, force: true });
   fs.mkdirSync(captureDir, { recursive: true });
+  const seedCookies = normalizeSeedCookies(prevSession && prevSession.cookies);
+  let seedFile = '';
+  if (seedCookies.length) {
+    seedFile = path.join(captureDir, 'seed-cookies.json');
+    fs.writeFileSync(seedFile, JSON.stringify(seedCookies), { mode: 0o600 });
+  }
   const profile = env.browserProfileDir(acc.profile_dir);
 
   log(logger, `启动临时浏览器（最小化）… profile=${profile}`);
@@ -261,7 +312,12 @@ async function exportSession({ accountLabel = process.env.ACCOUNT || null, keywo
     [path.join(__dirname, 'browser-server.js'), '--profile', profile, '--port', String(acc.port)],
     {
       cwd: env.ROOT,
-      env: { ...process.env, POC_CAPTURE_DIR: captureDir, POC_ABORT_SEND: '1' },
+      env: {
+        ...process.env,
+        POC_CAPTURE_DIR: captureDir,
+        POC_ABORT_SEND: '1',
+        ...(seedFile ? { POC_SEED_COOKIES_FILE: seedFile } : {}),
+      },
       stdio: 'ignore',
     }
   );
@@ -290,18 +346,21 @@ async function exportSession({ accountLabel = process.env.ACCOUNT || null, keywo
     const searchUrl = findSearchUrl(captureDir);
     if (!searchUrl) throw new Error('没有捕获到搜索请求（只读 API 将不可用）');
     const feedRequest = findFeedRequest(captureDir);
-    const feedUrl = feedRequest ? feedRequest.url : null;
-    const feedHeaders = feedRequest ? pickFeedHeaders(feedRequest.headers) : {};
+    const feedUrl = (feedRequest && feedRequest.url) || (prevSession && prevSession.feedUrl) || null;
+    const feedHeaders = feedRequest
+      ? pickFeedHeaders(feedRequest.headers)
+      : ((prevSession && prevSession.feedHeaders) || {});
     const feedPaths = feedPathHints(captureDir);
     if (!feedUrl) {
       log(logger, '提示：没有捕获到首页推荐 feed 请求；推荐视频源将不可用（重新导出或确认首页能加载推荐流）');
       if (feedPaths.length) log(logger, `捕获到的相关请求路径：${feedPaths.join(', ')}`);
       else log(logger, '捕获到的相关请求路径：无（首页可能停留在登录/验证页，或推荐流由其他方式加载）');
       repos.logEvent('feed-capture-missing', { account: acc.label, paths: feedPaths });
-    } else {
+    } else if (feedRequest) {
       repos.logEvent('feed-captured', { account: acc.label, path: (() => { try { return new URL(feedUrl).pathname; } catch (e) { return ''; } })() });
     }
 
+    const effectiveFriend = (drive && drive.targetFriend) || targetFriend || '';
     const friends = (drive.friends || [])
       .filter((row) => row && row.name && row.userid)
       .map((row) => ({ name: row.name, userid: String(row.userid) }));
@@ -310,14 +369,14 @@ async function exportSession({ accountLabel = process.env.ACCOUNT || null, keywo
       createdAt: new Date().toISOString(),
       account: acc.label,
       accountName: '',
-      friend: targetFriend,
+      friend: effectiveFriend,
       keyword: chosen.keyword,
       pool: chosen.pool,
       searchUrl,
       feedUrl,
       feedHeaders,
-      feedMethod: feedRequest ? (feedRequest.method || 'GET') : 'GET',
-      feedBodyB64: feedRequest && feedRequest.bodyB64 ? feedRequest.bodyB64 : null,
+      feedMethod: feedRequest ? (feedRequest.method || 'GET') : ((prevSession && prevSession.feedMethod) || 'GET'),
+      feedBodyB64: (feedRequest && feedRequest.bodyB64) || (prevSession && prevSession.feedBodyB64) || null,
       feedPaths,
       template: {
         url: bundle.lastSend.url,
@@ -349,13 +408,13 @@ async function exportSession({ accountLabel = process.env.ACCOUNT || null, keywo
       log(logger, `账户显示名已更新为「${accountName}」`);
     }
     log(logger, `会话已保存：${file}`);
-    log(logger, `账号 ${acc.label} → 好友 ${targetFriend}，模板 ${bundle.lastSend.bodyB64.length} base64 字符，cookies ${bundle.cookies.length} 条`);
+    log(logger, `账号 ${acc.label} → 模板捕获好友 ${effectiveFriend || '-'}，模板 ${bundle.lastSend.bodyB64.length} base64 字符，cookies ${bundle.cookies.length} 条`);
     return {
       ok: true,
       file,
       account: acc.label,
       accountName: accountName || acc.display_name || acc.label,
-      friend: targetFriend,
+      friend: effectiveFriend,
       keyword: chosen.keyword,
       friends: friends.length,
       hasCreateTemplate: !!session.createTemplate,
@@ -373,4 +432,4 @@ async function exportSession({ accountLabel = process.env.ACCOUNT || null, keywo
   }
 }
 
-module.exports = { exportSession, chooseExportFriend, driveShare, findSearchUrl, findFeedRequest, findFeedUrl, feedPathHints, isFeedRequestUrl, pickFeedHeaders, captureLines };
+module.exports = { exportSession, chooseExportFriend, normalizeSeedCookies, driveShare, findSearchUrl, findFeedRequest, findFeedUrl, feedPathHints, isFeedRequestUrl, pickFeedHeaders, captureLines };

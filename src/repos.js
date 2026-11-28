@@ -212,7 +212,7 @@ function deleteAccount(label) {
   for (const table of ['bands', 'plans', 'sends', 'friends', 'account_settings', 'account_pools']) {
     conn.prepare(`DELETE FROM ${table} WHERE account_id = ?`).run(acc.id);
   }
-  conn.prepare('DELETE FROM settings WHERE key = ?').run(`mutualFriends:${acc.label}`);
+  conn.prepare(`DELETE FROM settings WHERE ${keyCol()} = ?`).run(`mutualFriends:${acc.label}`);
   conn.prepare('DELETE FROM accounts WHERE id = ?').run(acc.id);
   let nextActive = getSetting('activeAccount', null);
   if (nextActive === acc.label || !getAccount(nextActive)) {

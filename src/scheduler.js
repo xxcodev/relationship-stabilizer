@@ -735,7 +735,7 @@ async function runSchedule(
     // Re-read the account config on every step so pause/edit takes effect mid-run.
     const latest = refreshConfig(cfg);
     cfg = { ...latest, naturalShare: false };
-    if (burstPlanner.fingerprint(cfg.schedule) !== state.configKey) {
+    if (burstPlanner.fingerprint(cfg.schedule, day) !== state.configKey) {
       state = burstPlanner.reconcileState(state, { day, burst: cfg.schedule, nowMs: nowMs() });
       persistSchedule(cfg, state);
       repos.logEvent('schedule-config', { account: cfg.accountLabel, day, points: state.points.length, sent: state.sent });

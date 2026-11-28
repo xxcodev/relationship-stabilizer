@@ -1,0 +1,153 @@
+name: release-app
+
+on:
+  push:
+    tags:
+      - 'v*'
+      - '!*-docker*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag（留空则自动使用 v + package.json 中的 version，例如 v0.32.21）'
+        required: false
+        type: string
+      include_windows:
+        description: '是否同时构建并上传 Windows 安装包（exe + zip）'
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      matrix: ${{ steps.meta.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: meta
+        run: |
+          node << 'EOF'
+          const fs = require('fs');
+          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          const inputTag = (process.env.INPUT_TAG || '').trim();
+          const refTag = process.env.EVENT_NAME === 'push' ? (process.env.REF_NAME || '').trim() : '';
+          const tag = refTag || inputTag || `v${pkg.version}`;
+
+          const includeWin = process.env.EVENT_NAME === 'push'
+            ? true
+            : process.env.INPUT_WINDOWS !== 'false';
+
+          const include = [
+            { os: 'macos-latest', standard: 'app:dist:mac', bundled: 'app:dist:mac:bundled' },
+          ];
+          if (includeWin) {
+            include.push({ os: 'windows-latest', standard: 'app:dist:win', bundled: 'app:dist:win:bundled' });
+          }
+
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `tag=${tag}\n`);
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `matrix=${JSON.stringify({ include })}\n`);
+          EOF
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_WINDOWS: ${{ inputs.include_windows }}
+
+  build:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.prepare.outputs.matrix) }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Install bundled Chromium (for the self-contained variant)
+        run: npx playwright-core install chromium --no-shell
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: "0"
+      - name: Build standard
+        run: npm run ${{ matrix.standard }}
+      - name: Build bundled
+        run: npm run ${{ matrix.bundled }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ runner.os }}
+          if-no-files-found: error
+          path: |
+            dist/*.dmg
+            dist/*.zip
+            dist/*.exe
+
+  release:
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Prepare release notes and publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          ls -lh release-assets
+
+          node << 'EOF'
+          const fs = require('fs');
+          const { execSync } = require('child_process');
+
+          const tag = process.env.TAG;
+          const ver = tag.replace(/^v/, '');
+          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          const product = pkg.productName || pkg.name;
+
+          let summary = '';
+          try {
+            const subj = execSync('git log -1 --format=%s', { encoding: 'utf8' }).trim();
+            const m = subj.match(/^v?\d+\.\d+\.\d+[:：\s]+(.+)$/);
+            if (m) summary = m[1].trim();
+          } catch {}
+
+          const title = summary ? `${tag} · ${product}：${summary}` : `${tag} · ${product}`;
+
+          let notes = '';
+          if (fs.existsSync('CHANGELOG.md')) {
+            const lines = fs.readFileSync('CHANGELOG.md', 'utf8').split(/\r?\n/);
+            const start = lines.findIndex((l) => new RegExp(`^##\\s+v?${ver.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s|—|$)`).test(l));
+            if (start >= 0) {
+              let end = lines.findIndex((l, idx) => idx > start && /^##\s+/.test(l));
+              if (end < 0) end = lines.length;
+              notes = lines.slice(start + 1, end).join('\n').trim();
+            }
+          }
+
+          const footer = '未签名构建；macOS 首次打开如提示「已损坏」：`xattr -dr com.apple.quarantine "/Applications/心动投递.app"`';
+          const body = notes ? `${notes}\n\n${footer}\n` : `${footer}\n`;
+          fs.writeFileSync('release-notes.md', body, 'utf8');
+          fs.writeFileSync('release-title.txt', title, 'utf8');
+          EOF
+
+          TITLE=$(cat release-title.txt)
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "$TITLE" --notes-file release-notes.md --latest
+            gh release upload "$TAG" release-assets/* --clobber
+          else
+            gh release create "$TAG" release-assets/* \
+              --target "$TARGET_SHA" \
+              --title "$TITLE" \
+              --notes-file release-notes.md \
+              --latest
+          fi
