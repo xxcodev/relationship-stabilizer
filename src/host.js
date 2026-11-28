@@ -13,13 +13,14 @@ const sessionRefresh = require('./session-refresh');
 const ROOT = path.resolve(__dirname, '..');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function readAccounts(dataDir) {
+function readAccounts(dataDir, onError = null) {
   const db = require('./db');
   try {
     const conn = db.open();
     const rows = conn.prepare('SELECT label, port FROM accounts ORDER BY id').all();
     return rows.map((r) => ({ label: String(r.label), port: Number(r.port) })).filter((r) => r.label);
   } catch (e) {
+    if (typeof onError === 'function') onError(e);
     return [];
   } finally {
     try { db.close(); } catch (e) {}
@@ -155,7 +156,7 @@ class Host {
 
     // first run: create + seed the database (init is idempotent). With an external backend
     // there may be no local app.db, so check for accounts instead of the SQLite file.
-    if (!readAccounts(this.dataDir).length) {
+    if (!readAccounts(this.dataDir, (e) => this.log(`db readAccounts failed: ${e.message}`)).length) {
       this.log('no accounts configured; running init');
       await this.runOnce(['src/index.js', 'init']);
       this.log('init ok');

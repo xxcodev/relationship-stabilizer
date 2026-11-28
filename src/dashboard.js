@@ -65,6 +65,22 @@ function databaseRestartRequired() {
   }
 }
 
+function buildDatabasePatch(input, current) {
+  const patch = {};
+  for (const key of ['driver', 'sqliteFile', 'host', 'database', 'user', 'password', 'url']) {
+    if (input[key] != null) patch[key] = input[key];
+  }
+  if (input.port != null && input.port !== '') patch.port = Number(input.port);
+  if (input.ssl != null) patch.ssl = !!input.ssl;
+  if (input.clearUrl) {
+    patch.url = '';
+  } else if (patch.url === '' && current && current.url) {
+    const hasFields = Boolean(String(input.database || '').trim() && String(input.user || '').trim());
+    if (!hasFields) delete patch.url;
+  }
+  return patch;
+}
+
 function accountFromInput(input) {
   const label = input && typeof input === 'object' ? String(input.account || '').trim() : '';
   if (!label) return currentAccount();
@@ -1658,17 +1674,13 @@ function startServer({ host = env.dashboard.host, port = env.dashboard.port } = 
         for await (const c of req) body += c;
         const input = JSON.parse(body || '{}') || {};
         try {
-          const patch = {};
-          for (const key of ['driver', 'sqliteFile', 'host', 'database', 'user', 'password', 'url']) {
-            if (input[key] != null) patch[key] = input[key];
-          }
-          if (input.port != null && input.port !== '') patch.port = Number(input.port);
-          if (input.ssl != null) patch.ssl = !!input.ssl;
+          const current = dbConfig.load();
+          const patch = buildDatabasePatch(input, current);
           const saved = dbConfig.save(patch);
           const active = require('./db').dialect;
           return send(res, 200, { ok: true, config: saved, active, restartRequired: saved.driver !== active });
         } catch (e) {
-          return send(res, 400, { ok: false, error: e.message.split('\n')[0] });
+          return send(res, 400, { ok: false, error: dbConfig.formatDbError(e) });
         }
       }
       if (u.pathname === '/api/database/test' && req.method === 'POST') {
@@ -1677,18 +1689,18 @@ function startServer({ host = env.dashboard.host, port = env.dashboard.port } = 
         const input = JSON.parse(body || '{}') || {};
         try {
           const current = dbConfig.load();
-          const patch = {};
-          for (const key of ['driver', 'sqliteFile', 'host', 'database', 'user', 'password', 'url']) {
-            if (input[key] != null) patch[key] = input[key];
-          }
-          if (input.port != null && input.port !== '') patch.port = Number(input.port);
-          if (input.ssl != null) patch.ssl = !!input.ssl;
+          const patch = buildDatabasePatch(input, current);
+          const nextDriver = patch.driver || current.driver;
+          const driverChanged = patch.driver != null && patch.driver !== current.driver;
           const testConfig = { ...current, ...patch };
+          if (driverChanged && patch.port == null) {
+            testConfig.port = dbConfig.defaultPortFor(nextDriver);
+          }
           if (!input.password) testConfig.password = current.password;
           const result = await dbConfig.testConnection(testConfig);
           return send(res, 200, { ok: true, ...result });
         } catch (e) {
-          return send(res, 502, { ok: false, error: e.message.split('\n')[0] });
+          return send(res, 502, { ok: false, error: dbConfig.formatDbError(e) });
         }
       }
       if (u.pathname === '/api/ai/status') {

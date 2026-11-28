@@ -2358,9 +2358,10 @@ html[data-theme="light"] .slow-panel .slow-friend-note{background:rgba(255,255,2
                   <label class="f">API Key<input id="ai_key" type="password" placeholder="留空表示不修改"></label>
                 </div>
                 <div class="card-actions">
+                  <button class="btn primary sm" id="ai_save" type="button">保存设置</button>
                   <button class="btn ghost sm" id="ai_test" type="button">保存并测试</button>
                 </div>
-                <div class="field-note" id="aiMsg"></div><div class="field-note" style="margin-top:4px">「保存并测试」会先保存当前字段；只改其他项时 API Key 留空即可。</div>
+                <div class="field-note" id="aiMsg"></div><div class="field-note" style="margin-top:4px">修改启用开关或模型参数后可点「保存设置」；只改其他项时 API Key 留空即可。</div>
               </details>
               <details style="margin-top:10px">
                 <summary>问 AI（只读）</summary>
@@ -2409,6 +2410,7 @@ html[data-theme="light"] .slow-panel .slow-friend-note{background:rgba(255,255,2
               <div class="card-actions">
                 <button class="btn primary sm" id="db_save" type="button">保存数据库配置</button>
                 <button class="btn ghost sm" id="db_test" type="button">测试连接</button>
+                <button class="btn ghost sm" id="db_clear_url" type="button" hidden>清除连接串</button>
               </div>
               <div class="field-note" id="dbMsg" style="margin-top:10px"></div>
             </div>
@@ -2889,15 +2891,26 @@ const VIEW_META = {
   records: ['记录', '发送历史 · 分类统计 · 事件日志'],
   diagnostics: ['排查', '运行事件 · 失败归因 · 原始数据'],
 };
+function updateDirtyBar() {
+  const anyDirty = Boolean(state.configDirty || (typeof tpState !== 'undefined' && tpState.dirty));
+  const bar = $('#cfgDirtyBar');
+  if (bar) bar.hidden = !anyDirty;
+  document.body.classList.toggle('has-dirty-bar', anyDirty);
+  const textEl = bar ? bar.querySelector('.cfg-dirty-bar-text span:last-child') : null;
+  if (textEl) {
+    textEl.textContent = !state.configDirty && (typeof tpState !== 'undefined' && tpState.dirty)
+      ? '今日执行时间点有未保存的调整（点击保存生效）'
+      : '当前账户有未保存的配置更改（跨分区统一保存）';
+  }
+}
 function setConfigDirty(dirty) {
   state.configDirty = !!dirty;
-  const bar = $('#cfgDirtyBar');
-  if (bar) bar.hidden = !state.configDirty;
-  document.body.classList.toggle('has-dirty-bar', state.configDirty);
+  updateDirtyBar();
 }
 function confirmLeaveDirtyConfig() {
-  if (!state.configDirty) return true;
+  if (!state.configDirty && !(typeof tpState !== 'undefined' && tpState.dirty)) return true;
   if (!window.confirm('当前配置有未保存的更改，确定放弃并离开？')) return false;
+  if (typeof tpState !== 'undefined') tpState.dirty = false;
   setConfigDirty(false);
   return true;
 }
@@ -5377,6 +5390,7 @@ function initFilterSwitches() {
     const toggle = () => {
       const next = !filterEnabled(name);
       setFilterSwitch(name, next, { fillDefault: next });
+      if (state.cfgLoaded) setConfigDirty(true);
     };
     sw.addEventListener('click', toggle);
     sw.addEventListener('keydown', (e) => {
@@ -5696,6 +5710,8 @@ async function loadConfigPage() {
       loadTodayPlan(),
     ]);
     updateSourceUI();
+    tpState.dirty = false;
+    tpState.rulesSynced = false;
     setConfigDirty(false);
   } catch (e) { toast('配置加载失败：' + e.message, 'bad'); }
 }
@@ -6445,12 +6461,25 @@ async function loadDatabase() {
     $('#db_user').value = d.config.user || '';
     $('#db_password').value = '';
     $('#db_ssl').value = d.config.ssl ? 'true' : 'false';
-    $('#db_url').value = d.config.url || '';
+    $('#db_url').value = '';
+    $('#db_url').placeholder = d.config.hasUrl
+      ? ('已保存：' + (d.config.urlMasked || '连接串') + '（留空表示不修改）')
+      : 'postgres://user:pass@host/db';
+    if ($('#db_clear_url')) $('#db_clear_url').hidden = !d.config.hasUrl;
     $('#dbMsg').textContent = d.restartRequired
       ? '已保存为 ' + (d.config.driver || '') + '，但当前进程仍在使用 ' + d.active + '；重启应用/服务后生效。'
       : '当前使用 ' + label + '。密码只存在本机 0600 文件，不会回显。';
     $('#db_driver').dispatchEvent(new Event('change'));
   } catch (e) { $('#dbMsg').textContent = '数据库状态读取失败：' + e.message; }
+}
+async function clearDatabaseUrl() {
+  const msg = $('#dbMsg');
+  msg.textContent = '清除连接串中…';
+  try {
+    await postJSON('/api/database', { ...collectDatabase(), url: '', clearUrl: true });
+    toast('已清除保存的连接串', 'ok');
+    await loadDatabase();
+  } catch (e) { msg.textContent = '清除失败：' + e.message; toast('清除失败：' + e.message, 'bad'); }
 }
 async function saveDatabase() {
   const msg = $('#dbMsg');
@@ -6684,6 +6713,7 @@ const tpState = {
   nextSeq: 1,
   draftBrush: null,
   pendingRuleRolls: new Map(),
+  rulesSynced: false,
 };
 const tpPad = (n) => String(n).padStart(2, '0');
 const tpNowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
@@ -6967,6 +6997,7 @@ function tpHydrate(planData, opts = {}) {
   }));
   tpAssignRuleIndices();
   tpState.dirty = !!opts.dirty;
+  tpState.rulesSynced = false;
   const diverged = tpHasTodayDivergence();
   if (!opts.keepViewMode) {
     tpState.viewMode = diverged ? 'today' : 'unified';
@@ -6975,6 +7006,7 @@ function tpHydrate(planData, opts = {}) {
   }
   if (tpState.lockedZoom && !tpActivePoints().some((p) => p.status === 'pending')) tpState.lockedZoom = null;
   renderTodayPlan();
+  updateDirtyBar();
 }
 function tpSyncFromRules() {
   if (!tpState.day) tpState.day = localToday();
@@ -7148,6 +7180,7 @@ function tpSyncFromRules() {
 
   nextPoints.sort((a, b) => tpPointMin(a) - tpPointMin(b));
   tpState.points = nextPoints;
+  if (state.cfgLoaded) tpState.rulesSynced = true;
   tpAssignRuleIndices();
   tpState.viewMode = tpHasTodayDivergence() ? 'today' : 'unified';
   renderTodayPlan();
@@ -7390,6 +7423,7 @@ function tpRenderSummaryOnly() {
       ? ('工作日模板：共 ' + slotTotal + ' 个排班时段、' + totalCount + ' 次/天')
       : ('今日进度：已发 ' + sentCount + ' / ' + totalCount + ' 次 · 剩余 ' + pendingCount + ' 个待执行时刻 · 每条约 ' + tpState.perSec + ' 秒');
   }
+  updateDirtyBar();
 }
 function tpSpreadGroupStripHtml(groupKey, fromHm, toHm, groupPts, { includeCardWrap = false } = {}) {
   const sorted = [...groupPts].sort((a, b) => tpPointMin(a) - tpPointMin(b));
@@ -8408,30 +8442,53 @@ function bindConfigActions() {
   };
   const setSaveMsgs = (text) => { $$('.js-save-msg').forEach((el) => { el.textContent = text; }); };
   const saveConfig = async () => {
+    const account = (state.config && state.config.account) || (state.accounts && state.accounts.active) || '';
+    if (!state.configDirty && tpState.dirty) {
+      setSaveMsgs('保存中…');
+      try {
+        const res = await postJSON('/api/today/plan', { action: 'save', account, points: tpState.points });
+        tpState.dirty = false;
+        tpState.rulesSynced = false;
+        tpHydrate(res, { dirty: false, keepViewMode: true });
+        setSaveMsgs('已应用今日执行时间点');
+        toast('今日执行时间点已保存生效', 'ok');
+        await loadHome();
+      } catch (e) { setSaveMsgs('保存失败：' + e.message); toast('保存失败：' + e.message, 'bad'); }
+      return;
+    }
     const conflict = scheduleConflict();
     if (conflict) {
       setSaveMsgs(conflict);
       toast(conflict, 'bad');
+      if (state.configTab !== 'plan') activateConfigTab('plan', { scroll: true });
+      if (tpState.viewMode === 'today') {
+        tpState.viewMode = 'rules';
+        renderTodayPlan();
+      }
       return;
     }
     setSaveMsgs('保存中…');
     try {
-      const account = (state.config && state.config.account) || (state.accounts && state.accounts.active) || '';
       const regenWeekend = !!($('#c_weekend_switch') && $('#c_weekend_switch').classList.contains('on') && tpState.weekendMode && tpState.viewMode === 'rules');
       const saved = await postJSON('/api/config', { ...collectConfig(), generateToday: regenWeekend });
-      if (!regenWeekend && tpState.points.length) {
-        await postJSON('/api/today/plan', { action: 'save', account, points: tpState.points });
+      if (!regenWeekend && (tpState.dirty || tpState.rulesSynced)) {
+        try {
+          await postJSON('/api/today/plan', { action: 'save', account, points: tpState.points });
+        } catch (planErr) {
+          if (tpState.dirty) throw planErr;
+        }
       }
-      setConfigDirty(false);
       tpState.dirty = false;
+      tpState.rulesSynced = false;
+      setConfigDirty(false);
       setSaveMsgs('已保存到 ' + ((saved.config && saved.config.accountName) || '当前账户'));
-      toast('排班与今日执行时间点已保存生效', 'ok');
+      toast('排班与设置已保存生效', 'ok');
       await Promise.all([loadConfigPage(), loadHome()]);
     } catch (e) { setSaveMsgs('保存失败：' + e.message); toast('保存失败：' + e.message, 'bad'); }
   };
   if ($('#save')) $('#save').onclick = saveConfig;
   if ($('#cfgDirtySave')) $('#cfgDirtySave').onclick = saveConfig;
-  if ($('#cfgDirtyDiscard')) $('#cfgDirtyDiscard').onclick = () => { setConfigDirty(false); loadConfigPage(); toast('已放弃未保存的更改', 'warn'); };
+  if ($('#cfgDirtyDiscard')) $('#cfgDirtyDiscard').onclick = () => { tpState.dirty = false; tpState.rulesSynced = false; setConfigDirty(false); loadConfigPage(); toast('已放弃未保存的更改', 'warn'); };
   if ($('#cfgApplyPreset')) $('#cfgApplyPreset').onclick = () => applyConfigPreset($('#cfgPresetSelect') ? $('#cfgPresetSelect').value : '');
   if ($('#cfgCopyBtn')) $('#cfgCopyBtn').onclick = copyConfigFromAccount;
   window.addEventListener('beforeunload', (e) => {
@@ -8827,12 +8884,14 @@ function bindConfigActions() {
       toast('导入失败：' + e.message, 'bad');
     }
   };
+  if ($('#ai_save')) $('#ai_save').onclick = () => persistAIConfig().catch((e) => { $('#aiMsg').textContent = '保存失败：' + e.message; toast('保存失败：' + e.message, 'bad'); });
   $('#ai_test').onclick = testAI;
   $('#ai_ask').onclick = askAI;
   $('#ai_draft').onclick = draftAI;
   $$('#aiModeSeg button').forEach((b) => b.onclick = () => setAIMode(b.dataset.aiMode));
   $('#db_save').onclick = saveDatabase;
   $('#db_test').onclick = testDatabase;
+  if ($('#db_clear_url')) $('#db_clear_url').onclick = clearDatabaseUrl;
   $('#db_driver').onchange = () => {
     const driver = $('#db_driver').value;
     const sqlite = driver === 'sqlite';

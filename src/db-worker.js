@@ -7,6 +7,7 @@
  */
 const { parentPort, workerData } = require('worker_threads');
 const { toPgSql } = require('./db-sql');
+const { connectPg, connectMysql, formatDbError } = require('./db-config');
 
 let client = null;
 let driver = null;
@@ -78,48 +79,17 @@ function attachListeners(c) {
   }
 }
 
-function sslOption(ssl) {
-  return ssl ? { rejectUnauthorized: false } : undefined;
-}
-
 async function connect() {
   const cfg = workerData.config || {};
   driver = cfg.driver;
   if (driver === 'postgres') {
-    // Test hook: allow a pg-compatible in-memory module (pg-mem) in integration tests.
-    const pgModule = process.env.DB_PG_MODULE || 'pg';
-    const { Client } = require(pgModule);
-    const next = new Client(cfg.url
-      ? { connectionString: cfg.url, ssl: sslOption(cfg.ssl) }
-      : {
-        host: cfg.host,
-        port: cfg.port,
-        database: cfg.database,
-        user: cfg.user,
-        password: cfg.password,
-        ssl: sslOption(cfg.ssl),
-      });
-    await next.connect();
+    const next = await connectPg(cfg, { timeoutMs: 15000 });
     attachListeners(next);
     client = next;
     return;
   }
   if (driver === 'mysql') {
-    const mysqlModule = process.env.DB_MYSQL_MODULE || 'mysql2/promise';
-    const mysql = require(mysqlModule);
-    const next = cfg.url
-      ? await mysql.createConnection(cfg.url)
-      : await mysql.createConnection({
-        host: cfg.host,
-        port: cfg.port,
-        database: cfg.database,
-        user: cfg.user,
-        password: cfg.password,
-        ssl: cfg.ssl ? {} : undefined,
-        connectTimeout: 15000,
-        enableKeepAlive: true,
-        keepAliveInitialDelay: 10000,
-      });
+    const next = await connectMysql(cfg, { timeoutMs: 15000, keepAlive: true });
     attachListeners(next);
     client = next;
     return;
@@ -245,6 +215,6 @@ parentPort.on('message', async (msg) => {
     // Do not tear down the connection here: a failed statement inside a transaction must be
     // followed by ROLLBACK on the same connection. A truly lost connection fails the next call,
     // and the caller/worker startup handles reconnecting.
-    reply(msg, { ok: false, error: (e.message || String(e)).split('\n')[0] });
+    reply(msg, { ok: false, error: formatDbError(e) });
   }
 });

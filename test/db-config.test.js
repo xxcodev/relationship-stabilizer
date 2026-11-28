@@ -109,3 +109,113 @@ test('deleteAccount quotes reserved key column for mysql and postgres', () => {
     db.dialect = origDialect;
   }
 });
+
+test('splitHostPort, driver switch port reset, and AggregateError formatting work cleanly', () => {
+  assert.deepEqual(dbConfig.splitHostPort('127.0.0.1:3306', null, 'mysql'), { host: '127.0.0.1', port: 3306 });
+  assert.deepEqual(dbConfig.splitHostPort('[::1]:5433', null, 'postgres'), { host: '::1', port: 5433 });
+  assert.deepEqual(dbConfig.splitHostPort('::1', null, 'postgres'), { host: '::1', port: 5432 });
+
+  dbConfig.save({ driver: 'postgres', host: '127.0.0.1', port: 5432, database: 'df', user: 'df', password: 'x', url: '' });
+  const switched = dbConfig.save({ driver: 'mysql', host: '127.0.0.1', database: 'df', user: 'df' });
+  assert.equal(switched.port, 3306);
+
+  const agg = new AggregateError([
+    Object.assign(new Error(''), { code: 'ECONNREFUSED', address: '::1', port: 3306 }),
+    Object.assign(new Error(''), { code: 'ECONNREFUSED', address: '127.0.0.1', port: 3306 }),
+  ], '');
+  const formatted = dbConfig.formatDbError(agg);
+  assert.match(formatted, /ECONNREFUSED ::1:3306/);
+  assert.match(formatted, /127\.0\.0\.1:3306/);
+
+  dbConfig.save({ driver: 'sqlite' });
+});
+
+test('buildPgClientConfig and buildMysqlConnectionConfig normalize SSL and URLs', () => {
+  const pgUrlCfg = dbConfig.buildPgClientConfig({
+    driver: 'postgres',
+    url: 'postgres://u:p@db.internal:5432/app?sslmode=require',
+    ssl: false,
+  }, { timeoutMs: 8000 });
+  assert.equal(pgUrlCfg.connectionTimeoutMillis, 8000);
+  assert.deepEqual(pgUrlCfg.ssl, { rejectUnauthorized: false });
+  assert.ok(!pgUrlCfg.connectionString.includes('sslmode=require'));
+
+  const mysqlSslCfg = dbConfig.buildMysqlConnectionConfig({
+    driver: 'mysql',
+    host: '127.0.0.1',
+    port: 3306,
+    database: 'df',
+    user: 'root',
+    password: 'pw',
+    ssl: true,
+  }, { timeoutMs: 15000, keepAlive: true });
+  assert.deepEqual(mysqlSslCfg.ssl, { rejectUnauthorized: false });
+  assert.equal(mysqlSslCfg.connectTimeout, 15000);
+  assert.equal(mysqlSslCfg.enableKeepAlive, true);
+
+  const mysqlUrlCfg = dbConfig.buildMysqlConnectionConfig({
+    driver: 'mysql',
+    url: 'mysql://root:pw@10.0.0.5:3307/df?ssl-mode=REQUIRED',
+    ssl: false,
+  }, { timeoutMs: 8000 });
+  assert.equal(mysqlUrlCfg.host, '10.0.0.5');
+  assert.equal(mysqlUrlCfg.port, 3307);
+  assert.equal(mysqlUrlCfg.database, 'df');
+  assert.deepEqual(mysqlUrlCfg.ssl, { rejectUnauthorized: false });
+});
+
+test('connectPg and connectMysql auto-retry with SSL and localhost IPv4 fallback', async () => {
+  const pgAttempts = [];
+  const fakePgPath = path.join(tmpData, 'fake-pg-ssl.js');
+  fs.writeFileSync(fakePgPath, `
+    const log = [];
+    class Client {
+      constructor(cfg) { this.cfg = cfg; }
+      async connect() {
+        log.push({ host: this.cfg.host, ssl: !!this.cfg.ssl });
+        if (this.cfg.host === 'localhost' && !this.cfg.ssl) {
+          throw new Error('no pg_hba.conf entry for host "127.0.0.1", no encryption');
+        }
+      }
+      async end() {}
+    }
+    module.exports = { Client, log };
+  `);
+  const pgClient = await dbConfig.connectPg({
+    driver: 'postgres',
+    host: 'localhost',
+    port: 5432,
+    database: 'df',
+    user: 'df',
+    password: 'x',
+    ssl: false,
+  }, { pgModule: fakePgPath });
+  assert.deepEqual(pgClient.cfg.ssl, { rejectUnauthorized: false });
+  assert.equal(require(fakePgPath).log.length, 2);
+
+  const fakeMysqlPath = path.join(tmpData, 'fake-mysql-localhost.js');
+  fs.writeFileSync(fakeMysqlPath, `
+    const hosts = [];
+    async function createConnection(cfg) {
+      hosts.push(cfg.host);
+      if (cfg.host === 'localhost') {
+        const err = new Error('');
+        err.code = 'ECONNREFUSED';
+        throw err;
+      }
+      return { host: cfg.host, end: async () => {} };
+    }
+    module.exports = { createConnection, hosts };
+  `);
+  const mysqlConn = await dbConfig.connectMysql({
+    driver: 'mysql',
+    host: 'localhost',
+    port: 3306,
+    database: 'df',
+    user: 'root',
+    password: 'x',
+    ssl: false,
+  }, { mysqlModule: fakeMysqlPath });
+  assert.equal(mysqlConn.host, '127.0.0.1');
+  assert.deepEqual(require(fakeMysqlPath).hosts, ['localhost', '127.0.0.1']);
+});

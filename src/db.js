@@ -94,7 +94,7 @@ function open(file = process.env.DB_FILE || env.DB_FILE) {
       try { worker.terminate(); } catch (e2) {}
       worker = null;
       db = null;
-      throw new Error(`连接 ${config.driver} 失败：${(e.message || e).split('\n')[0]}`);
+      throw new Error(`连接 ${config.driver} 失败：${dbConfig.formatDbError(e)}`);
     }
     db = facade;
     return db;

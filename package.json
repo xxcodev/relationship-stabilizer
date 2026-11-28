@@ -85,7 +85,10 @@
       "category": "public.app-category.utilities",
       "icon": "build/icon.png",
       "identity": null,
-      "hardenedRuntime": false
+      "hardenedRuntime": false,
+      "extendInfo": {
+        "NSLocalNetworkUsageDescription": "用于连接本地或局域网内的数据库及浏览器调试服务。"
+      }
     },
     "win": {
       "target": [

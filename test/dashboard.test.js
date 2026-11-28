@@ -644,6 +644,9 @@ test('spread random interval saves 6 distinct points via /api/config and /api/to
   const html = await (await fetch(url + '/')).text();
   assert.ok(html.includes('tpConfirmDraftBrush'));
   assert.ok(html.includes('tpSpreadMinutes'));
+  assert.ok(html.includes('updateDirtyBar'));
+  assert.ok(html.includes('id="ai_save"'));
+  assert.ok(html.includes('id="db_clear_url"'));
 
   const cfgSaved = await post('/api/config', {
     account: 'A',
@@ -679,4 +682,46 @@ test('spread random interval saves 6 distinct points via /api/config and /api/to
   assert.equal(rerolled.changed, 6);
   assert.equal(rerolled.points.length, 6);
   assert.equal(rerolled.points.every((p) => p.spread && p.groupId === groupId), true);
+
+  const cleared = await post('/api/today/plan', { action: 'save', account: 'A', points: [] });
+  assert.equal(cleared.ok, true);
+  assert.equal(cleared.points.length, 0);
+});
+
+test('database API preserves saved url when toggling ssl and supports clearUrl + driver port reset', async () => {
+  const savedUrl = await post('/api/database', {
+    driver: 'postgres',
+    url: 'postgres://u:secret@127.0.0.1:5432/df',
+    ssl: false,
+  });
+  assert.equal(savedUrl.ok, true);
+  assert.equal(savedUrl.config.hasUrl, true);
+  assert.match(savedUrl.config.urlMasked, /u:\*\*\*@127\.0\.0\.1:5432\/df/);
+
+  const sslToggled = await post('/api/database', {
+    driver: 'postgres',
+    host: '127.0.0.1',
+    database: '',
+    user: '',
+    ssl: true,
+    url: '',
+  });
+  assert.equal(sslToggled.ok, true);
+  assert.equal(sslToggled.config.hasUrl, true);
+  assert.equal(sslToggled.config.ssl, true);
+
+  const clearedUrl = await post('/api/database', {
+    driver: 'mysql',
+    host: '127.0.0.1',
+    database: 'df',
+    user: 'root',
+    clearUrl: true,
+    url: '',
+  });
+  assert.equal(clearedUrl.ok, true);
+  assert.equal(clearedUrl.config.hasUrl, false);
+  assert.equal(clearedUrl.config.port, 3306);
+
+  const back = await post('/api/database', { driver: 'sqlite', sqliteFile: process.env.DB_FILE });
+  assert.equal(back.ok, true);
 });
