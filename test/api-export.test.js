@@ -94,3 +94,11 @@ test('normalizeSeedCookies maps Electron cookies for Playwright addCookies', () 
   assert.equal(out[1].sameSite, undefined);
   assert.equal(out[1].expires, undefined);
 });
+
+test('shouldAbortSendUrl matches /v1/message/send with or without query params', () => {
+  const { shouldAbortSendUrl } = require('../src/browser-server');
+  assert.equal(shouldAbortSendUrl('https://imapi.douyin.com/v1/message/send'), true);
+  assert.equal(shouldAbortSendUrl('https://imapi.douyin.com/v1/message/send?msToken=abc&a_bogus=xyz'), true);
+  assert.equal(shouldAbortSendUrl('https://imapi.douyin.com/v2/conversation/create'), false);
+  assert.equal(shouldAbortSendUrl('https://imapi.douyin.com/v1/message/send_receipt?x=1'), false);
+});

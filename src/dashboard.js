@@ -969,10 +969,19 @@ function syncFriendNamesFromMutual(acc, mutual) {
 }
 
 const MUTUAL_SYNC_DEFAULT_HOURS = 6;
-const MUTUAL_SYNC_RETRY_MS = 60 * 60 * 1000;
+const MUTUAL_SYNC_BACKOFF_MS = [2 * 60 * 1000, 5 * 60 * 1000, 15 * 60 * 1000, 60 * 60 * 1000];
 let mutualSyncTimer = null;
-let mutualSyncBusy = false;
-let mutualSyncRetryAt = 0;
+const mutualSyncJobs = new Map();
+
+function mutualSyncJob(label) {
+  return mutualSyncJobs.get(label) || { running: false, lastError: '', lastTriedAt: 0, retryAt: 0, failures: 0 };
+}
+
+function hasMutualSession(acc) {
+  if (!acc) return false;
+  const session = apiSession.load(acc.label);
+  return !!(session && Array.isArray(session.cookies) && session.cookies.length);
+}
 
 function mutualSyncHours() {
   const n = Number(repos.getSetting('mutualSyncHours', MUTUAL_SYNC_DEFAULT_HOURS));
@@ -1007,31 +1016,73 @@ async function syncMutualFriends(acc, { reason = 'manual', baseUrl } = {}) {
 }
 
 /**
- * Periodic sync: one due account per 15-minute tick. Skip while a manual/slow send is running;
- * a failure backs off for an hour instead of starting a browser every tick.
+ * Trigger a background mutual/following/follower sync for an account when due.
+ * Deduped per-account; respects progressive backoff unless force=true (e.g. fresh login/session).
+ */
+function ensureMutualAutoSync(acc, { reason = 'auto', force = false, baseUrl } = {}) {
+  if (!acc || !mutualSyncOn() || !hasMutualSession(acc)) return false;
+  const prev = mutualSyncJob(acc.label);
+  if (prev.running) return false;
+  if (!force) {
+    if (!mutualSyncDue(acc)) return false;
+    if (prev.retryAt && Date.now() < prev.retryAt) return false;
+  }
+  const job = { ...prev, running: true, lastTriedAt: Date.now(), lastError: '' };
+  mutualSyncJobs.set(acc.label, job);
+  syncMutualFriends(acc, { reason, baseUrl })
+    .then(() => {
+      mutualSyncJobs.set(acc.label, { running: false, lastError: '', lastTriedAt: Date.now(), retryAt: 0, failures: 0 });
+    })
+    .catch((e) => {
+      const failures = (prev.failures || 0) + 1;
+      const idx = Math.min(failures - 1, MUTUAL_SYNC_BACKOFF_MS.length - 1);
+      const delay = MUTUAL_SYNC_BACKOFF_MS[idx];
+      const msg = (e && e.message ? e.message : String(e)).split('\n')[0];
+      mutualSyncJobs.set(acc.label, {
+        running: false,
+        lastError: msg,
+        lastTriedAt: Date.now(),
+        retryAt: Date.now() + delay,
+        failures,
+      });
+      repos.logEvent('mutual-sync-error', { account: acc.label, reason, error: msg });
+    });
+  return true;
+}
+
+/**
+ * Periodic sync: walk all due enabled accounts (active first) sequentially; skip while sending.
  */
 async function runMutualSyncTick() {
-  if (mutualSyncBusy || !mutualSyncOn()) return;
-  if (Date.now() < mutualSyncRetryAt) return;
+  if (!mutualSyncOn()) return;
   if (sendJob.status === 'running') return;
   const accounts = repos.listAccounts().filter((a) => a.enabled);
   if (!accounts.length) return;
   const active = activeLabel();
   accounts.sort((a, b) => (a.label === active ? -1 : 0) - (b.label === active ? -1 : 0));
-  const acc = accounts.find((a) => mutualSyncDue(a));
-  if (!acc) return;
-  if (slowMail.isLive(repos.getSlowMailState(acc.id))) return;
-  mutualSyncBusy = true;
-  try {
-    await syncMutualFriends(acc, { reason: 'auto', closeBrowser: true });
-    mutualSyncRetryAt = 0;
-  } catch (e) {
-    mutualSyncRetryAt = Date.now() + MUTUAL_SYNC_RETRY_MS;
-    repos.logEvent('mutual-sync-error', {
-      account: acc.label, reason: 'auto', error: (e.message || '').split('\n')[0],
-    });
-  } finally {
-    mutualSyncBusy = false;
+  for (const acc of accounts) {
+    if (!hasMutualSession(acc)) continue;
+    if (!mutualSyncDue(acc)) continue;
+    const job = mutualSyncJob(acc.label);
+    if (job.running || (job.retryAt && Date.now() < job.retryAt)) continue;
+    if (slowMail.isLive(repos.getSlowMailState(acc.id))) continue;
+    mutualSyncJobs.set(acc.label, { ...job, running: true, lastTriedAt: Date.now(), lastError: '' });
+    try {
+      await syncMutualFriends(acc, { reason: 'auto' });
+      mutualSyncJobs.set(acc.label, { running: false, lastError: '', lastTriedAt: Date.now(), retryAt: 0, failures: 0 });
+    } catch (e) {
+      const failures = (job.failures || 0) + 1;
+      const idx = Math.min(failures - 1, MUTUAL_SYNC_BACKOFF_MS.length - 1);
+      const msg = (e && e.message ? e.message : String(e)).split('\n')[0];
+      mutualSyncJobs.set(acc.label, {
+        running: false,
+        lastError: msg,
+        lastTriedAt: Date.now(),
+        retryAt: Date.now() + MUTUAL_SYNC_BACKOFF_MS[idx],
+        failures,
+      });
+      repos.logEvent('mutual-sync-error', { account: acc.label, reason: 'auto', error: msg });
+    }
   }
 }
 
@@ -1039,7 +1090,7 @@ function startMutualSync() {
   if (mutualSyncTimer) return;
   mutualSyncTimer = setInterval(() => { runMutualSyncTick().catch(() => {}); }, 15 * 60 * 1000);
   if (mutualSyncTimer.unref) mutualSyncTimer.unref();
-  const first = setTimeout(() => { runMutualSyncTick().catch(() => {}); }, 3 * 60 * 1000);
+  const first = setTimeout(() => { runMutualSyncTick().catch(() => {}); }, 5000);
   if (first.unref) first.unref();
 }
 
@@ -1545,6 +1596,10 @@ function startServer({ host = env.dashboard.host, port = env.dashboard.port } = 
               ok: code === 0,
               error: code === 0 ? null : (lastErrorLine(output) || `导出退出（code ${code}）`),
             });
+            if (code === 0) {
+              const refreshedAcc = repos.getAccount(label);
+              if (refreshedAcc) ensureMutualAutoSync(refreshedAcc, { reason: 'session-refresh', force: true });
+            }
           });
           child.unref();
           return send(res, 202, { ok: true, started: true, account: label });
@@ -1656,6 +1711,7 @@ function startServer({ host = env.dashboard.host, port = env.dashboard.port } = 
         apiSession.save(session, acc.label);
         repos.logEvent('api-session-import', { account: acc.label, cookies: session.cookies.length, hasTemplate: !!(session.template && session.template.bodyB64) });
         const st = apiSession.status(session, null);
+        ensureMutualAutoSync(acc, { reason: 'session-import', force: true });
         return send(res, 200, { ok: true, valid: st.valid, reason: st.reason || null, cookies: session.cookies.length });
       }
       if (u.pathname === '/api/api-session/mode' && req.method === 'POST') {
@@ -1989,7 +2045,33 @@ function startServer({ host = env.dashboard.host, port = env.dashboard.port } = 
         let body = '';
         for await (const c of req) body += c;
         const input = JSON.parse(body || '{}');
-        repos.setFriendEnabled(acc.id, Number(input.id), input.enabled !== false);
+        const enabled = input.enabled !== false;
+        const idNum = Number(input.id);
+        if (Number.isInteger(idNum) && idNum > 0) {
+          repos.setFriendEnabled(acc.id, idNum, enabled);
+        } else {
+          const name = String(input.name || '').trim();
+          const userid = String(input.userid || '').trim();
+          if (!name && !userid) return send(res, 400, { ok: false, error: '缺少好友标识' });
+          const existing = repos.listFriends(acc.id).find((f) => (
+            (userid && String(f.userid || '') === userid) || (!userid && name && f.name === name)
+          ));
+          if (existing) {
+            if (userid && name && existing.name !== name) {
+              try { repos.upsertFriendByUid(acc.id, name, userid); } catch (e) {}
+            }
+            repos.setFriendEnabled(acc.id, existing.id, enabled);
+          } else if (enabled) {
+            if (!name) return send(res, 400, { ok: false, error: '好友昵称不能为空' });
+            try {
+              if (userid) repos.upsertFriendByUid(acc.id, name, userid);
+              else repos.addFriend(acc.id, name);
+            } catch (e) {
+              return send(res, 409, { ok: false, error: e.message });
+            }
+            repos.logEvent('friend-add', { account: acc.label, name, userid: userid || undefined });
+          }
+        }
         return send(res, 200, { ok: true, friends: repos.listFriends(acc.id) });
       }
       if (u.pathname.startsWith('/api/friends/') && req.method === 'DELETE') {
@@ -2123,6 +2205,9 @@ function startServer({ host = env.dashboard.host, port = env.dashboard.port } = 
         const sess = apiSession.load(label);
         const nickname = (bridgeState && bridgeState.nickname) || (sess && sess.accountName) || (acc && acc.display_name) || '';
         const hasCookies = Boolean((bridgeState && bridgeState.hasCookies) || (sess && Array.isArray(sess.cookies) && sess.cookies.length));
+        if (hasCookies && acc && !readMutualCache(label)) {
+          ensureMutualAutoSync(acc, { reason: 'qr-login', force: true });
+        }
         return send(res, 200, {
           ok: true,
           label,
@@ -2215,10 +2300,19 @@ function startServer({ host = env.dashboard.host, port = env.dashboard.port } = 
         const ageMs = cache && cache.fetchedAt ? Date.now() - Date.parse(cache.fetchedAt) : null;
         const hours = mutualSyncHours();
         const fresh = Number.isFinite(ageMs) && ageMs < hours * 60 * 60 * 1000;
+        const hasSession = hasMutualSession(acc);
+        if (!fresh && mutualSyncOn() && hasSession) {
+          ensureMutualAutoSync(acc, { reason: 'auto' });
+        }
+        const job = mutualSyncJob(acc.label);
         return send(res, 200, cache
-          ? { ok: true, cached: true, stale: !fresh, syncHours: hours, autoSync: mutualSyncOn(), ...cache }
+          ? {
+            ok: true, cached: true, stale: !fresh, syncing: !!job.running, syncError: job.lastError || '',
+            hasSession, syncHours: hours, autoSync: mutualSyncOn(), ...cache,
+          }
           : {
-            ok: true, cached: false, label: acc.label, mutual: [], followingList: [], followerList: [],
+            ok: true, cached: false, syncing: !!job.running, syncError: job.lastError || '',
+            hasSession, label: acc.label, mutual: [], followingList: [], followerList: [],
             errors: [], syncHours: hours, autoSync: mutualSyncOn(),
           });
       }
@@ -2228,20 +2322,21 @@ function startServer({ host = env.dashboard.host, port = env.dashboard.port } = 
         const input = JSON.parse(body || '{}');
         const acc = input.label ? repos.getAccount(String(input.label)) : currentAccount();
         if (!acc) return send(res, 404, { ok: false, error: '账户不存在' });
-        if (mutualSyncBusy) return send(res, 409, { ok: false, error: '互关同步正在进行中，稍后再试' });
-        mutualSyncBusy = true;
+        const job = mutualSyncJob(acc.label);
+        if (job.running) return send(res, 409, { ok: false, error: '互关同步正在进行中，稍后再试' });
+        mutualSyncJobs.set(acc.label, { ...job, running: true, lastTriedAt: Date.now(), lastError: '' });
         try {
           const out = await syncMutualFriends(acc, { reason: 'manual' });
-          mutualSyncRetryAt = 0;
+          mutualSyncJobs.set(acc.label, { running: false, lastError: '', lastTriedAt: Date.now(), retryAt: 0, failures: 0 });
           return send(res, 200, {
-            ...out, ok: true, cached: true, stale: false,
-            syncHours: mutualSyncHours(), autoSync: mutualSyncOn(),
+            ...out, ok: true, cached: true, stale: false, syncing: false, syncError: '',
+            hasSession: hasMutualSession(acc), syncHours: mutualSyncHours(), autoSync: mutualSyncOn(),
             errors: out.errors || [],
           });
         } catch (e) {
-          return send(res, 500, { ok: false, error: e.message.split('\n')[0] });
-        } finally {
-          mutualSyncBusy = false;
+          const msg = (e && e.message ? e.message : String(e)).split('\n')[0];
+          mutualSyncJobs.set(acc.label, { running: false, lastError: msg, lastTriedAt: Date.now(), retryAt: 0, failures: 0 });
+          return send(res, 500, { ok: false, error: msg });
         }
       }
       if (u.pathname === '/api/accounts/switch' && req.method === 'POST') {
@@ -2253,6 +2348,7 @@ function startServer({ host = env.dashboard.host, port = env.dashboard.port } = 
         const from = currentAccount().label;
         repos.setSetting('activeAccount', target.label);
         repos.logEvent('account-switch', { from, to: target.label });
+        ensureMutualAutoSync(target, { reason: 'switch' });
         // all accounts schedule independently; switching only changes what the panel displays
         return send(res, 200, { ok: true, active: target.label, restarted: false });
       }
@@ -2505,5 +2601,5 @@ function startServer({ host = env.dashboard.host, port = env.dashboard.port } = 
 
 module.exports = {
   startServer, configFromDb, dataFromDb, persist, sanitize,
-  syncFriendNamesFromMutual, syncMutualFriends, runMutualSyncTick,
+  syncFriendNamesFromMutual, syncMutualFriends, runMutualSyncTick, ensureMutualAutoSync,
 };

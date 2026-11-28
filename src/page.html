@@ -1648,30 +1648,88 @@
     .slow-field-row{grid-template-columns:1fr}
     .slow-clock{font-size:21px}
   }
-  /* mutual people tabs */
-  .mutual-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+  /* unified friends & auto-read hub */
+  .friends-hub-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+  .friends-hub-title{display:flex;align-items:center;gap:10px;flex:1 1 320px;min-width:0}
+  .friends-hub-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex-shrink:0}
+  .sync-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:11.5px;font-weight:500;border:1px solid var(--line2);background:rgba(255,255,255,.03);color:var(--dim)}
+  .sync-pill.ok{background:rgba(52,211,153,.10);border-color:rgba(52,211,153,.28);color:var(--ok)}
+  .sync-pill.syncing{background:rgba(91,140,255,.14);border-color:rgba(91,140,255,.36);color:var(--acc)}
+  .sync-pill.warn{background:rgba(251,191,36,.12);border-color:rgba(251,191,36,.30);color:var(--warn)}
+  .sync-pill .sdot{width:6px;height:6px;border-radius:50%;background:currentColor;flex-shrink:0}
+  .sync-pill.syncing .sdot{animation:arPulse 1s infinite ease-in-out}
+  @keyframes arPulse{0%,100%{opacity:1}50%{opacity:.28}}
+
+  .friends-summary-strip{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:9px 12px;border-radius:11px;border:1px solid var(--line);background:rgba(255,255,255,.02);margin-bottom:10px}
+  .friends-summary-left{display:flex;align-items:center;gap:7px;flex-wrap:wrap;flex:1 1 auto;min-width:0;font-size:12px;color:var(--dim)}
+  .friends-chip{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:999px;border:1px solid var(--line2);background:rgba(255,255,255,.03);font-size:12px;color:var(--txt)}
+  .friends-chip.send{border-color:rgba(91,140,255,.38)}
+  .friends-chip.read{border-color:rgba(52,211,153,.35)}
+  .friends-chip .cdot{width:6px;height:6px;border-radius:50%;flex-shrink:0}
+  .friends-chip.send .cdot{background:var(--acc)}
+  .friends-chip.read .cdot{background:var(--ok)}
+  .friends-chip .tail{font-size:10.5px;color:var(--dim2);font-variant-numeric:tabular-nums}
+  .friends-chip .cx{border:0;background:transparent;color:var(--dim2);cursor:pointer;font-size:13px;line-height:1;padding:0 2px}
+  .friends-chip .cx:hover{color:var(--txt)}
+
+  .ar-subcard{border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.025);padding:10px 13px;margin-bottom:12px}
+  .ar-compact-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+  .ar-compact-left{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+  .ar-compact-summary{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums}
+  .ar-compact-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .ar-collapse-body{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+  .ar-collapse-body[hidden]{display:none!important}
+
+  .friends-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:10px}
+  .mutual-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-top:0}
   .mutual-tab{border:1px solid var(--line2);background:rgba(255,255,255,.02);color:var(--dim);border-radius:999px;
-    padding:6px 12px;font-size:12.5px;cursor:pointer;font-family:inherit;transition:.15s}
+    padding:5px 11px;font-size:12px;cursor:pointer;font-family:inherit;transition:.15s}
   .mutual-tab:hover{border-color:rgba(91,140,255,.42);color:var(--txt)}
   .mutual-tab.active{color:#dce7ff;border-color:rgba(91,140,255,.55);background:rgba(91,140,255,.14)}
   .mutual-tab b{font-weight:600;margin-left:4px;font-variant-numeric:tabular-nums;color:var(--txt)}
-  .mutual-tools{display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap}
-  .mutual-tools input{flex:1 1 220px;min-width:160px}
-  .mutual-people{display:flex;flex-direction:column;gap:2px;max-height:360px;overflow:auto;margin-top:10px;
-    border:1px solid var(--line2);border-radius:12px;padding:6px;background:rgba(0,0,0,.08)}
-  .mutual-person{display:flex;align-items:center;gap:10px;padding:7px 8px;border-radius:8px}
-  .mutual-person:hover{background:rgba(255,255,255,.03)}
-  .mutual-person .mutual-name{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .mutual-person .mutual-uid{color:var(--dim2);font-size:11px;font-variant-numeric:tabular-nums;flex:0 0 auto}
+  .mutual-tools{display:flex;gap:8px;align-items:center;flex:1 1 200px;max-width:260px}
+  .mutual-tools input{width:100%}
+  .mutual-tools[hidden]{display:none!important}
+
+  .mutual-people{display:flex;flex-direction:column;max-height:360px;overflow:auto;margin-top:10px;
+    border:1px solid var(--line2);border-radius:12px;padding:4px;background:rgba(0,0,0,.08)}
+  .friends-list-head{display:grid;grid-template-columns:1fr auto 74px 86px;gap:10px;padding:6px 10px;font-size:11px;color:var(--dim2);border-bottom:1px solid var(--line)}
+  .friends-list-head span:nth-child(3),.friends-list-head span:nth-child(4){text-align:center}
+  .friend-u-row{display:grid;grid-template-columns:1fr auto 74px 86px;align-items:center;gap:10px;padding:8px 10px;border-radius:8px}
+  .friend-u-row:hover{background:rgba(255,255,255,.03)}
+  .friend-u-row + .friend-u-row{border-top:1px solid var(--line);border-top-left-radius:0;border-top-right-radius:0}
+  .friend-u-main{min-width:0;display:flex;align-items:center;gap:8px}
+  .friend-u-name{font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .friend-u-uid{color:var(--dim2);font-size:11px;font-variant-numeric:tabular-nums;flex:0 0 auto}
+  .friend-u-tags{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto}
+  .friend-u-cell{display:flex;align-items:center;justify-content:center;gap:6px}
+  .u-switch{width:36px;height:20px;border-radius:999px;background:var(--line2);position:relative;cursor:pointer;transition:background .14s;border:0;padding:0;flex-shrink:0}
+  .u-switch::after{content:'';position:absolute;width:14px;height:14px;border-radius:50%;background:#fff;top:3px;left:3px;box-shadow:0 1px 3px rgba(0,0,0,.22);transition:transform .14s}
+  .u-switch.on-send{background:var(--acc)}
+  .u-switch.on-read{background:var(--ok)}
+  .u-switch.on-send::after,.u-switch.on-read::after{transform:translateX(16px)}
+  .u-switch:disabled{opacity:.4;cursor:not-allowed}
+  .ar-dot{width:7px;height:7px;border-radius:50%;background:transparent;flex-shrink:0}
+  .ar-dot.ok{background:var(--ok)}
+  .ar-dot.bad{background:var(--warn)}
   .mutual-people-more{padding:8px;color:var(--dim2);font-size:12px;text-align:center}
-  .mutual-analysis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:12px}
+  .mutual-analysis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:10px}
   .mutual-analysis .ma{border:1px solid var(--line2);border-radius:10px;padding:10px 12px;background:rgba(255,255,255,.02)}
   .mutual-analysis .ma .k{color:var(--dim);font-size:11.5px}
   .mutual-analysis .ma .v{font-size:21px;font-weight:700;margin-top:3px;font-variant-numeric:tabular-nums}
   .mutual-analysis .ma .v small{font-size:11px;color:var(--dim2);font-weight:500;margin-left:3px}
   html[data-theme="light"] .mutual-tab{background:#fff}
-  html[data-theme="light"] .mutual-people{background:rgba(255,255,255,.4)}
-  @media (max-width:720px){ .mutual-analysis{grid-template-columns:repeat(2,minmax(0,1fr))} }
+  html[data-theme="light"] .mutual-people{background:rgba(255,255,255,.7)}
+  html[data-theme="light"] .friends-summary-strip,html[data-theme="light"] .ar-subcard{background:#f6f8fc}
+  html[data-theme="light"] .friends-chip{background:#fff}
+  html[data-theme="light"] .friend-u-row:hover{background:rgba(15,23,42,.03)}
+  html[data-theme="light"] .sync-pill{background:#fff}
+  html[data-theme="light"] .sync-pill.ok{background:rgba(22,163,74,.10);border-color:rgba(22,163,74,.25);color:#15803d}
+  @media (max-width:720px){
+    .mutual-analysis{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .friends-list-head,.friend-u-row{grid-template-columns:1fr auto 60px 68px;gap:6px}
+    .friend-u-uid{display:none}
+  }
 
   @media (max-width:720px){
     .slow-card{flex-wrap:wrap;align-items:flex-start;gap:12px}
@@ -1684,25 +1742,12 @@
 </style>
 
 <style id="auto-read-style">
-.auto-read-card .card-head{align-items:center;gap:10px;flex-wrap:wrap}
-.auto-read-head-left{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.auto-read-head-right{display:flex;align-items:center;gap:10px}
 .auto-read-countdown{font-size:11.5px;color:var(--dim);font-variant-numeric:tabular-nums}
-.auto-read-friends-head{display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:var(--dim);margin:2px 0 8px;gap:8px;flex-wrap:wrap}
-.auto-read-bulk{display:inline-flex;align-items:center;gap:8px}
+.auto-read-bulk{display:inline-flex;align-items:center;gap:8px;font-size:11.5px;color:var(--dim)}
 .auto-read-bulk button{border:0;background:transparent;padding:0;font-size:11.5px;cursor:pointer;color:var(--acc)}
 .auto-read-bulk button.muted-btn{color:var(--dim)}
 .auto-read-bulk button:hover{text-decoration:underline}
-.auto-read-friends{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:12px}
-.auto-read-chip{display:inline-flex;align-items:center;gap:7px;padding:6px 11px;border-radius:10px;border:1px solid var(--line2);background:rgba(255,255,255,.02);color:var(--dim);font-size:12px;cursor:pointer;transition:.14s}
-.auto-read-chip:hover{border-color:rgba(91,140,255,.5);color:var(--txt)}
-.auto-read-chip.on{border-color:var(--acc);background:rgba(91,140,255,.12);color:var(--txt);font-weight:500}
-.auto-read-chip .dot{width:7px;height:7px;border-radius:50%;background:var(--dim2);flex-shrink:0}
-.auto-read-chip .dot.ok{background:var(--ok)}
-.auto-read-chip .dot.bad{background:var(--warn)}
-.auto-read-chip .uid-tail{font-size:10.5px;color:var(--dim2);font-variant-numeric:tabular-nums}
-.auto-read-chip .chk{color:var(--acc);font-weight:700}
-.auto-read-panel{border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.025);padding:12px 13px;display:flex;flex-direction:column;gap:11px}
+.auto-read-panel{display:flex;flex-direction:column;gap:11px}
 .auto-read-panel-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .auto-read-seg{display:inline-flex;padding:2px;border-radius:9px;border:1px solid var(--line2);background:rgba(0,0,0,.18)}
 .auto-read-seg button{border:0;background:transparent;color:var(--dim);padding:4px 11px;border-radius:7px;font-size:12px;cursor:pointer;transition:.14s;white-space:nowrap}
@@ -1731,11 +1776,7 @@
 .auto-read-dirty{display:inline-flex;align-items:center;gap:8px;font-size:12px}
 .auto-read-dirty[hidden]{display:none}
 .auto-read-dirty-tag{color:var(--warn);font-weight:600}
-.auto-read-card .switch-control{gap:8px}
-.auto-read-note{font-size:11px;color:var(--dim2);margin-top:4px}
-html[data-theme="light"] .auto-read-chip{background:#f7f9fd}
-html[data-theme="light"] .auto-read-chip.on{background:rgba(59,130,246,.08)}
-html[data-theme="light"] .auto-read-panel{background:#f6f8fc}
+.ar-subcard .switch-control{gap:8px}
 html[data-theme="light"] .auto-read-seg,html[data-theme="light"] .auto-read-step{background:#fff}
 html[data-theme="light"] .auto-read-preset{background:#fff}
 </style>
@@ -1910,149 +1951,137 @@ html[data-theme="light"] .slow-panel .slow-friend-note{background:rgba(255,255,2
         <div class="card stat"><div class="k">累计发送</div><div class="v" id="statTotal">-</div></div>
       </div>
 
-  <section class="card auto-read-card" id="autoReadCard" style="margin-bottom:16px">
-    <div class="card-head">
-      <div class="auto-read-head-left">
-        <div class="eyebrow">自动已读（独立）<span class="hint-tip" tabindex="0" role="button" aria-label="查看自动已读说明" data-tip="可多选好友，单位为秒。全天随机在最小–最大秒数之间随机取下次检查时刻；固定时段内按固定秒数检查，时段外可按随机或暂停。纯 API，不依赖排班/慢递，账户暂停也会运行。">?</span></div>
-        <span class="pill" id="autoReadStatePill">已暂停</span>
-        <span class="auto-read-countdown" id="autoReadCountdown"></span>
-      </div>
-      <div class="auto-read-head-right">
-        <button class="btn ghost sm" id="autoReadNow" type="button">立即已读</button>
-        <div class="switch-control">
-          <span class="switch" id="autoReadSwitch" role="switch" aria-checked="false" tabindex="0" aria-label="开启独立自动已读"></span>
-          <span class="switch-state" id="autoReadSwitchState">关</span>
+  <section class="card friends-hub-card" id="sec-friends" style="margin-bottom:16px">
+    <header class="friends-hub-head">
+      <div class="friends-hub-title">
+        <span class="section-num">友</span>
+        <div>
+          <div class="eyebrow">好友与自动已读</div>
+          <div class="section-sub">系统后台自动同步关注/粉丝并按 UID 跟踪改名；下方开关直接控制视频投递与定时自动已读。</div>
         </div>
       </div>
-    </div>
+      <div class="friends-hub-right">
+        <span class="sync-pill" id="mutualSyncBadge"><span class="sdot"></span><span id="mutualSyncText">等待自动同步</span></span>
+        <span class="pill" id="friendCountPill">-</span>
+      </div>
+    </header>
 
-    <div class="auto-read-friends-head">
-      <span>检查好友（已选 <b id="autoReadFriendCount">0</b> 位，到点统一标记 1:1 会话）</span>
-      <span class="auto-read-bulk">
-        <button type="button" id="autoReadSelectAll">全选</button>
+    <div class="friends-summary-strip" id="friendsSummaryStrip">
+      <div class="friends-summary-left" id="friendsSummaryLeft"><span class="muted">加载中…</span></div>
+      <div class="auto-read-bulk">
+        <button type="button" id="autoReadSelectAll">已读全选互关</button>
         <span class="muted">·</span>
-        <button type="button" id="autoReadClearAll" class="muted-btn">清空</button>
-      </span>
-    </div>
-    <div class="auto-read-friends" id="autoReadFriends"></div>
-
-    <div class="auto-read-panel">
-      <div class="auto-read-panel-head">
-        <div class="auto-read-seg" role="tablist" aria-label="检查模式">
-          <button type="button" data-ar-mode="random" class="on">全天随机间隔</button>
-          <button type="button" data-ar-mode="window">固定时段 + 时段外策略</button>
-        </div>
-        <span class="muted" style="font-size:11px">不读取消息内容 · 账户暂停也会运行</span>
+        <button type="button" id="autoReadClearAll" class="muted-btn">清空已读</button>
       </div>
+    </div>
 
-      <div id="autoReadPanelRandom">
-        <div class="auto-read-controls">
-          <div class="auto-read-range-row">
-            <span>每次间隔</span>
-            <span class="auto-read-step">
-              <button type="button" data-ar-adj="min:-5" aria-label="减少最小秒数">−</button>
-              <input id="autoReadMinSec" type="number" min="5" max="43200" step="1" inputmode="numeric" aria-label="最小间隔秒数">
-              <button type="button" data-ar-adj="min:5" aria-label="增加最小秒数">+</button>
-            </span>
-            <span>至</span>
-            <span class="auto-read-step">
-              <button type="button" data-ar-adj="max:-5" aria-label="减少最大秒数">−</button>
-              <input id="autoReadMaxSec" type="number" min="5" max="43200" step="1" inputmode="numeric" aria-label="最大间隔秒数">
-              <button type="button" data-ar-adj="max:5" aria-label="增加最大秒数">+</button>
-            </span>
-            <span>秒随机</span>
-            <span id="autoReadRandomHint" class="muted"></span>
+    <div class="ar-subcard" id="autoReadCard">
+      <div class="ar-compact-bar">
+        <div class="ar-compact-left">
+          <span class="eyebrow" style="font-size:12.5px">自动已读<span class="hint-tip" tabindex="0" role="button" aria-label="查看自动已读说明" data-tip="单位为秒。全天随机在最小–最大秒数之间随机取下次检查时刻；固定时段内按固定秒数检查，时段外可按随机或暂停。纯 API，不依赖排班/慢递，账户暂停也会运行。">?</span></span>
+          <span class="pill" id="autoReadStatePill">已暂停</span>
+          <span class="ar-compact-summary" id="autoReadSummaryText">随机 600–3600 秒</span>
+          <span class="auto-read-countdown" id="autoReadCountdown"></span>
+        </div>
+        <div class="ar-compact-right">
+          <button class="btn ghost sm" id="autoReadNow" type="button">立即已读</button>
+          <div class="switch-control">
+            <span class="switch" id="autoReadSwitch" role="switch" aria-checked="false" tabindex="0" aria-label="开启独立自动已读"></span>
+            <span class="switch-state" id="autoReadSwitchState">关</span>
           </div>
-          <div class="auto-read-presets">
-            <span>常用:</span>
-            <button type="button" class="auto-read-preset" data-ar-range="15,30">15–30s</button>
-            <button type="button" class="auto-read-preset" data-ar-range="60,180">1–3分(60–180s)</button>
-            <button type="button" class="auto-read-preset" data-ar-range="180,300">3–5分(180–300s)</button>
-            <button type="button" class="auto-read-preset" data-ar-range="600,1200">10–20分</button>
+          <button class="btn ghost sm" id="autoReadTogglePanel" type="button" aria-expanded="false">调节奏 ▾</button>
+        </div>
+      </div>
+
+      <div class="ar-collapse-body" id="autoReadBody" hidden>
+        <div class="auto-read-panel">
+          <div class="auto-read-panel-head">
+            <div class="auto-read-seg" role="tablist" aria-label="检查模式">
+              <button type="button" data-ar-mode="random" class="on">全天随机间隔</button>
+              <button type="button" data-ar-mode="window">固定时段 + 时段外策略</button>
+            </div>
+            <span class="muted" style="font-size:11px">不读取消息内容 · 账户暂停也会运行</span>
           </div>
-        </div>
-      </div>
 
-      <div id="autoReadPanelWindow" hidden>
-        <div class="auto-read-window-row">
-          <span>专注时段</span>
-          <input id="autoReadWindowStart" type="time" aria-label="固定时段开始">
-          <span>至</span>
-          <input id="autoReadWindowEnd" type="time" aria-label="固定时段结束">
-          <span>固定每</span>
-          <span class="auto-read-step">
-            <button type="button" data-ar-adj="win:-15" aria-label="减少固定秒数">−</button>
-            <input id="autoReadWindowIntervalSec" type="number" min="5" max="43200" step="1" inputmode="numeric" aria-label="固定间隔秒数">
-            <button type="button" data-ar-adj="win:15" aria-label="增加固定秒数">+</button>
-          </span>
-          <span>秒一次</span>
-          <span id="autoReadWinHint" class="muted"></span>
-        </div>
-        <div class="auto-read-outside-row">
-          <span>时段外行为:</span>
-          <button type="button" class="auto-read-outside-btn on" data-ar-outside="random">按随机间隔（<span id="autoReadOutsideHint">600–3600</span> 秒）</button>
-          <button type="button" class="auto-read-outside-btn" data-ar-outside="pause">暂停到下个时段</button>
-        </div>
-      </div>
-
-      <div class="auto-read-err" id="autoReadErr" hidden></div>
-    </div>
-
-    <div class="auto-read-foot">
-      <div class="field-note auto-read-status" id="autoReadStatus" style="margin-top:0">至少选择一位好友。</div>
-      <div class="auto-read-dirty" id="autoReadDirtyBar" hidden>
-        <span class="auto-read-dirty-tag">有未保存更改</span>
-        <button class="btn ghost sm" id="autoReadDiscard" type="button">还原</button>
-        <button class="btn primary sm" id="autoReadSave" type="button">保存设置</button>
-      </div>
-    </div>
-  </section>
-
-  <section class="card settings-card home-friends-card" id="sec-friends" style="margin-bottom:16px">
-        <header class="section-head">
-          <div class="section-title">
-            <span class="section-num">友</span>
-            <div>
-              <div class="eyebrow">发送好友</div>
-              <div class="section-sub">排班优先选当天成功次数最少的好友；纯 API 需要好友在会话捕获列表或有 userid。</div>
+          <div id="autoReadPanelRandom">
+            <div class="auto-read-controls">
+              <div class="auto-read-range-row">
+                <span>每次间隔</span>
+                <span class="auto-read-step">
+                  <button type="button" data-ar-adj="min:-5" aria-label="减少最小秒数">−</button>
+                  <input id="autoReadMinSec" type="number" min="5" max="43200" step="1" inputmode="numeric" aria-label="最小间隔秒数">
+                  <button type="button" data-ar-adj="min:5" aria-label="增加最小秒数">+</button>
+                </span>
+                <span>至</span>
+                <span class="auto-read-step">
+                  <button type="button" data-ar-adj="max:-5" aria-label="减少最大秒数">−</button>
+                  <input id="autoReadMaxSec" type="number" min="5" max="43200" step="1" inputmode="numeric" aria-label="最大间隔秒数">
+                  <button type="button" data-ar-adj="max:5" aria-label="增加最大秒数">+</button>
+                </span>
+                <span>秒随机</span>
+                <span id="autoReadRandomHint" class="muted"></span>
+              </div>
+              <div class="auto-read-presets">
+                <span>常用:</span>
+                <button type="button" class="auto-read-preset" data-ar-range="15,30">15–30s</button>
+                <button type="button" class="auto-read-preset" data-ar-range="60,180">1–3分(60–180s)</button>
+                <button type="button" class="auto-read-preset" data-ar-range="180,300">3–5分(180–300s)</button>
+                <button type="button" class="auto-read-preset" data-ar-range="600,1200">10–20分</button>
+              </div>
             </div>
           </div>
-          <span class="pill" id="friendCountPill">-</span>
-        </header>
-        <div class="section-body">
-          <div id="friendList"><span class="muted">加载中…</span></div>
-          <div class="inline-input">
-            <input id="friendNew" placeholder="好友昵称" style="min-width:160px">
-            <input id="friendNewUid" placeholder="UID（推荐，改名不失效）" style="min-width:170px">
-            <button class="btn ghost sm" id="friendAdd" type="button">添加好友</button>
-          </div>
-          <div class="field-note" style="margin-top:8px">好友以 UID 为稳定身份，昵称只做展示；互关定时同步会按 UID 更新昵称。没有 UID 的手动好友改名后会失效。<span class="hint-tip" tabindex="0" role="button" aria-label="查看自测说明" data-tip="纯 API 会按 userid 创建与你自己的会话；如果「拍拍」没有 userid，先重新导出会话或从互关导入。排班发送只选择启用好友。">?</span></div>
-        </div>
-      </section>
 
-      <details class="card mutual-card" id="mutualCard" style="margin-bottom:16px">
-        <summary class="card-head"><span class="eyebrow">好友关系</span><span class="field-note" id="mutualInfo"></span></summary>
-        <div class="details-body">
-          <div class="rowbtns" style="margin-top:0">
-            <button class="btn primary sm" id="btnMutual">同步关注 / 粉丝</button>
-            <span class="field-note" id="mutualMsg">通过抖音 web API 读取关注与粉丝列表，按 UID 计算互关。首次会自动拉起浏览器。</span>
+          <div id="autoReadPanelWindow" hidden>
+            <div class="auto-read-window-row">
+              <span>专注时段</span>
+              <input id="autoReadWindowStart" type="time" aria-label="固定时段开始">
+              <span>至</span>
+              <input id="autoReadWindowEnd" type="time" aria-label="固定时段结束">
+              <span>固定每</span>
+              <span class="auto-read-step">
+                <button type="button" data-ar-adj="win:-15" aria-label="减少固定秒数">−</button>
+                <input id="autoReadWindowIntervalSec" type="number" min="5" max="43200" step="1" inputmode="numeric" aria-label="固定间隔秒数">
+                <button type="button" data-ar-adj="win:15" aria-label="增加固定秒数">+</button>
+              </span>
+              <span>秒一次</span>
+              <span id="autoReadWinHint" class="muted"></span>
+            </div>
+            <div class="auto-read-outside-row">
+              <span>时段外行为:</span>
+              <button type="button" class="auto-read-outside-btn on" data-ar-outside="random">按随机间隔（<span id="autoReadOutsideHint">600–3600</span> 秒）</button>
+              <button type="button" class="auto-read-outside-btn" data-ar-outside="pause">暂停到下个时段</button>
+            </div>
           </div>
-          <div class="mutual-tabs" id="mutualTabs" role="tablist" aria-label="好友关系分类">
-            <button class="mutual-tab active" type="button" data-mutual-tab="mutual" role="tab">互关 <b id="mutualTabMutual">-</b></button>
-            <button class="mutual-tab" type="button" data-mutual-tab="following" role="tab">关注 <b id="mutualTabFollowing">-</b></button>
-            <button class="mutual-tab" type="button" data-mutual-tab="followers" role="tab">粉丝 <b id="mutualTabFollowers">-</b></button>
-            <button class="mutual-tab" type="button" data-mutual-tab="analysis" role="tab">分析</button>
-          </div>
-          <div class="mutual-tools">
-            <input id="mutualSearch" placeholder="搜索昵称或 UID…" autocomplete="off">
-            <span class="field-note" id="mutualSyncHint"></span>
-          </div>
-          <div class="mutual-people" id="mutualList"><span class="muted">加载中…</span></div>
-          <div class="rowbtns" id="mutualActions" style="display:none">
-            <button class="btn ghost sm" id="mutualImportAll">添加当前列表新好友</button>
+
+          <div class="auto-read-err" id="autoReadErr" hidden></div>
+        </div>
+
+        <div class="auto-read-foot">
+          <div class="field-note auto-read-status" id="autoReadStatus" style="margin-top:0">调整间隔或时段后点右侧保存。</div>
+          <div class="auto-read-dirty" id="autoReadDirtyBar" hidden>
+            <span class="auto-read-dirty-tag">节奏未保存</span>
+            <button class="btn ghost sm" id="autoReadDiscard" type="button">还原</button>
+            <button class="btn primary sm" id="autoReadSave" type="button">保存节奏</button>
           </div>
         </div>
-      </details>
+      </div>
+    </div>
+
+    <div class="friends-toolbar">
+      <div class="mutual-tabs" id="mutualTabs" role="tablist" aria-label="好友关系分类">
+        <button class="mutual-tab active" type="button" data-mutual-tab="mutual" role="tab">互关 <b id="mutualTabMutual">-</b></button>
+        <button class="mutual-tab" type="button" data-mutual-tab="active" role="tab">已开启 <b id="mutualTabActive">-</b></button>
+        <button class="mutual-tab" type="button" data-mutual-tab="following" role="tab">关注 <b id="mutualTabFollowing">-</b></button>
+        <button class="mutual-tab" type="button" data-mutual-tab="followers" role="tab">粉丝 <b id="mutualTabFollowers">-</b></button>
+        <button class="mutual-tab" type="button" data-mutual-tab="analysis" role="tab">关系分析</button>
+      </div>
+      <div class="mutual-tools" id="mutualSearchBox">
+        <input id="mutualSearch" placeholder="搜索昵称或 UID…" autocomplete="off">
+      </div>
+    </div>
+
+    <div class="mutual-people" id="mutualList"><span class="muted" style="padding:14px">加载中…</span></div>
+  </section>
 
       <div class="card" style="margin-bottom:16px">
           <div class="card-head"><div class="eyebrow">今天的时刻表</div></div>
@@ -2980,6 +3009,7 @@ const state = {
   cfgLoaded: false, configDirty: false,
   acctMenuOpen: false, acctSwitching: false,
   mutualCache: null, mutualLoading: false, mutualError: '', autoRead: null, autoReadDraft: null,
+  autoReadExpanded: false, mutualSyncPoll: null,
   mutualTab: 'mutual', mutualSearch: '', friendRows: null,
   poolOpen: new Set(), poolFilter: 'all',
 };
@@ -3872,26 +3902,15 @@ function renderAutoRead({ syncInputs = true } = {}) {
   const draft = state.autoReadDraft;
   const cfg = d.config || {};
   const st = d.state || {};
-  const friends = arCollectFriends(d);
   const selected = new Set(draft.selectedUids);
-  const resultByUid = new Map((Array.isArray(st.friends) ? st.friends : []).map((f) => [String(f.uid || ''), f]));
 
-  const box = $('#autoReadFriends');
-  patchHTML(box, friends.length
-    ? friends.map((f) => {
-      const on = selected.has(f.uid);
-      const res = resultByUid.get(f.uid);
-      const dotCls = res ? (res.ok ? 'ok' : 'bad') : '';
-      const tip = f.name + ' · UID ' + f.uid + (res ? (res.ok ? ' · 上次已读成功' : (' · 失败：' + (res.error || '未知'))) : '');
-      return '<button type="button" class="auto-read-chip' + (on ? ' on' : '') + '" data-auto-read-chip="' + esc(f.uid) + '" data-name="' + esc(f.name) + '" title="' + esc(tip) + '">'
-        + '<span class="dot' + (dotCls ? ' ' + dotCls : '') + '"></span>'
-        + '<span>' + esc(f.name) + '</span>'
-        + '<span class="uid-tail">' + esc(f.uid.slice(-4)) + '</span>'
-        + (on ? '<span class="chk">✓</span>' : '')
-        + '</button>';
-    }).join('')
-    : '<span class="muted" style="font-size:11.5px">暂无可选好友，先在下方好友关系里同步。</span>');
-  $('#autoReadFriendCount').textContent = String(selected.size);
+  const body = $('#autoReadBody');
+  const toggleBtn = $('#autoReadTogglePanel');
+  if (body) body.hidden = !state.autoReadExpanded;
+  if (toggleBtn) {
+    toggleBtn.textContent = state.autoReadExpanded ? '收起节奏 ▴' : '调节奏 ▾';
+    toggleBtn.setAttribute('aria-expanded', String(!!state.autoReadExpanded));
+  }
 
   $$('#autoReadCard [data-ar-mode]').forEach((b) => {
     b.classList.toggle('on', (b.dataset.arMode === 'window') === draft.windowEnabled);
@@ -3950,6 +3969,16 @@ function renderAutoRead({ syncInputs = true } = {}) {
   const nowBtn = $('#autoReadNow');
   if (nowBtn) nowBtn.disabled = !selected.size;
 
+  const curMinS = cfg.minSec ?? ((cfg.minMin || 10) * 60);
+  const curMaxS = cfg.maxSec ?? ((cfg.maxMin || 60) * 60);
+  const curWinS = cfg.windowIntervalSec ?? ((cfg.windowIntervalMin || 15) * 60);
+  const summaryEl = $('#autoReadSummaryText');
+  if (summaryEl) {
+    summaryEl.textContent = cfg.windowEnabled
+      ? (cfg.windowStart + '–' + cfg.windowEnd + ' 每 ' + curWinS + ' 秒' + (cfg.outside === 'pause' ? '（外暂停）' : '（外随机）'))
+      : ('随机 ' + curMinS + '–' + curMaxS + ' 秒');
+  }
+
   const err = arValidationError(draft);
   const errEl = $('#autoReadErr');
   if (errEl) {
@@ -3963,19 +3992,14 @@ function renderAutoRead({ syncInputs = true } = {}) {
   const results = Array.isArray(st.friends) ? st.friends : [];
   const okCount = results.filter((f) => f.ok).length;
   const bits = [];
-  if (!friends.length) {
-    bits.push('暂无可选好友，先在下方好友关系里同步');
-  } else if (!selected.size) {
-    bits.push('至少选择一位好友，再开启自动已读');
+  if (!selected.size) {
+    bits.push('在下方列表中打开任意好友的「自动已读」开关，再开启自动已读总开关');
   } else {
     if (!cfg.enabled) bits.push('当前已关闭');
     if (st.lastCheckAt) bits.push('上次检查 ' + dateTimeOf(st.lastCheckAt));
     if (results.length) bits.push('已读 ' + okCount + '/' + results.length + ' 位');
     if (st.lastError) bits.push('<span class="bad">部分失败：' + esc(st.lastError) + '</span>');
     if (st.nextAt && cfg.enabled) bits.push('下次 ' + dateTimeOf(st.nextAt));
-    const curMinS = cfg.minSec ?? ((cfg.minMin || 10) * 60);
-    const curMaxS = cfg.maxSec ?? ((cfg.maxMin || 60) * 60);
-    const curWinS = cfg.windowIntervalSec ?? ((cfg.windowIntervalMin || 15) * 60);
     if (cfg.windowEnabled) {
       bits.push('已生效：' + esc(cfg.windowStart) + '–' + esc(cfg.windowEnd) + ' 每 ' + esc(curWinS) + ' 秒'
         + (cfg.outside === 'pause' ? '；时段外暂停' : '；时段外随机'));
@@ -3985,6 +4009,7 @@ function renderAutoRead({ syncInputs = true } = {}) {
   }
   $('#autoReadStatus').innerHTML = bits.join(' · ');
   tickAutoReadCountdown();
+  renderUnifiedFriends();
 }
 async function loadAutoRead() {
   try {
@@ -4021,15 +4046,48 @@ async function saveAutoRead(notify = false) {
     state.autoRead = r;
     arSyncDraftFromServer(true);
     renderAutoRead({ syncInputs: true });
-    if (notify) toast(draft.enabled ? '自动已读已开启并保存' : '自动已读已保存', 'ok');
+    if (notify) toast(draft.enabled ? '自动已读已开启并保存' : '自动已读节奏已保存', 'ok');
   } catch (e) {
     toast('保存自动已读失败：' + e.message, 'bad');
+  }
+}
+async function saveAutoReadFriendsImmediate(nextUids, nameHints = {}, msg = '') {
+  const d = state.autoRead || {};
+  const cfg = d.config || {};
+  const byUid = new Map(arCollectFriends(d).map((f) => [f.uid, f.name]));
+  const seen = new Set();
+  const cleanUids = (Array.isArray(nextUids) ? nextUids : []).map((u) => String(u || '').trim()).filter((u) => {
+    if (!/^\d+$/.test(u) || seen.has(u)) return false;
+    seen.add(u);
+    return true;
+  });
+  const wasEnabled = !!(state.autoReadDraft ? state.autoReadDraft.enabled : cfg.enabled);
+  const nextEnabled = cleanUids.length ? wasEnabled : false;
+  const friendsPayload = cleanUids.map((uid) => ({ uid, name: nameHints[uid] || byUid.get(uid) || uid }));
+  try {
+    const r = await postJSON('/api/auto-read', {
+      enabled: nextEnabled,
+      friends: friendsPayload,
+    });
+    state.autoRead = r;
+    if (state.autoReadDraft) {
+      state.autoReadDraft.selectedUids = (r.config && Array.isArray(r.config.friends) ? r.config.friends : [])
+        .map((f) => String(f.uid || '')).filter(Boolean);
+      state.autoReadDraft.enabled = !!(r.config && r.config.enabled);
+    } else {
+      arSyncDraftFromServer(true);
+    }
+    renderAutoRead({ syncInputs: false });
+    if (wasEnabled && !cleanUids.length) toast('已取消最后一位，自动已读已暂停', 'ok');
+    else if (msg) toast(msg, 'ok');
+  } catch (e) {
+    toast('更新自动已读对象失败：' + e.message, 'bad');
   }
 }
 async function autoReadNow() {
   const draft = state.autoReadDraft;
   const selected = draft ? draft.selectedUids.length : 0;
-  if (!selected) { toast('先选择好友，再执行立即已读', 'warn'); return; }
+  if (!selected) { toast('先在下方开启至少一位好友的「自动已读」', 'warn'); return; }
   if (draft && draft.dirty && !arValidationError(draft)) await saveAutoRead(false);
   const status = $('#autoReadStatus');
   if (status) status.innerHTML = '正在标记已读…';
@@ -4471,16 +4529,31 @@ function resetMutualView() {
   state.mutualError = '';
   state.mutualTab = 'mutual';
   state.mutualSearch = '';
+  if (state.mutualSyncPoll) { clearTimeout(state.mutualSyncPoll); state.mutualSyncPoll = null; }
   const search = document.getElementById('mutualSearch');
   if (search) search.value = '';
 }
 
-const MUTUAL_TABS = [
-  ['mutual', '互关'],
-  ['following', '关注'],
-  ['followers', '粉丝'],
-  ['analysis', '分析'],
-];
+function scheduleMutualPoll(active, attempt = 0) {
+  if (state.mutualSyncPoll) { clearTimeout(state.mutualSyncPoll); state.mutualSyncPoll = null; }
+  if (!active || attempt >= 18) return;
+  const expectedLabel = state.data && state.data.account;
+  state.mutualSyncPoll = setTimeout(async () => {
+    state.mutualSyncPoll = null;
+    if ((state.data && state.data.account) !== expectedLabel) return;
+    try {
+      const d = await getJSON('/api/accounts/mutual-friends');
+      if ((state.data && state.data.account) !== expectedLabel) return;
+      mutualCache = d;
+      state.mutualCache = d;
+      if (!d.syncing) {
+        await Promise.all([loadFriendRows(), loadAutoRead()]);
+      }
+      renderUnifiedFriends();
+      if (d.syncing) scheduleMutualPoll(true, attempt + 1);
+    } catch (e) {}
+  }, 2000);
+}
 
 function mutualActiveList(cache = mutualCache) {
   if (!cache) return [];
@@ -4500,200 +4573,297 @@ async function loadFriendRows() {
   return state.friendRows;
 }
 
-function mutualExistingSets() {
-  const rows = state.friendRows || [];
-  return {
-    uids: new Set(rows.filter((r) => String(r.userid || '').trim()).map((r) => String(r.userid))),
-    names: new Set(rows.map((r) => r.name)),
-  };
-}
-
-function renderMutualInfo(r) {
-  const info = document.getElementById('mutualInfo');
-  if (!info) return;
-  if (!r) { info.textContent = ''; return; }
-  const scanned = (n, total) => (total && total > n ? '（已扫描 ' + n + '）' : '');
-  info.textContent = (r.self && r.self.nickname ? ('账户 ' + r.self.nickname + ' · ') : '')
-    + '关注 ' + (r.followingTotal ?? r.following ?? '-') + scanned(r.following, r.followingTotal)
-    + ' · 粉丝 ' + (r.followersTotal ?? r.followers ?? '-') + scanned(r.followers, r.followersTotal)
-    + ' · 互关 ' + ((r.mutual || []).length);
+function renderMutualSyncBadge(cache = mutualCache) {
+  const pill = document.getElementById('mutualSyncBadge');
+  const txt = document.getElementById('mutualSyncText');
+  if (!pill || !txt) return;
+  if (cache && cache.syncing) {
+    pill.className = 'sync-pill syncing';
+    txt.textContent = '正在后台自动同步…';
+    return;
+  }
+  if (cache && cache.fetchedAt) {
+    const t = timeOf(cache.fetchedAt);
+    if (cache.syncError && cache.stale) {
+      pill.className = 'sync-pill warn';
+      txt.textContent = '自动同步待重试 · 上次 ' + t;
+      pill.title = cache.syncError;
+    } else {
+      pill.className = 'sync-pill ok';
+      txt.textContent = '自动同步 · ' + t + ' 已更新';
+      pill.title = '每 ' + (cache.syncHours || 6) + ' 小时及登录/切号时自动刷新';
+    }
+    return;
+  }
+  if (cache && cache.syncError) {
+    pill.className = 'sync-pill warn';
+    txt.textContent = cache.hasSession === false ? '等待扫码/会话就绪后同步' : '自动同步待重试';
+    pill.title = cache.syncError;
+    return;
+  }
+  if (cache && cache.hasSession === false) {
+    pill.className = 'sync-pill';
+    txt.textContent = '登录后自动同步';
+    pill.title = '扫码或导出会话后将自动拉取互关与粉丝';
+    return;
+  }
+  pill.className = 'sync-pill';
+  txt.textContent = '准备自动同步…';
 }
 
 async function loadMutualCacheOnly() {
   const label = state.data && state.data.account;
   const fetched = mutualCache && mutualCache.fetchedAt ? Date.parse(mutualCache.fetchedAt) : 0;
   const fresh = Number.isFinite(fetched) && fetched > 0 && (Date.now() - fetched) < MUTUAL_UI_TTL_MS;
-  if (mutualCache && mutualCache.label === label && fresh) {
+  if (mutualCache && mutualCache.label === label && fresh && !mutualCache.syncing) {
     await loadFriendRows();
-    renderMutualInfo(mutualCache);
-    renderMutualAccounts(mutualCache);
+    renderUnifiedFriends();
     return;
   }
   try {
     const d = await getJSON('/api/accounts/mutual-friends');
-    if (d && d.cached !== false) {
-      mutualCache = d;
-      state.mutualCache = d;
-      state.mutualError = '';
-      await loadFriendRows();
-      renderMutualInfo(d);
-      renderMutualAccounts(d);
-    } else {
-      mutualCache = null;
-      renderMutualInfo(null);
-      renderMutualAccounts(null);
-    }
-  } catch (e) { /* the explicit sync button surfaces errors */ }
+    mutualCache = d;
+    state.mutualCache = d;
+    state.mutualError = d.syncError || '';
+    await loadFriendRows();
+    renderUnifiedFriends();
+    scheduleMutualPoll(!!d.syncing, 0);
+  } catch (e) {
+    renderUnifiedFriends();
+  }
 }
 
-function renderMutualAccounts(cache = mutualCache) {
-  const box = document.getElementById('mutualList');
-  const actions = document.getElementById('mutualActions');
-  const hint = document.getElementById('mutualSyncHint');
-  if (!box) return;
-  if (hint) {
-    hint.textContent = cache && cache.fetchedAt
-      ? ('自动每 ' + (cache.syncHours || 6) + ' 小时同步 · ' + timeOf(cache.fetchedAt) + ' 更新' + (cache.stale ? ' · 已过期' : ''))
-      : '还没有同步过';
-  }
+function buildUnifiedDirectory() {
+  const cache = mutualCache || {};
+  const mutualArr = Array.isArray(cache.mutual) ? cache.mutual : [];
+  const followingArr = Array.isArray(cache.followingList) ? cache.followingList : [];
+  const followerArr = Array.isArray(cache.followerList) ? cache.followerList : [];
+  const rows = Array.isArray(state.friendRows) ? state.friendRows : [];
+  const arCfg = (state.autoRead && state.autoRead.config) || {};
+  const arSelectedList = Array.isArray(arCfg.friends) ? arCfg.friends : [];
+
+  const mutualUids = new Set(mutualArr.map((u) => String(u.uid || '').trim()).filter(Boolean));
+  const syncedUids = new Set();
+  [...mutualArr, ...followingArr, ...followerArr].forEach((u) => {
+    const uid = String(u && u.uid || '').trim();
+    if (uid) syncedUids.add(uid);
+  });
+
+  const rowByUid = new Map();
+  const rowByName = new Map();
+  rows.forEach((r) => {
+    const uid = String(r.userid || '').trim();
+    if (uid) rowByUid.set(uid, r);
+    if (r.name) rowByName.set(r.name, r);
+  });
+
+  const toEntry = (u) => {
+    const uid = String((u && (u.uid || u.userid)) || '').trim();
+    const name = String((u && u.name) || uid || '（无昵称）').trim();
+    const row = (uid && rowByUid.get(uid)) || rowByName.get(name) || null;
+    const isMutual = !!uid && mutualUids.has(uid);
+    return {
+      key: uid ? ('u:' + uid) : ('n:' + name),
+      uid,
+      name,
+      row,
+      sendEnabled: !!(row && row.enabled),
+      mutual: isMutual,
+      inSynced: !syncedUids.size || (!!uid && syncedUids.has(uid)),
+    };
+  };
+
+  const dedup = (arr) => {
+    const seen = new Set();
+    const out = [];
+    for (const u of arr) {
+      const e = toEntry(u);
+      if (seen.has(e.key)) continue;
+      seen.add(e.key);
+      out.push(e);
+    }
+    return out;
+  };
+
+  const allEntries = dedup([...mutualArr, ...followingArr, ...followerArr, ...rows, ...arSelectedList]);
+  return {
+    cache,
+    mutualUids,
+    mutualEntries: dedup(mutualArr),
+    followingEntries: dedup(followingArr),
+    followerEntries: dedup(followerArr),
+    allEntries,
+  };
+}
+
+function renderUnifiedFriends() {
+  const cache = mutualCache;
+  renderMutualSyncBadge(cache);
+
+  const dir = buildUnifiedDirectory();
+  const arCfg = (state.autoRead && state.autoRead.config) || {};
+  const arSt = (state.autoRead && state.autoRead.state) || {};
+  const arSelected = new Set((state.autoReadDraft ? state.autoReadDraft.selectedUids : (arCfg.friends || []).map((f) => String(f.uid || ''))).filter(Boolean));
+  const arResultByUid = new Map((Array.isArray(arSt.friends) ? arSt.friends : []).map((f) => [String(f.uid || ''), f]));
+
+  const sendActive = dir.allEntries.filter((e) => e.sendEnabled);
+  const readActive = dir.allEntries.filter((e) => e.uid && arSelected.has(e.uid));
+  const activeUnion = dir.allEntries.filter((e) => e.sendEnabled || (e.uid && arSelected.has(e.uid)));
+
+  if ($('#friendCountPill')) $('#friendCountPill').textContent = '投递 ' + sendActive.length + ' · 已读 ' + readActive.length;
+  if ($('#cfgHeroFriends')) $('#cfgHeroFriends').textContent = sendActive.length;
+
+  if ($('#mutualTabMutual')) $('#mutualTabMutual').textContent = cache && cache.cached ? dir.mutualEntries.length : '-';
+  if ($('#mutualTabActive')) $('#mutualTabActive').textContent = activeUnion.length;
+  if ($('#mutualTabFollowing')) $('#mutualTabFollowing').textContent = cache && cache.cached ? (cache.followingTotal ?? dir.followingEntries.length) : '-';
+  if ($('#mutualTabFollowers')) $('#mutualTabFollowers').textContent = cache && cache.cached ? (cache.followersTotal ?? dir.followerEntries.length) : '-';
   $$('#mutualTabs [data-mutual-tab]').forEach((b) => b.classList.toggle('active', b.dataset.mutualTab === state.mutualTab));
-  if (cache) {
-    if (document.getElementById('mutualTabMutual')) document.getElementById('mutualTabMutual').textContent = (cache.mutual || []).length;
-    if (document.getElementById('mutualTabFollowing')) document.getElementById('mutualTabFollowing').textContent = cache.followingTotal ?? cache.following ?? '-';
-    if (document.getElementById('mutualTabFollowers')) document.getElementById('mutualTabFollowers').textContent = cache.followersTotal ?? cache.followers ?? '-';
-  } else {
-    ['mutualTabMutual', 'mutualTabFollowing', 'mutualTabFollowers'].forEach((id) => {
-      if (document.getElementById(id)) document.getElementById(id).textContent = '-';
-    });
+
+  const sumLeft = $('#friendsSummaryLeft');
+  if (sumLeft) {
+    if (!sendActive.length && !readActive.length) {
+      sumLeft.innerHTML = '<span class="muted">暂无启用对象，打开下方任意好友的「投递视频」或「自动已读」开关即可生效</span>';
+    } else {
+      const sendHtml = sendActive.length
+        ? ('<span>投递：</span>' + sendActive.map((e) => '<span class="friends-chip send"><span class="cdot"></span><span>' + esc(e.name) + '</span>'
+          + (e.uid ? '<span class="tail">' + esc(e.uid.slice(-4)) + '</span>' : '')
+          + '<button class="cx" type="button" title="停用视频投递" data-u-chip-send-off="' + esc(e.uid) + '" data-u-id="' + (e.row ? e.row.id : '') + '" data-u-name="' + esc(e.name) + '">×</button></span>').join(''))
+        : '';
+      const readHtml = readActive.length
+        ? ('<span style="' + (sendActive.length ? 'margin-left:6px' : '') + '">已读：</span>' + readActive.map((e) => '<span class="friends-chip read"><span class="cdot"></span><span>' + esc(e.name) + '</span>'
+          + '<span class="tail">' + esc(e.uid.slice(-4)) + '</span>'
+          + '<button class="cx" type="button" title="取消自动已读" data-u-chip-read-off="' + esc(e.uid) + '" data-u-name="' + esc(e.name) + '">×</button></span>').join(''))
+        : '';
+      sumLeft.innerHTML = sendHtml + readHtml;
+    }
   }
-  if (actions) actions.style.display = 'none';
+
+  const searchBox = $('#mutualSearchBox');
+  if (searchBox) searchBox.hidden = state.mutualTab === 'analysis';
+
+  const box = $('#mutualList');
+  if (!box) return;
   if (state.mutualTab === 'analysis') {
-    if (!cache) { box.innerHTML = '<span class="muted">先点「同步关注 / 粉丝」</span>'; return; }
+    if (!cache || !cache.cached) {
+      box.innerHTML = '<div class="friend-select-empty">' + (cache && cache.syncing ? '正在后台自动同步互关与粉丝列表…' : '暂无同步数据，登录或会话就绪后会自动同步。') + '</div>';
+      return;
+    }
     const a = cache.analysis || {};
     const stat = (k, v, unit) => '<div class="ma"><div class="k">' + k + '</div><div class="v">' + (v == null ? '-' : v) + (unit ? '<small>' + unit + '</small>' : '') + '</div></div>';
     box.innerHTML = '<div class="mutual-analysis">'
       + stat('关注', a.following ?? cache.following, '人')
       + stat('粉丝', a.followers ?? cache.followers, '人')
-      + stat('互关', a.mutual ?? (cache.mutual || []).length, '人')
+      + stat('互关', a.mutual ?? dir.mutualEntries.length, '人')
       + stat('互关率', a.mutualRate, '%')
       + stat('关注未回关', a.followingOnly, '人')
       + stat('粉丝未关注', a.followerOnly, '人')
       + stat('关注总数', cache.followingTotal, '人')
       + stat('粉丝总数', cache.followersTotal, '人')
       + '</div>'
-      + '<div class="field-note" style="margin-top:10px">'
-      + '互关按 UID 计算（followings ∩ followers）；「关注未回关 / 粉丝未关注」基于本次扫描到的列表。'
+      + '<div class="field-note" style="padding:0 10px 10px">'
+      + '互关按 UID 自动计算；系统每 ' + (cache.syncHours || 6) + ' 小时自动更新。'
       + (cache.complete && cache.complete.followers === false ? ' 粉丝列表未读全，相关数字偏小。' : '')
       + (cache.errors && cache.errors.length ? ' 部分警告：' + esc(cache.errors.join('；')) : '')
       + '</div>';
     return;
   }
-  if (!cache) {
-    box.innerHTML = '<div class="friend-select-empty">还没有同步。<br>点「同步关注 / 粉丝」会通过抖音 web API 读取列表（首次 10-30 秒，会自动拉起浏览器）。</div>';
-    return;
+
+  let source = dir.mutualEntries;
+  if (state.mutualTab === 'active') source = activeUnion;
+  else if (state.mutualTab === 'following') source = dir.followingEntries;
+  else if (state.mutualTab === 'followers') source = dir.followerEntries;
+
+  if (!source.length && state.mutualTab === 'mutual' && dir.allEntries.length && !(cache && cache.cached)) {
+    source = dir.allEntries;
   }
-  const all = mutualActiveList(cache);
+
   const q = String(state.mutualSearch || '').trim().toLowerCase();
-  const filtered = all.filter((u) => !q
-    || String(u.name || '').toLowerCase().includes(q)
-    || String(u.uid || '').includes(q));
+  const filtered = source
+    .filter((e) => !q || e.name.toLowerCase().includes(q) || e.uid.includes(q))
+    .slice()
+    .sort((a, b) => {
+      const sa = (a.sendEnabled ? 2 : 0) + (a.uid && arSelected.has(a.uid) ? 1 : 0);
+      const sb = (b.sendEnabled ? 2 : 0) + (b.uid && arSelected.has(b.uid) ? 1 : 0);
+      return sb - sa;
+    });
+
   if (!filtered.length) {
-    box.innerHTML = '<div class="friend-select-empty">' + (all.length ? '没有匹配「' + esc(q) + '」的人' : '这个分类还没有数据；先同步一次。') + '</div>';
+    if (cache && cache.syncing) {
+      box.innerHTML = '<div class="friend-select-empty">正在后台自动同步关注与粉丝列表…</div>';
+    } else {
+      box.innerHTML = '<div class="friend-select-empty">' + (q ? '没有匹配「' + esc(q) + '」的好友' : (cache && !cache.cached ? '等待会话就绪后自动同步好友列表。' : '当前分类暂无好友。')) + '</div>';
+    }
     return;
   }
-  const existing = mutualExistingSets();
-  const isExisting = (u) => (u.uid ? existing.uids.has(String(u.uid)) : existing.names.has(String(u.name || '')));
-  const newCount = all.filter((u) => u.name && !isExisting(u)).length;
+
   const shown = filtered.slice(0, 300);
-  box.innerHTML = shown.map((u) => {
-    const name = String(u.name || '（无昵称）');
-    const uid = String(u.uid || '');
-    const already = isExisting(u);
-    return '<div class="mutual-person">'
-      + '<span class="mutual-name" title="' + esc(name) + '">' + esc(name) + '</span>'
-      + '<span class="mutual-uid">' + (uid ? 'UID ' + esc(uid) : '无 UID') + '</span>'
-      + (already
-        ? '<span class="tag">已有</span>'
-        : '<button class="btn ghost sm" type="button" data-mutual-add-uid="' + esc(uid) + '" data-mutual-add-name="' + esc(name) + '">添加</button>')
-      + '</div>';
-  }).join('') + (filtered.length > shown.length
-    ? '<div class="mutual-people-more">只显示前 ' + shown.length + ' 条，共 ' + filtered.length + ' 条；用搜索缩小范围。</div>'
-    : '');
-  if (actions) {
-    actions.style.display = all.length ? 'flex' : 'none';
-    const btn = document.getElementById('mutualImportAll');
-    if (btn) {
-      btn.textContent = '添加当前列表新好友（' + newCount + '）';
-      btn.disabled = !newCount;
-    }
-  }
+  box.innerHTML = '<div class="friends-list-head"><span>好友</span><span></span><span>投递视频</span><span>自动已读</span></div>'
+    + shown.map((e) => {
+      const sOn = !!e.sendEnabled;
+      const rOn = !!(e.uid && arSelected.has(e.uid));
+      const res = e.uid ? arResultByUid.get(e.uid) : null;
+      const dotCls = res ? (res.ok ? 'ok' : 'bad') : '';
+      const dotTip = res ? (res.ok ? ('上次已读成功 ' + timeOf(res.lastReadAt)) : ('上次已读失败：' + (res.error || '未知'))) : '';
+      const tags = [];
+      if (!e.uid) tags.push('<span class="tag warn">无 UID</span>');
+      else if (cache && cache.cached && !e.mutual) tags.push('<span class="tag">非互关</span>');
+      if (e.row && !e.inSynced) {
+        tags.push('<button class="btn ghost sm" type="button" data-u-del="' + e.row.id + '" title="从发送记录中清理">移除</button>');
+      }
+      return '<div class="friend-u-row">'
+        + '<div class="friend-u-main">'
+        + '<span class="friend-u-name" title="' + esc(e.name) + '">' + esc(e.name) + '</span>'
+        + (e.uid ? '<span class="friend-u-uid">UID ' + esc(e.uid) + '</span>' : '')
+        + '</div>'
+        + '<div class="friend-u-tags">' + tags.join('') + '</div>'
+        + '<div class="friend-u-cell">'
+        + '<button class="u-switch ' + (sOn ? 'on-send' : '') + '" type="button" role="switch" aria-checked="' + sOn + '"'
+        + ' data-u-send="' + esc(e.uid) + '" data-u-id="' + (e.row ? e.row.id : '') + '" data-u-name="' + esc(e.name) + '" data-u-mutual="' + (e.mutual ? '1' : '0') + '"'
+        + ' title="' + (sOn ? '点击停用视频投递' : '点击开启视频投递') + '"></button>'
+        + '</div>'
+        + '<div class="friend-u-cell">'
+        + '<span class="ar-dot' + (dotCls ? ' ' + dotCls : '') + '" title="' + esc(dotTip) + '"></span>'
+        + '<button class="u-switch ' + (rOn ? 'on-read' : '') + '" type="button" role="switch" aria-checked="' + rOn + '"'
+        + (e.uid ? '' : ' disabled title="无 UID 无法自动已读"')
+        + ' data-u-read="' + esc(e.uid) + '" data-u-name="' + esc(e.name) + '"'
+        + ' title="' + (e.uid ? (rOn ? '点击取消自动已读' : '点击加入自动已读') : '无 UID 无法自动已读') + '"></button>'
+        + '</div>'
+        + '</div>';
+    }).join('')
+    + (filtered.length > shown.length ? '<div class="mutual-people-more">只显示前 ' + shown.length + ' 条，共 ' + filtered.length + ' 条；用搜索缩小范围。</div>' : '');
 }
 
-async function loadMutualFriends() {
-  const btn = document.getElementById('btnMutual');
-  const msg = document.getElementById('mutualMsg');
-  const info = document.getElementById('mutualInfo');
-  btn.disabled = true;
-  msg.textContent = '正在通过 API 读取关注 / 粉丝列表（可能需要 10-30 秒）…';
-  info.textContent = '';
-  document.getElementById('mutualList').innerHTML = '<span class="muted">读取中…</span>';
-  document.getElementById('mutualActions').style.display = 'none';
+async function toggleUnifiedSend({ id, uid, name, enabled, isMutual }) {
   try {
-    const r = await postJSON('/api/accounts/mutual-friends', {});
-    if (!r.ok) throw new Error(r.error || '读取失败');
-    mutualCache = r;
-    state.mutualCache = r;
-    state.mutualError = '';
-    await loadFriendRows();
-    renderMutualInfo(r);
-    renderMutualAccounts(r);
-    msg.textContent = r.errors && r.errors.length
-      ? ('部分警告：' + r.errors.join('；'))
-      : '列表已按 UID 去重；点某人右侧「添加」或「添加当前列表新好友」。';
-  } catch (e) {
-    msg.textContent = '获取失败：' + e.message;
-    toast('获取关注 / 粉丝失败：' + e.message, 'bad');
-  } finally {
-    btn.disabled = false;
-  }
-}
-
-async function addMutualFriend(uid, name) {
-  try {
-    await postJSON('/api/friends', { name, userid: uid });
-    await loadFriendRows();
-    renderMutualAccounts();
-    await loadAccounts();
+    const r = await postJSON('/api/friends', {
+      id: id ? Number(id) : undefined,
+      userid: uid || undefined,
+      name: name || undefined,
+      enabled: !!enabled,
+    }, 'PATCH');
+    state.friendRows = Array.isArray(r.friends) ? r.friends : state.friendRows;
+    renderUnifiedFriends();
     await loadHome();
-    toast('已添加 / 更新好友：' + name, 'ok');
+    if (enabled && !isMutual && mutualCache && mutualCache.cached) {
+      toast('已开启投递「' + name + '」（提示：非互关好友可能受抖音私信限制）', 'ok');
+    } else {
+      toast((enabled ? '已开启投递：' : '已停用投递：') + name, 'ok');
+    }
   } catch (e) {
-    toast('添加失败：' + e.message, 'bad');
+    toast('操作失败：' + e.message, 'bad');
   }
 }
 
-async function importMutualFriends(all) {
-  const list = mutualActiveList();
-  if (!list.length) { toast('当前分类没有可添加的人', 'warn'); return; }
-  const existing = mutualExistingSets();
-  const targets = list.filter((u) => u.name && !(u.uid ? existing.uids.has(String(u.uid)) : existing.names.has(String(u.name))));
-  if (!targets.length) { toast('当前列表都已经是好友了', 'warn'); return; }
-  const label = (MUTUAL_TABS.find((t) => t[0] === state.mutualTab) || ['', state.mutualTab])[1];
-  if (!window.confirm('把「' + label + '」列表里的 ' + targets.length + ' 位新好友全部添加？')) return;
-  const msg = document.getElementById('mutualMsg');
-  msg.textContent = '正在批量添加到当前账户…';
+async function deleteUnifiedFriend(id) {
+  if (!window.confirm('从当前账户清理这条旧好友记录？')) return;
   try {
-    const res = await postJSON('/api/friends/batch', {
-      friends: targets.map((u) => ({ name: String(u.name || '').trim(), userid: String(u.uid || '') })),
-    });
-    const added = res.added || 0;
-    const failed = res.failed || 0;
-    msg.textContent = '已添加 ' + added + ' 位' + (failed ? '，失败 ' + failed + ' 位' : '');
-    toast('已添加 ' + added + ' 位好友' + (failed ? '（' + failed + ' 位失败）' : ''), failed ? 'warn' : 'ok');
-    await Promise.all([loadFriendRows(), loadAccounts(), loadHome()]);
-    renderMutualAccounts();
+    const r = await getJSON('/api/friends/' + id, { method: 'DELETE' });
+    state.friendRows = Array.isArray(r.friends) ? r.friends : state.friendRows;
+    renderUnifiedFriends();
+    await loadHome();
+    toast('已移除旧好友记录', 'ok');
   } catch (e) {
-    msg.textContent = '批量添加失败：' + e.message;
-    toast('批量添加失败：' + e.message, 'bad');
+    toast('移除失败：' + e.message, 'bad');
   }
 }
 
@@ -5978,39 +6148,8 @@ async function updateApiMode(mode) {
   } catch (e) { toast('切换失败：' + e.message, 'bad'); }
 }
 async function loadFriends() {
-  try {
-    const d = await getJSON('/api/friends');
-    const friends = d.friends || [];
-    const capturedUids = new Set(((state.api && state.api.friends) || []).map((x) => String(x.userid || '')).filter(Boolean));
-    const capturedNames = new Set(((state.api && state.api.friends) || []).map((x) => x.name));
-    const enabledFriends = friends.filter((f) => f.enabled).length;
-    $('#friendCountPill').textContent = enabledFriends + ' / ' + friends.length + ' 启用';
-    if ($('#cfgHeroFriends')) $('#cfgHeroFriends').textContent = enabledFriends;
-    $('#friendList').innerHTML = friends.map((f) => {
-      const uid = String(f.userid || '');
-      const apiCapable = !!uid || capturedNames.has(f.name);
-      const apiTitle = apiCapable
-        ? (uid ? '按 UID 纯 API 发送；改名不影响' : '在会话捕获列表里；建议补 UID')
-        : '不在会话捕获列表且没有 userid，重新导出会话或从互关导入后才能用纯 API 发送';
-      return '<div class="friend-row">'
-        + '<label class="friend-check" style="padding:3px 8px"><input type="checkbox" data-friend-toggle="' + f.id + '"' + (f.enabled ? ' checked' : '') + '> ' + (f.enabled ? '启用' : '停用') + '</label>'
-        + '<span class="name" title="' + esc(f.name) + '">' + esc(f.name)
-        + (uid ? ' <span class="muted" style="font-size:10.5px">UID ' + esc(uid) + '</span>' : ' <span class="bad" style="font-size:10.5px">无 UID</span>')
-        + '</span>'
-        + '<span class="tag" style="font-size:10.5px" title="' + apiTitle + '">' + (apiCapable ? '纯 API 可用' : '未捕获') + '</span>'
-        + '<button class="btn ghost sm" data-friend-del="' + f.id + '">删除</button>'
-        + '</div>';
-    }).join('') || '<div class="empty">还没有好友，添加一个</div>';
-    $$('[data-friend-toggle]').forEach((el) => el.addEventListener('change', async () => {
-      try { await postJSON('/api/friends', { id: Number(el.dataset.friendToggle), enabled: el.checked }, 'PATCH'); await loadFriends(); loadHome(); }
-      catch (e) { toast('修改失败：' + e.message, 'bad'); }
-    }));
-    $$('[data-friend-del]').forEach((el) => el.addEventListener('click', async () => {
-      if (!window.confirm('从当前账户删除这个好友？')) return;
-      try { await getJSON('/api/friends/' + el.dataset.friendDel, { method: 'DELETE' }); await loadFriends(); loadHome(); }
-      catch (e) { toast('删除失败：' + e.message, 'bad'); }
-    }));
-  } catch (e) { $('#friendList').innerHTML = '<span class="bad">' + esc(e.message) + '</span>'; }
+  await loadFriendRows();
+  renderUnifiedFriends();
 }
 
 async function loadApiSession() {
@@ -9400,18 +9539,6 @@ function bindConfigActions() {
       if (row) row.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }, 120);
   });
-  $('#friendAdd').onclick = async () => {
-    const name = $('#friendNew').value.trim();
-    const userid = $('#friendNewUid') ? $('#friendNewUid').value.trim() : '';
-    if (!name) return;
-    try {
-      await postJSON('/api/friends', { name, userid });
-      $('#friendNew').value = '';
-      if ($('#friendNewUid')) $('#friendNewUid').value = '';
-      await loadFriends(); loadHome();
-      toast('已添加好友 ' + name, 'ok');
-    } catch (e) { toast('添加失败：' + e.message, 'bad'); }
-  };
   $('#btnApiRefresh').onclick = async () => {
     const btn = $('#btnApiRefresh');
     const msg = $('#apiMsg');
@@ -9563,30 +9690,14 @@ function bindHomeActions() {
       });
     }
     arCard.addEventListener('click', (e) => {
+      if (e.target.closest('#autoReadTogglePanel')) {
+        state.autoReadExpanded = !state.autoReadExpanded;
+        renderAutoRead({ syncInputs: false });
+        return;
+      }
       if (!state.autoReadDraft) arSyncDraftFromServer(true);
       const draft = state.autoReadDraft;
       if (!draft) return;
-      const chip = e.target.closest('[data-auto-read-chip]');
-      if (chip) {
-        const uid = String(chip.dataset.autoReadChip);
-        if (draft.selectedUids.includes(uid)) draft.selectedUids = draft.selectedUids.filter((x) => x !== uid);
-        else draft.selectedUids = [...draft.selectedUids, uid];
-        draft.dirty = true;
-        renderAutoRead({ syncInputs: false });
-        return;
-      }
-      if (e.target.closest('#autoReadSelectAll')) {
-        draft.selectedUids = arCollectFriends(state.autoRead).map((f) => f.uid);
-        draft.dirty = true;
-        renderAutoRead({ syncInputs: false });
-        return;
-      }
-      if (e.target.closest('#autoReadClearAll')) {
-        draft.selectedUids = [];
-        draft.dirty = true;
-        renderAutoRead({ syncInputs: false });
-        return;
-      }
       const modeBtn = e.target.closest('[data-ar-mode]');
       if (modeBtn) {
         draft.windowEnabled = modeBtn.dataset.arMode === 'window';
@@ -9653,24 +9764,86 @@ function bindHomeActions() {
     try { await postJSON('/api/accounts/rename', { name }); toast('已更新账户名称', 'ok'); await loadAccounts(); loadHome(); }
     catch (e) { $('#acctRenameMsg').textContent = '保存失败：' + e.message; }
   };
-  $('#btnMutual').onclick = loadMutualFriends;
-  $('#mutualImportAll').onclick = () => importMutualFriends(true);
+  const secFriends = $('#sec-friends');
+  if (secFriends) {
+    secFriends.addEventListener('click', (e) => {
+      if (e.target.closest('#autoReadSelectAll')) {
+        const dir = buildUnifiedDirectory();
+        const hints = {};
+        const uids = [];
+        const source = dir.mutualEntries.length ? dir.mutualEntries : dir.allEntries;
+        for (const entry of source) {
+          if (!entry.uid) continue;
+          uids.push(entry.uid);
+          hints[entry.uid] = entry.name;
+        }
+        if (!uids.length) { toast('暂无可选择的互关好友', 'warn'); return; }
+        saveAutoReadFriendsImmediate(uids, hints, '已将 ' + uids.length + ' 位好友加入自动已读');
+        return;
+      }
+      if (e.target.closest('#autoReadClearAll')) {
+        saveAutoReadFriendsImmediate([], {}, '已清空自动已读列表');
+        return;
+      }
+      const chipSendOff = e.target.closest('[data-u-chip-send-off]');
+      if (chipSendOff) {
+        toggleUnifiedSend({
+          id: chipSendOff.dataset.uId,
+          uid: chipSendOff.dataset.uChipSendOff,
+          name: chipSendOff.dataset.uName,
+          enabled: false,
+          isMutual: true,
+        });
+        return;
+      }
+      const chipReadOff = e.target.closest('[data-u-chip-read-off]');
+      if (chipReadOff) {
+        const uid = String(chipReadOff.dataset.uChipReadOff || '');
+        const cur = ((state.autoRead && state.autoRead.config && state.autoRead.config.friends) || []).map((f) => String(f.uid || '')).filter(Boolean);
+        saveAutoReadFriendsImmediate(cur.filter((x) => x !== uid), {}, '已取消自动已读：' + (chipReadOff.dataset.uName || uid));
+        return;
+      }
+      const sendSw = e.target.closest('[data-u-send]');
+      if (sendSw) {
+        const sOn = sendSw.getAttribute('aria-checked') === 'true';
+        toggleUnifiedSend({
+          id: sendSw.dataset.uId,
+          uid: sendSw.dataset.uSend,
+          name: sendSw.dataset.uName,
+          enabled: !sOn,
+          isMutual: sendSw.dataset.uMutual === '1',
+        });
+        return;
+      }
+      const readSw = e.target.closest('[data-u-read]');
+      if (readSw && !readSw.disabled) {
+        const uid = String(readSw.dataset.uRead || '');
+        const name = readSw.dataset.uName || uid;
+        const rOn = readSw.getAttribute('aria-checked') === 'true';
+        const cfgFriends = (state.autoRead && state.autoRead.config && state.autoRead.config.friends) || [];
+        const cur = (state.autoReadDraft ? state.autoReadDraft.selectedUids : cfgFriends.map((f) => String(f.uid || ''))).filter(Boolean);
+        const next = rOn ? cur.filter((x) => x !== uid) : [...cur.filter((x) => x !== uid), uid];
+        const msg = rOn ? ('已取消自动已读：' + name) : ('已加入自动已读：' + name);
+        saveAutoReadFriendsImmediate(next, { [uid]: name }, msg);
+        return;
+      }
+      const delBtn = e.target.closest('[data-u-del]');
+      if (delBtn) {
+        deleteUnifiedFriend(delBtn.dataset.uDel);
+      }
+    });
+  }
   $('#mutualTabs').addEventListener('click', (e) => {
     const b = e.target.closest('[data-mutual-tab]');
     if (!b) return;
     state.mutualTab = b.dataset.mutualTab || 'mutual';
     state.mutualSearch = '';
     if ($('#mutualSearch')) $('#mutualSearch').value = '';
-    renderMutualAccounts();
+    renderUnifiedFriends();
   });
   $('#mutualSearch').addEventListener('input', (e) => {
     state.mutualSearch = e.target.value;
-    renderMutualAccounts();
-  });
-  $('#mutualList').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-mutual-add-uid],[data-mutual-add-name]');
-    if (!b) return;
-    addMutualFriend(b.dataset.mutualAddUid || '', b.dataset.mutualAddName || '');
+    renderUnifiedFriends();
   });
   $('#newAcctQr').onclick = qrAddAccount;
   $('#acctDetectName').onclick = async () => {

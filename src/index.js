@@ -240,6 +240,8 @@ async function main() {
         hasFeedUrl: out.hasFeedUrl,
         feedPaths: out.feedPaths,
       }, null, 2));
+      try { require('./db').close(); } catch (e) {}
+      setTimeout(() => process.exit(0), 50);
       break;
     }
 

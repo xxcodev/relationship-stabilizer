@@ -22,6 +22,12 @@ fs.mkdirSync(SHOT_DIR, { recursive: true });
 
 let ctx, page;
 
+const SEND_ABORT_RE = /\/v1\/message\/send(\?|$)/;
+
+function shouldAbortSendUrl(url) {
+  return SEND_ABORT_RE.test(String(url || ''));
+}
+
 // Optional capture for the pure-API experiment (docs/api-poc.md). Off unless POC_CAPTURE_DIR is set.
 const POC_CAPTURE_DIR = process.env.POC_CAPTURE_DIR || null;
 const POC_ABORT_SEND = process.env.POC_ABORT_SEND === '1';
@@ -345,8 +351,9 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-(async () => {
-  const launch = {
+if (require.main === module) {
+  (async () => {
+    const launch = {
     headless: env.browser.headless,
     viewport: { width: env.browser.viewportWidth, height: env.browser.viewportHeight },
     locale: env.browser.locale,
@@ -378,7 +385,7 @@ const server = http.createServer(async (req, res) => {
   if (POC_CAPTURE_DIR) {
     pocWire(ctx, page);
     if (POC_ABORT_SEND) {
-      await ctx.route('**/v1/message/send', async (route) => {
+      await ctx.route(SEND_ABORT_RE, async (route) => {
         await route.abort().catch(() => {});
       });
     }
@@ -399,7 +406,10 @@ const server = http.createServer(async (req, res) => {
   await page.waitForTimeout(5000);
   console.log(`READY profile=${PROFILE} port=${PORT} url=${page.url()}`);
   server.listen(PORT, '127.0.0.1', () => console.log(`control listening ${PORT}`));
-})().catch((e) => {
-  console.error('FAILED:', e.message.split('\n')[0]);
-  process.exit(1);
-});
+  })().catch((e) => {
+    console.error('FAILED:', e.message.split('\n')[0]);
+    process.exit(1);
+  });
+}
+
+module.exports = { shouldAbortSendUrl, SEND_ABORT_RE };

@@ -13,7 +13,7 @@ process.env.DB_FILE = path.join(tmp, 'app.db');
 
 const repos = require('../src/repos');
 const apiSession = require('../src/api-session');
-const { syncMutualFriends } = require('../src/dashboard');
+const { syncMutualFriends, ensureMutualAutoSync } = require('../src/dashboard');
 const db = require('../src/db');
 
 let server;
@@ -99,4 +99,19 @@ test('syncMutualFriends uses pure HTTP cookies to cache UID lists and rename by 
   assert.equal(rows[0].name, '新昵称');
   assert.equal(cache.touched.renamed, 1);
   assert.equal(cache.touched.conflicts, 0);
+});
+
+test('ensureMutualAutoSync triggers background sync when cache is missing and avoids duplicate work', async () => {
+  repos.setSetting('mutualFriends:M1', null);
+  const started = ensureMutualAutoSync(acc, { reason: 'test-auto', baseUrl });
+  assert.equal(started, true);
+  // Second immediate call should be deduped while running or already fresh
+  assert.equal(ensureMutualAutoSync(acc, { reason: 'test-auto', baseUrl }), false);
+  for (let i = 0; i < 40; i++) {
+    if (repos.getSetting('mutualFriends:M1', null)) break;
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  const stored = repos.getSetting('mutualFriends:M1', null);
+  assert.ok(stored);
+  assert.equal(stored.mutual.length, 2);
 });

@@ -759,3 +759,26 @@ test('database API preserves saved url when toggling ssl and supports clearUrl +
   const back = await post('/api/database', { driver: 'sqlite', sqliteFile: process.env.DB_FILE });
   assert.equal(back.ok, true);
 });
+
+test('PATCH /api/friends toggles or creates synced friend by userid in one step', async () => {
+  const resOn = await (await fetch(url + '/api/friends', {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ userid: '99887766', name: '互关测试友', enabled: true }),
+  })).json();
+  assert.equal(resOn.ok, true);
+  const added = resOn.friends.find((f) => String(f.userid) === '99887766');
+  assert.ok(added);
+  assert.equal(added.name, '互关测试友');
+  assert.equal(added.enabled, 1);
+
+  const resOff = await (await fetch(url + '/api/friends', {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ userid: '99887766', name: '互关测试友', enabled: false }),
+  })).json();
+  assert.equal(resOff.ok, true);
+  const disabled = resOff.friends.find((f) => String(f.userid) === '99887766');
+  assert.ok(disabled);
+  assert.equal(disabled.enabled, 0);
+});
