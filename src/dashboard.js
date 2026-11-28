@@ -1975,9 +1975,12 @@ function startServer({ host = env.dashboard.host, port = env.dashboard.port } = 
         const acc = accountFromInput(input);
         const name = String(input.name || u.searchParams.get('name') || '').trim();
         if (!name) return send(res, 400, { ok: false, error: '缺少分类名称' });
-        const { POOLS } = require('./pools');
-        if (POOLS.some((p) => p.name === name)) {
-          return send(res, 400, { ok: false, error: '内置基础分类不支持删除，取消勾选即可' });
+        const all = repos.listAccountPools(acc.id);
+        const target = all.find((p) => p.name === name);
+        if (!target) return send(res, 404, { ok: false, error: '分类不存在' });
+        const childCount = all.filter((p) => String(p.parent_id) === String(target.id)).length;
+        if (all.length - (1 + childCount) < 1) {
+          return send(res, 400, { ok: false, error: '至少保留一个视频分类，无法全部删除' });
         }
         const out = repos.deletePool(name);
         if (!out.deleted) return send(res, 404, { ok: false, error: '分类不存在' });

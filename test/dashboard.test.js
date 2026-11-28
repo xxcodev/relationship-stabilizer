@@ -381,7 +381,7 @@ test('pure API mode rejects browser mode and supports direct session JSON import
   assert.equal(imported.cookies, 1);
 });
 
-test('POST and DELETE /api/pools manage custom top-level categories and protect built-ins', async () => {
+test('POST and DELETE /api/pools manage all categories and guard the last remaining pool', async () => {
   const html = await (await fetch(url + '/')).text();
   assert.ok(html.includes('id="poolAddToggle"'));
   assert.ok(html.includes('id="poolAddBar"'));
@@ -411,7 +411,10 @@ test('POST and DELETE /api/pools manage custom top-level categories and protect 
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name: '沙雕' }),
   });
-  assert.equal(builtinDelRes.status, 400);
+  assert.equal(builtinDelRes.status, 200);
+  const builtinDelJson = await builtinDelRes.json();
+  assert.equal(builtinDelJson.ok, true);
+  assert.equal(builtinDelJson.pools.some((p) => p.name === '沙雕'), false);
 
   const delRes = await fetch(url + '/api/pools', {
     method: 'DELETE',
@@ -439,6 +442,24 @@ test('POST and DELETE /api/pools manage custom top-level categories and protect 
   assert.equal(delSubRes.status, 200);
   const delSubJson = await delSubRes.json();
   assert.equal(delSubJson.pools.some((p) => p.name === '沙雕宠物'), false);
+
+  // Guard deleting down to zero pools
+  const remaining = delSubJson.pools.filter((p) => p.parent_id == null);
+  for (let i = 0; i < remaining.length - 1; i++) {
+    const r = await fetch(url + '/api/pools', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: remaining[i].name }),
+    });
+    assert.equal(r.status, 200);
+  }
+  const lastName = remaining[remaining.length - 1].name;
+  const lastDel = await fetch(url + '/api/pools', {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: lastName }),
+  });
+  assert.equal(lastDel.status, 400);
 });
 
 test('accounts support in-app QR bridge and deletion with last-account guard', async () => {
