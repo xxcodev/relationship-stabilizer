@@ -129,6 +129,8 @@ function formatTodayPlanView(acc, { day, nowMs, plan, state }) {
     const rangeLabel = p.from && p.to ? `${p.from}–${p.to}` : (p.origTime || p.time || '');
     return {
       id: p.id || `pt_${idx}`,
+      groupId: p.groupId || '',
+      spread: !!p.spread,
       mode: p.mode,
       origin,
       manual: !!p.manual,
@@ -242,6 +244,8 @@ function scheduleRuntime(acc, day, plan, sends = []) {
   }
   const timeline = points.map((p) => ({
     id: p.id,
+    groupId: p.groupId || '',
+    spread: !!p.spread,
     time: p.status === 'running' && p.nextAt ? clockLabel(p.nextAt) : (p.timeHm ? `${p.timeHm} ×${p.count}` : p.label),
     timeHm: p.timeHm || p.time || '',
     count: p.count,
@@ -2340,6 +2344,7 @@ function startServer({ host = env.dashboard.host, port = env.dashboard.port } = 
             nowMs,
             includeManual: !!input.includeManual,
             targetId: input.targetId || null,
+            groupId: input.groupId || null,
           });
           if (input.persist === true) {
             if (slowMail.isLive(repos.getSlowMailState(acc.id))) {

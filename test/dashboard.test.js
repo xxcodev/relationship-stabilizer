@@ -639,3 +639,44 @@ test('today plan API pre-generates, re-rolls keeping manual edits, and locks cus
   assert.ok(data.todayTimeline.some((t) => t.timeHm === '15:25' && t.manual === true));
   assert.ok(data.todayTimeline.some((t) => t.timeHm === '20:10'));
 });
+
+test('spread random interval saves 6 distinct points via /api/config and /api/today/plan', async () => {
+  const html = await (await fetch(url + '/')).text();
+  assert.ok(html.includes('tpConfirmDraftBrush'));
+  assert.ok(html.includes('tpSpreadMinutes'));
+
+  const cfgSaved = await post('/api/config', {
+    account: 'A',
+    enabled: true,
+    generateToday: true,
+    schedulePoints: [
+      { mode: 'random', from: '09:00', to: '12:00', count: 6, spread: true },
+    ],
+    burstMinSec: 15,
+    burstMaxSec: 45,
+    burstDurationFloor: true,
+    burstFallbackSec: 20,
+    weekendRandomEnabled: false,
+    videoSource: 'pool',
+    banWords: [],
+    pools: {},
+  });
+  assert.equal(cfgSaved.ok, true);
+  assert.ok(cfgSaved.todayPlan && cfgSaved.todayPlan.points.length === 6);
+  const groupId = cfgSaved.todayPlan.points[0].groupId;
+  assert.ok(groupId);
+  assert.equal(cfgSaved.todayPlan.points.every((p) => p.spread && p.groupId === groupId && p.count === 1), true);
+
+  const rerolled = await post('/api/today/plan', {
+    action: 'reroll',
+    account: 'A',
+    points: cfgSaved.todayPlan.points,
+    groupId,
+    includeManual: true,
+    persist: true,
+  });
+  assert.equal(rerolled.ok, true);
+  assert.equal(rerolled.changed, 6);
+  assert.equal(rerolled.points.length, 6);
+  assert.equal(rerolled.points.every((p) => p.spread && p.groupId === groupId), true);
+});

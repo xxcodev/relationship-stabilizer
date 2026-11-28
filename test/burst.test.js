@@ -389,3 +389,52 @@ test('expandPointPreview expands per-send estimated times', () => {
   assert.equal(exp.items[1].exact, false);
   assert.equal(exp.items[1].atMs - exp.items[0].atMs, 30000);
 });
+
+test('spread:true expands a random interval into N distinct spaced trigger points and preserves manual points on reroll', () => {
+  const plan = burst.normalizeConfig({
+    points: [
+      { mode: 'random', from: '09:00', to: '12:00', count: 6, spread: true },
+    ],
+    minSec: 15, maxSec: 45, floor: true, fallbackSec: 20, weekendRandom: false,
+  });
+  assert.equal(plan.points[0].spread, true);
+  assert.equal(plan.totalCount, 6);
+
+  const st = burst.freshState({ day: DAY, burst: plan, nowMs: at('07:00'), random: seeded(11) });
+  assert.equal(st.points.length, 6);
+  const startAts = st.points.map((p) => p.startAt);
+  assert.equal(new Set(startAts).size, 6, 'all 6 random times should be distinct');
+  for (let i = 0; i < st.points.length; i += 1) {
+    assert.equal(st.points[i].spread, true);
+    assert.equal(st.points[i].count, 1);
+    assert.ok(st.points[i].groupId);
+    assert.ok(st.points[i].startAt >= at('09:00') && st.points[i].startAt <= at('12:00'));
+    if (i > 0) assert.ok(st.points[i].startAt > st.points[i - 1].startAt);
+  }
+
+  // Reconcile without changes preserves generated points and timestamps
+  const reconciled = burst.reconcileState(st, { day: DAY, burst: plan, nowMs: at('07:30'), random: seeded(99) });
+  assert.deepEqual(reconciled.points.map((p) => p.startAt), startAts);
+
+  // User adjusts point #1 manually, then rerolls remaining group points
+  const custom = burst.applyCustomTodayPlan(st, [
+    { ...st.points[0], timeHm: '09:15', manual: true },
+    ...st.points.slice(1).map((p) => ({ ...p, manual: false })),
+  ], { day: DAY, burst: plan, nowMs: at('07:35') });
+  assert.equal(custom.points[0].groupId, st.points[0].groupId);
+  assert.equal(custom.points[0].spread, true);
+
+  const rolled = burst.rerollTodayPlan(custom, {
+    day: DAY,
+    burst: plan,
+    nowMs: at('07:40'),
+    groupId: st.points[0].groupId,
+    random: seeded(77),
+  });
+  assert.equal(rolled.changed, 5);
+  const manualPt = rolled.state.points.find((p) => p.id === st.points[0].id);
+  assert.equal(manualPt.startAt, at('09:15'), 'manual point kept during reroll');
+  rolled.state.points.forEach((p) => {
+    assert.ok(p.startAt >= at('09:00') && p.startAt <= at('12:00'));
+  });
+});

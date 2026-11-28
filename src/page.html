@@ -637,22 +637,45 @@
   .tp-zoom-btn{border:1px solid var(--line2);background:rgba(255,255,255,.03);color:var(--dim);border-radius:7px;padding:2px 8px;font-size:11px;cursor:pointer;font-variant-numeric:tabular-nums;transition:.14s}
   .tp-zoom-btn:hover{color:var(--txt);border-color:rgba(91,140,255,.45)}
   .tp-zoom-btn.active{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
-  .tp-track-wrap{padding-top:42px;padding-bottom:22px}
-  .tp-track{position:relative;height:44px;border-radius:9px;background:rgba(255,255,255,.035);border:1px solid var(--line);touch-action:none;user-select:none;cursor:crosshair}
+  .tp-track-wrap{position:relative;padding-top:42px;padding-bottom:22px}
+  .tp-track{position:relative;height:46px;border-radius:9px;background:rgba(255,255,255,.035);border:1px solid var(--line);touch-action:none;user-select:none;cursor:crosshair}
   .tp-grid-line{position:absolute;top:0;bottom:0;width:1px;background:var(--line);opacity:.65;pointer-events:none}
   .tp-grid-line.is-minor{top:auto;height:10px;opacity:.35}
-  .tp-band{position:absolute;top:6px;bottom:6px;border-radius:6px;border:1px dashed rgba(91,140,255,.55);background:rgba(91,140,255,.14);pointer-events:none;overflow:visible}
-  .tp-band.is-active{background:rgba(91,140,255,.24);border-color:rgba(91,140,255,.85)}
+  .tp-band{position:absolute;top:6px;bottom:6px;border-radius:6px;border:1px solid rgba(91,140,255,.5);background:rgba(91,140,255,.16);pointer-events:none;overflow:visible}
+  .tp-band.is-active{background:rgba(91,140,255,.26);border-color:rgba(91,140,255,.9)}
   .tp-band.is-done{border-color:rgba(55,214,122,.4);background:rgba(55,214,122,.08)}
-  .tp-band-edge{position:absolute;top:-2px;bottom:-2px;width:11px;cursor:ew-resize;pointer-events:auto;z-index:14;display:flex;align-items:center;justify-content:center}
-  .tp-band-edge.is-left{left:-5px}
-  .tp-band-edge.is-right{right:-5px}
-  .tp-band-edge::after{content:"";width:3px;height:14px;border-radius:999px;background:rgba(91,140,255,.55);opacity:0;transition:opacity .12s,background .12s}
+  .tp-band.is-draft{border:2px dashed var(--acc);background:rgba(91,140,255,.28);z-index:16}
+  .tp-band-edge{position:absolute;top:-2px;bottom:-2px;width:12px;cursor:ew-resize;pointer-events:auto;z-index:14;display:flex;align-items:center;justify-content:center}
+  .tp-band-edge.is-left{left:-6px}
+  .tp-band-edge.is-right{right:-6px}
+  .tp-band-edge::after{content:"";width:3px;height:14px;border-radius:999px;background:rgba(91,140,255,.6);opacity:0;transition:opacity .12s,background .12s}
   .tp-band:hover .tp-band-edge::after,.tp-band.is-active .tp-band-edge::after,.tp-band-edge:hover::after{opacity:1}
   .tp-band-edge:hover::after{background:var(--acc)}
   .tp-band-label{position:absolute;bottom:2px;left:8px;font-size:10px;color:#9eb9ff;font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none}
   .tp-brush{position:absolute;top:4px;bottom:4px;border-radius:7px;border:2px dashed var(--acc);background:rgba(91,140,255,.26);pointer-events:none;z-index:15}
   .tp-brush-label{position:absolute;top:-24px;left:50%;transform:translateX(-50%);white-space:nowrap;padding:2px 7px;border-radius:6px;font-size:11px;font-weight:650;font-variant-numeric:tabular-nums;background:var(--acc);color:#fff;box-shadow:0 3px 10px rgba(0,0,0,.3)}
+  .tp-draft-pop{position:absolute;top:96px;transform:translateX(-50%);z-index:80;width:308px;max-width:calc(100% - 16px);background:var(--card2);border:1px solid var(--acc);border-radius:14px;padding:12px 14px;box-shadow:0 16px 40px rgba(0,0,0,.48);display:flex;flex-direction:column;gap:10px}
+  .tp-draft-pop[hidden]{display:none}
+  .tp-draft-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .tp-draft-title{font-size:12.5px;font-weight:650;color:var(--txt)}
+  .tp-draft-range{font-size:11.5px;font-weight:650;color:#9eb9ff;background:rgba(91,140,255,.16);border:1px solid rgba(91,140,255,.35);padding:2px 8px;border-radius:6px;font-variant-numeric:tabular-nums}
+  .tp-draft-quick{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .tp-draft-quick button{flex:1;min-width:44px;border:1px solid var(--line2);background:rgba(255,255,255,.04);color:var(--dim);border-radius:7px;padding:4px 6px;font-size:11.5px;cursor:pointer;font-variant-numeric:tabular-nums;transition:.12s}
+  .tp-draft-quick button:hover{color:var(--txt);border-color:rgba(91,140,255,.55)}
+  .tp-draft-quick button.on{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:650}
+  .tp-draft-cnt{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .tp-draft-cnt label{font-size:12px;color:var(--dim)}
+  .tp-draft-foot{display:flex;align-items:center;justify-content:flex-end;gap:7px;padding-top:4px;border-top:1px solid var(--line)}
+  .tp-dots-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;width:100%}
+  .tp-dot-chip{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:7px;border:1px solid var(--line2);background:rgba(91,140,255,.08);color:var(--txt);font-size:11.5px;font-variant-numeric:tabular-nums;cursor:pointer;transition:.12s}
+  .tp-dot-chip:hover{border-color:var(--acc);background:rgba(91,140,255,.16)}
+  .tp-dot-chip.is-active{border-color:var(--acc);background:rgba(91,140,255,.24);box-shadow:0 0 0 2px rgba(91,140,255,.2);font-weight:650}
+  .tp-dot-chip.is-manual{border-color:rgba(139,125,255,.55);background:rgba(139,125,255,.14);color:#ddd7ff}
+  .tp-dot-chip.is-done{border-color:rgba(55,214,122,.45);background:rgba(55,214,122,.1);color:#9bf2be}
+  .tp-dot-chip.is-skipped{opacity:.48;text-decoration:line-through}
+  .tp-dot-edit{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:4px;padding:7px 10px;border-radius:8px;border:1px solid rgba(91,140,255,.35);background:rgba(91,140,255,.07);font-size:12px}
+  .tp-dot-edit-left,.tp-dot-edit-right{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .tp-dot-edit input[type="time"]{width:auto;min-width:102px;padding:3px 7px;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
   .tp-now{position:absolute;top:0;bottom:0;width:2px;background:var(--warn);pointer-events:none;z-index:10}
   .tp-now-tag{position:absolute;bottom:-20px;left:50%;transform:translateX(-50%);white-space:nowrap;padding:1px 6px;border-radius:5px;font-size:10px;line-height:1.3;font-weight:650;font-variant-numeric:tabular-nums;background:var(--warn);color:#111;box-shadow:0 2px 6px rgba(0,0,0,.25)}
   .tp-handle{position:absolute;top:0;bottom:0;width:30px;transform:translateX(-50%);display:flex;align-items:center;justify-content:center;z-index:20;touch-action:none;user-select:none;outline:none}
@@ -721,6 +744,11 @@
   html[data-theme="light"] .tp-origin{background:#f5f7fb}
   html[data-theme="light"] .tp-origin.is-manual{color:#5038cc;background:rgba(116,96,245,.1)}
   html[data-theme="light"] .tp-zoom-btn{background:#fff}
+  html[data-theme="light"] .tp-draft-pop{background:#fff;box-shadow:0 16px 36px rgba(15,23,42,.16)}
+  html[data-theme="light"] .tp-draft-range{color:#2f5bd8}
+  html[data-theme="light"] .tp-dot-chip{background:#f3f6fc}
+  html[data-theme="light"] .tp-dot-chip.is-manual{color:#5038cc;background:rgba(116,96,245,.1)}
+  html[data-theme="light"] .tp-dot-chip.is-done{color:#177c45;background:rgba(55,214,122,.12)}
   /* pool category summary & modal redesign */
   .pool-source-hint{margin-top:0;margin-bottom:10px}
   .pool-select{position:relative;margin-top:10px}
@@ -4560,7 +4588,7 @@ function spanDurationText(from, to) {
 function scheduleRow(p, idx = 0) {
   const point = p && typeof p === 'object' ? p : {};
   const mode = point.mode === 'random' ? 'random' : 'fixed';
-  return '<div class="schedrow" data-mode="' + mode + '">'
+  return '<div class="schedrow" data-mode="' + mode + '" data-spread="true">'
     + '<span class="sched-idx">' + String(idx + 1).padStart(2, '0') + '</span>'
     + '<div class="seg sched-mode-seg" role="group" aria-label="触发方式">'
     + '<button class="sched-mode-btn' + (mode === 'fixed' ? ' on' : '') + '" type="button" data-sched-mode="fixed">固定时刻</button>'
@@ -4580,10 +4608,10 @@ function scheduleRow(p, idx = 0) {
     + '</span>'
     + '</span>'
     + '<div class="sched-stepper">'
-    + '<button class="sched-step-btn" type="button" data-sched-step="-1" aria-label="减少条数">−</button>'
-    + '<input type="number" min="1" max="50" data-sk="count" value="' + esc(point.count ?? 3) + '" aria-label="触发条数">'
-    + '<span class="sched-step-unit">条</span>'
-    + '<button class="sched-step-btn" type="button" data-sched-step="1" aria-label="增加条数">+</button>'
+    + '<button class="sched-step-btn" type="button" data-sched-step="-1" aria-label="减少次数">−</button>'
+    + '<input type="number" min="1" max="50" data-sk="count" value="' + esc(point.count ?? 3) + '" aria-label="触发次数">'
+    + '<span class="sched-step-unit">次</span>'
+    + '<button class="sched-step-btn" type="button" data-sched-step="1" aria-label="增加次数">+</button>'
     + '</div>'
     + '<button class="sched-del" data-delpoint type="button" aria-label="删除触发点" title="删除触发点">×</button>'
     + '</div>';
@@ -4638,7 +4666,7 @@ function scheduleDraft() {
     const val = (sel) => (row.querySelector(sel) ? row.querySelector(sel).value : '');
     const count = Math.min(50, Math.max(1, Math.round(Number(val('[data-sk="count"]')) || 1)));
     return mode === 'random'
-      ? { mode, from: val('[data-sk="from"]'), to: val('[data-sk="to"]'), count }
+      ? { mode, from: val('[data-sk="from"]'), to: val('[data-sk="to"]'), count, spread: true }
       : { mode, time: val('[data-sk="time"]'), count };
   }).filter((p) => (p.mode === 'random' ? !!(p.from && p.to) : !!p.time));
   if (!points.length) points = [{ mode: 'fixed', time: '09:00', count: 3 }];
@@ -4662,27 +4690,52 @@ function nextScheduleTime() {
   return '09:00';
 }
 function nextScheduleRange() {
-  const candidates = [['09:30', '11:30'], ['12:00', '13:30'], ['14:30', '17:00'], ['20:30', '22:30'], ['18:00', '20:00']];
-  const used = new Set($$('.schedrow')
+  const occupied = $$('.schedrow')
     .filter((r) => scheduleRowMode(r) === 'random')
-    .map((r) => (r.querySelector('[data-sk="from"]').value + '-' + r.querySelector('[data-sk="to"]').value)));
-  const hit = candidates.find(([a, b]) => !used.has(a + '-' + b));
-  return hit ? { from: hit[0], to: hit[1] } : { from: '12:00', to: '14:00' };
+    .map((r) => [hhmmMin(r.querySelector('[data-sk="from"]').value), hhmmMin(r.querySelector('[data-sk="to"]').value)])
+    .filter(([a, b]) => a !== null && b !== null && b > a)
+    .sort((x, y) => x[0] - y[0]);
+  const overlaps = (a, b) => occupied.some(([oa, ob]) => a < ob && b > oa);
+  const candidates = [['08:30', '10:30'], ['11:00', '13:00'], ['14:00', '16:30'], ['17:30', '19:30'], ['20:00', '22:30'], ['06:00', '08:00']];
+  for (const [f, t] of candidates) {
+    if (!overlaps(hhmmMin(f), hhmmMin(t))) return { from: f, to: t };
+  }
+  let cursor = 6 * 60;
+  for (const [oa, ob] of occupied) {
+    if (oa - cursor >= 60) {
+      const a = Math.max(0, cursor + 5);
+      const b = Math.min(oa - 5, a + 120);
+      if (b - a >= 30) return { from: tpToHm(a), to: tpToHm(b) };
+    }
+    cursor = Math.max(cursor, ob);
+  }
+  const tailA = Math.min(23 * 60, cursor + 5);
+  const tailB = Math.min(23 * 60 + 45, tailA + 120);
+  if (tailB - tailA >= 20) return { from: tpToHm(tailA), to: tpToHm(tailB) };
+  return { from: '12:00', to: '14:00' };
 }
 function scheduleConflict() {
   const rows = $$('.schedrow');
   const fixed = rows.filter((r) => scheduleRowMode(r) === 'fixed').map((r) => r.querySelector('[data-sk="time"]').value);
   const dupFixed = fixed.find((t, i) => t && fixed.indexOf(t) !== i);
   if (dupFixed) return '固定时间 ' + dupFixed + ' 重复了，请调整后再保存';
-  const ranges = rows.filter((r) => scheduleRowMode(r) === 'random').map((r) => {
+  const ranges = rows.filter((r) => scheduleRowMode(r) === 'random').map((r, i) => {
     const from = r.querySelector('[data-sk="from"]').value;
     const to = r.querySelector('[data-sk="to"]').value;
-    return { from, to, label: from + '–' + to };
+    const a = hhmmMin(from);
+    const b = hhmmMin(to);
+    return { from, to, a, b, idx: i, label: from + '–' + to };
   });
-  const bad = ranges.find((r) => hhmmMin(r.from) === null || hhmmMin(r.to) === null || hhmmMin(r.to) <= hhmmMin(r.from));
+  const bad = ranges.find((r) => r.a === null || r.b === null || r.b <= r.a);
   if (bad) return '时间范围 ' + (bad.label || '') + ' 的结束时间要晚于开始时间';
-  const dupRange = ranges.find((r, i) => ranges.findIndex((x) => x.label === r.label) !== i);
-  if (dupRange) return '时间范围 ' + dupRange.label + ' 重复了，请调整后再保存';
+  const tooShort = ranges.find((r) => (r.b - r.a) < 20);
+  if (tooShort) return '随机区间 ' + tooShort.label + ' 时长至少需要 20 分钟';
+  const sorted = [...ranges].sort((x, y) => x.a - y.a);
+  for (let i = 1; i < sorted.length; i += 1) {
+    if (sorted[i].a < sorted[i - 1].b) {
+      return '区间 ' + sorted[i - 1].label + ' 与 ' + sorted[i].label + ' 重叠，请调整使区间互不重叠';
+    }
+  }
   return '';
 }
 function updateScheduleHint() {
@@ -4699,7 +4752,21 @@ function updateScheduleHint() {
     conflictBox.textContent = conflict;
   }
   const fixedSeen = new Set();
-  const rangeSeen = new Set();
+  const validRanges = [];
+  rows.forEach((r) => {
+    if (scheduleRowMode(r) !== 'random') return;
+    const a = hhmmMin(r.querySelector('[data-sk="from"]').value);
+    const b = hhmmMin(r.querySelector('[data-sk="to"]').value);
+    if (a !== null && b !== null && b > a) validRanges.push({ r, a, b });
+  });
+  const overlapRows = new Set();
+  validRanges.sort((x, y) => x.a - y.a);
+  for (let i = 1; i < validRanges.length; i += 1) {
+    if (validRanges[i].a < validRanges[i - 1].b) {
+      overlapRows.add(validRanges[i - 1].r);
+      overlapRows.add(validRanges[i].r);
+    }
+  }
   const rowErrors = rows.map((r) => {
     const mode = scheduleRowMode(r);
     if (mode === 'fixed') {
@@ -4711,11 +4778,9 @@ function updateScheduleHint() {
     }
     const from = r.querySelector('[data-sk="from"]').value;
     const to = r.querySelector('[data-sk="to"]').value;
-    const key = from + '-' + to;
     const a = hhmmMin(from);
     const b = hhmmMin(to);
-    const bad = a === null || b === null || b <= a || rangeSeen.has(key);
-    rangeSeen.add(key);
+    const bad = a === null || b === null || (b - a) < 20 || overlapRows.has(r);
     r.classList.toggle('is-invalid', bad);
     return bad;
   });
@@ -6613,10 +6678,11 @@ const tpState = {
   draggingId: null,
   dragZoom: null,
   lockedZoom: null,
-  clampRange: false,
+  clampRange: true,
   snap5: false,
   panTimer: null,
   nextSeq: 1,
+  draftBrush: null,
   pendingRuleRolls: new Map(),
 };
 const tpPad = (n) => String(n).padStart(2, '0');
@@ -6649,6 +6715,90 @@ const tpPointMin = (p) => {
 const tpView = () => tpState.dragZoom || tpState.lockedZoom || { start: 0, end: 1440 };
 const tpEndHm = (p) => tpToHm(tpPointMin(p) + Math.ceil(((Number(p.count) || 1) * tpState.perSec) / 60));
 const tpRandIn = (a, b) => a + Math.floor(Math.random() * Math.max(1, b - a + 1));
+function tpSpreadMinutes(a, b, count, avoidSet = null) {
+  const n = Math.max(1, Math.min(50, Math.round(Number(count) || 1)));
+  if (a === null || b === null || b <= a) return [];
+  if (n === 1) {
+    for (let attempt = 0; attempt < 12; attempt += 1) {
+      const pick = tpRandIn(a, b);
+      if (!avoidSet || !avoidSet.has(pick)) return [pick];
+    }
+    return [tpRandIn(a, b)];
+  }
+  const span = b - a + 1;
+  const mins = [];
+  if (span >= n && (!avoidSet || avoidSet.size === 0)) {
+    const step = span / n;
+    for (let i = 0; i < n; i += 1) {
+      const rawLo = Math.floor(a + i * step);
+      const rawHi = Math.floor(a + (i + 1) * step) - 1;
+      const prev = mins.length ? mins[mins.length - 1] + 1 : a;
+      const lo = Math.max(a, prev, rawLo);
+      const hi = Math.max(lo, Math.min(b - (n - 1 - i), rawHi));
+      mins.push(tpRandIn(lo, hi));
+    }
+    return mins;
+  }
+  for (let i = 0; i < n; i += 1) {
+    let pick = null;
+    for (let attempt = 0; attempt < 18; attempt += 1) {
+      const candidate = tpRandIn(a, b);
+      if (!mins.includes(candidate) && (!avoidSet || !avoidSet.has(candidate))) { pick = candidate; break; }
+    }
+    if (pick === null) pick = tpRandIn(a, b);
+    mins.push(pick);
+  }
+  return mins.sort((x, y) => x - y);
+}
+const tpGroupKey = (p) => {
+  if (p && p.groupId) return String(p.groupId);
+  if (p && p.spread && p.from && p.to) return 'r:' + p.from + '-' + p.to;
+  return p ? String(p.id || '') : '';
+};
+function tpCollectBands(pts, excludeKey = null) {
+  const map = new Map();
+  (pts || []).forEach((p) => {
+    if (!p || p.status === 'skipped' || p.status === 'aborted') return;
+    const rng = tpParseRange(p);
+    if (!rng) return;
+    const key = tpGroupKey(p);
+    if (excludeKey && key === excludeKey) return;
+    if (!map.has(key)) {
+      map.set(key, {
+        key,
+        from: p.from,
+        to: p.to,
+        a: rng[0],
+        b: rng[1],
+        pts: [],
+        done: true,
+        active: false,
+        canResize: false,
+        totalCount: 0,
+      });
+    }
+    const g = map.get(key);
+    g.pts.push(p);
+    g.totalCount += Math.max(1, Number(p.count) || 1);
+    if (p.status !== 'done') g.done = false;
+    if (p.id === tpState.activeId || p.id === tpState.draggingId) g.active = true;
+    if (p.status === 'pending' || p.isRuleOnly) g.canResize = true;
+  });
+  return Array.from(map.values()).sort((x, y) => x.a - y.a);
+}
+function tpFreeBoundsAt(anchorMin, excludeKey = null, minGap = 5) {
+  const bands = tpCollectBands(tpActivePoints(), excludeKey);
+  let left = 0;
+  let right = 1439;
+  bands.forEach((b) => {
+    if (b.b <= anchorMin) left = Math.max(left, Math.min(1439, b.b + minGap));
+    if (b.a >= anchorMin) right = Math.min(right, Math.max(0, b.a - minGap));
+  });
+  return [left, right];
+}
+function tpInsideBand(m, excludeKey = null) {
+  return tpCollectBands(tpActivePoints(), excludeKey).find((b) => m >= b.a && m <= b.b) || null;
+}
 const tpOriginText = (p) => {
   if (p.origin === 'temp') return '今日临时加点';
   const rng = tpParseRange(p);
@@ -6659,7 +6809,7 @@ const tpOriginText = (p) => {
     return '手动微调 · 原 ' + (p.origTime || p.time || '');
   }
   if (p.origin === 'weekend' && rng) return '周末集中 · ' + p.from + '–' + p.to;
-  if (rng) return '随机抽中';
+  if (rng) return '随机生成';
   return '固定时刻';
 };
 const tpLateInfo = (p) => {
@@ -6669,11 +6819,54 @@ const tpLateInfo = (p) => {
   if (diff <= 30) return { cls: 'is-warn', text: '早于当前时间 ' + diff + ' 分钟（在 30 分钟宽限内，保存后将立即触发）' };
   return { cls: 'is-bad', text: '已过当前时间 ' + diff + ' 分钟，超出 30 分钟宽限期会被跳过' };
 };
+function tpAssignRuleIndices() {
+  const rules = scheduleDraft().points;
+  const pts = tpState.points;
+  pts.forEach((p) => { delete p.ruleIdx; });
+  const ruleKeys = rules.map((r) => (r.mode === 'random' ? ('r:' + r.from + '-' + r.to) : ('f:' + r.time)));
+  const claimed = new Set();
+  rules.forEach((r, idx) => {
+    const rk = ruleKeys[idx];
+    if (r.mode === 'random') {
+      const group = pts.filter((p) => !claimed.has(p.id) && p.mode === 'random' && ('r:' + p.from + '-' + p.to) === rk);
+      if (group.length === 1 && !group[0].spread && r.count > 1) {
+        group[0].ruleIdx = idx;
+        claimed.add(group[0].id);
+        return;
+      }
+      if (group.length > 0) {
+        const take = group.slice(0, r.count);
+        take.forEach((p) => { p.ruleIdx = idx; claimed.add(p.id); });
+      }
+    } else {
+      const hit = pts.find((p) => !claimed.has(p.id) && p.mode !== 'random' && ('f:' + (p.origTime || p.time)) === rk);
+      if (hit) {
+        hit.ruleIdx = idx;
+        claimed.add(hit.id);
+      }
+    }
+  });
+}
 function tpHasTodayDivergence() {
   if (tpState.weekendMode) return true;
   if (tpState.points.some((p) => p.origin === 'temp')) return true;
   const rules = scheduleDraft().points;
-  return tpState.points.length > 0 && tpState.points.length !== rules.length;
+  if (!tpState.points.length) return false;
+  // Count distinct logical rules represented in tpState.points
+  const byRule = new Map();
+  let unassigned = 0;
+  tpState.points.forEach((p) => {
+    if (p.ruleIdx == null) { unassigned += 1; return; }
+    if (!byRule.has(p.ruleIdx)) byRule.set(p.ruleIdx, []);
+    byRule.get(p.ruleIdx).push(p);
+  });
+  if (unassigned > 0 || byRule.size !== rules.length) return true;
+  for (let i = 0; i < rules.length; i += 1) {
+    const grp = byRule.get(i) || [];
+    const total = grp.reduce((n, p) => n + (Number(p.count) || 1), 0);
+    if (total !== rules[i].count) return true;
+  }
+  return false;
 }
 function tpActivePoints() {
   if (tpState.viewMode === 'rules') {
@@ -6683,9 +6876,11 @@ function tpActivePoints() {
       const mid = rng ? Math.round((rng[0] + rng[1]) / 2) : (hhmmMin(r.time) ?? 540);
       return {
         id: 'rule_' + idx,
+        groupId: rng ? ('r:' + r.from + '-' + r.to + '#' + idx) : '',
         ruleIdx: idx,
         isRuleOnly: true,
         mode: r.mode,
+        spread: r.mode === 'random',
         origin: r.mode === 'random' ? 'random' : 'fixed',
         from: r.from || '',
         to: r.to || '',
@@ -6717,14 +6912,19 @@ function tpAnchoredZoom(p, startMin, curView) {
   const end = Math.min(1440, start + desiredSpan);
   return { start, end };
 }
-function tpLockedZoomFor(p) {
-  const rng = tpParseRange(p);
-  if (rng) {
-    const pad = Math.max(20, Math.round((rng[1] - rng[0]) * 0.2));
-    return { start: Math.max(0, rng[0] - pad), end: Math.min(1440, rng[1] + pad), label: p.from + '–' + p.to };
+function tpLockedZoomForRange(fromHm, toHm, fallbackMin = null) {
+  const a = hhmmMin(fromHm);
+  const b = hhmmMin(toHm);
+  if (a !== null && b !== null && b > a) {
+    const pad = Math.max(15, Math.round((b - a) * 0.16));
+    return { start: Math.max(0, a - pad), end: Math.min(1440, b + pad), label: fromHm + '–' + toHm };
   }
-  const m = tpPointMin(p);
+  const m = fallbackMin != null ? fallbackMin : 540;
   return { start: Math.max(0, m - 90), end: Math.min(1440, m + 90), label: tpToHm(m) + ' 附近' };
+}
+function tpLockedZoomFor(p) {
+  if (p && p.from && p.to) return tpLockedZoomForRange(p.from, p.to, tpPointMin(p));
+  return tpLockedZoomForRange('', '', tpPointMin(p));
 }
 function tpSnapMin(rawMin, p, snap5) {
   const step = snap5 ? 5 : 1;
@@ -6732,7 +6932,7 @@ function tpSnapMin(rawMin, p, snap5) {
   m = Math.max(0, Math.min(1439, m));
   const rng = tpParseRange(p);
   if (rng) {
-    if (tpState.clampRange) {
+    if (tpState.clampRange || p.spread) {
       m = Math.max(rng[0], Math.min(rng[1], m));
     } else {
       if (Math.abs(m - rng[0]) <= 3) m = rng[0];
@@ -6754,23 +6954,24 @@ function tpHydrate(planData, opts = {}) {
   tpState.day = planData.day || localToday();
   tpState.perSec = Math.max(1, Number(planData.perSec) || 30);
   tpState.weekendMode = !!planData.weekendMode;
+  tpState.draftBrush = null;
   tpState.points = planData.points.map((p, idx) => ({
     ...p,
     id: String(p.id || ('pt_' + idx)),
+    groupId: p.groupId || (p.spread && p.from && p.to ? ('r:' + p.from + '-' + p.to) : ''),
+    spread: !!p.spread,
     timeHm: p.timeHm || tpToHm(tpPointMin(p)),
     startAt: Number(p.startAt) || tpMinToMs(tpState.day, tpPointMin(p)),
     count: Math.max(1, Number(p.count) || 1),
     sent: Math.max(0, Number(p.sent) || 0),
   }));
+  tpAssignRuleIndices();
   tpState.dirty = !!opts.dirty;
   const diverged = tpHasTodayDivergence();
   if (!opts.keepViewMode) {
     tpState.viewMode = diverged ? 'today' : 'unified';
   } else if (!diverged && tpState.viewMode !== 'unified') {
     tpState.viewMode = 'unified';
-  }
-  if (tpState.viewMode === 'unified') {
-    tpState.points.forEach((p, idx) => { p.ruleIdx = idx; });
   }
   if (tpState.lockedZoom && !tpActivePoints().some((p) => p.status === 'pending')) tpState.lockedZoom = null;
   renderTodayPlan();
@@ -6788,63 +6989,208 @@ function tpSyncFromRules() {
   }
   const rules = scheduleDraft().points;
   const prev = tpState.points;
-  const usedPrev = new Set();
-  const nextPoints = rules.map((r, idx) => {
+  const usedIds = new Set();
+  const nextPoints = [];
+
+  const takeMatching = (predicate) => {
+    const out = [];
+    prev.forEach((p) => {
+      if (!usedIds.has(p.id) && predicate(p)) {
+        usedIds.add(p.id);
+        out.push(p);
+      }
+    });
+    return out;
+  };
+
+  rules.forEach((r, idx) => {
     const key = r.mode === 'random' ? ('r:' + r.from + '-' + r.to) : ('f:' + r.time);
-    let matchIdx = -1;
-    if (prev[idx] && !usedPrev.has(idx)) {
-      const pk = prev[idx].mode === 'random' ? ('r:' + prev[idx].from + '-' + prev[idx].to) : ('f:' + (prev[idx].origTime || prev[idx].time));
-      if (pk === key) matchIdx = idx;
-    }
-    if (matchIdx < 0) {
-      matchIdx = prev.findIndex((p, j) => !usedPrev.has(j) && ((p.mode === 'random' ? ('r:' + p.from + '-' + p.to) : ('f:' + (p.origTime || p.time))) === key));
-    }
-    if (matchIdx >= 0) {
-      usedPrev.add(matchIdx);
-      const old = prev[matchIdx];
-      return {
-        ...old,
+    if (r.mode === 'fixed') {
+      let matched = prev.find((p) => !usedIds.has(p.id) && p.mode !== 'random' && ('f:' + (p.origTime || p.time)) === key);
+      if (!matched) matched = prev.find((p) => !usedIds.has(p.id) && p.mode !== 'random' && p.ruleIdx === idx);
+      if (matched) {
+        usedIds.add(matched.id);
+        const hmMin = hhmmMin(r.time);
+        const keepManual = !!matched.manual || matched.status !== 'pending';
+        const hm = keepManual ? matched.timeHm : r.time;
+        nextPoints.push({
+          ...matched,
+          ruleIdx: idx,
+          time: hm,
+          origTime: r.time,
+          timeHm: hm,
+          startAt: keepManual ? matched.startAt : (hmMin !== null ? tpMinToMs(tpState.day, hmMin) : matched.startAt),
+          count: r.count,
+        });
+        return;
+      }
+      const m = hhmmMin(r.time) ?? 540;
+      nextPoints.push({
+        id: key + '#' + idx + '_' + (tpState.nextSeq++),
         ruleIdx: idx,
+        mode: 'fixed',
+        origin: 'fixed',
+        manual: false,
+        time: r.time,
+        origTime: r.time,
+        from: '',
+        to: '',
+        timeHm: r.time,
+        startAt: tpMinToMs(tpState.day, m),
         count: r.count,
-      };
+        sent: 0,
+        status: 'pending',
+        skippedByUser: false,
+        lastError: '',
+      });
+      return;
     }
-    // 新建或修改范围后的规则行：立即随机生成该区间的具体发送时刻
+
+    // Random interval rule -> N spread random time points inside [r.from, r.to]
     const rng = tpParseRange(r);
-    const pendingMin = tpState.pendingRuleRolls.get(key);
-    if (pendingMin != null) tpState.pendingRuleRolls.delete(key);
-    const rolledMin = pendingMin != null
-      ? pendingMin
-      : (rng ? tpRandIn(rng[0], rng[1]) : (hhmmMin(r.time) ?? 540));
-    const hm = tpToHm(rolledMin);
-    return {
-      id: (r.mode === 'random' ? 'r:' + r.from + '-' + r.to : 'f:' + r.time) + '#' + idx + '_' + (tpState.nextSeq++),
-      ruleIdx: idx,
-      mode: r.mode,
-      origin: r.mode === 'random' ? 'random' : 'fixed',
-      manual: false,
-      time: r.mode === 'fixed' ? hm : '',
-      origTime: r.mode === 'fixed' ? r.time : '',
-      from: r.from || '',
-      to: r.to || '',
-      timeHm: hm,
-      startAt: tpMinToMs(tpState.day, rolledMin),
-      count: r.count,
-      sent: 0,
-      status: 'pending',
-      skippedByUser: false,
-      lastError: '',
-    };
+    const groupId = key + '#' + idx;
+    let existing = takeMatching((p) => p.mode === 'random' && ('r:' + p.from + '-' + p.to) === key);
+    if (!existing.length) {
+      existing = takeMatching((p) => p.mode === 'random' && p.ruleIdx === idx);
+    }
+
+    // Convert legacy single non-spread random point with count > 1 or keep spread points
+    let normalized = [];
+    if (existing.length === 1 && !existing[0].spread && existing[0].count > 1 && existing[0].status === 'pending' && !existing[0].manual) {
+      normalized = [];
+    } else {
+      normalized = existing.map((p) => {
+        if (rng && p.status === 'pending') {
+          const curMin = tpPointMin(p);
+          if (curMin < rng[0] || curMin > rng[1]) {
+            const newM = tpSpreadMinutes(rng[0], rng[1], 1)[0];
+            return {
+              ...p,
+              groupId,
+              ruleIdx: idx,
+              spread: true,
+              from: r.from,
+              to: r.to,
+              timeHm: tpToHm(newM),
+              startAt: tpMinToMs(tpState.day, newM),
+              manual: false,
+              count: 1,
+            };
+          }
+        }
+        return {
+          ...p,
+          groupId,
+          ruleIdx: idx,
+          spread: true,
+          from: r.from,
+          to: r.to,
+          count: p.status === 'done' ? p.count : 1,
+        };
+      });
+    }
+
+    if (normalized.length > r.count) {
+      const rank = (p) => {
+        if (p.status === 'done' || p.status === 'running' || p.status === 'aborted') return 0;
+        if (p.manual) return 1;
+        if (p.status === 'skipped') return 3;
+        return 2;
+      };
+      normalized.sort((a, b) => rank(a) - rank(b) || tpPointMin(a) - tpPointMin(b));
+      const kept = normalized.slice(0, r.count);
+      // Never drop immutable points even if count shrank
+      normalized.slice(r.count).forEach((p) => {
+        if (p.status === 'done' || p.status === 'running' || p.status === 'aborted') kept.push(p);
+      });
+      normalized = kept;
+    } else if (normalized.length < r.count) {
+      const need = r.count - normalized.length;
+      const pendingMins = tpState.pendingRuleRolls.get(key);
+      if (pendingMins) tpState.pendingRuleRolls.delete(key);
+      let newMins = [];
+      if (Array.isArray(pendingMins) && pendingMins.length >= need) {
+        newMins = pendingMins.slice(0, need);
+      } else if (rng) {
+        const avoid = new Set(normalized.map((p) => tpPointMin(p)));
+        newMins = tpSpreadMinutes(rng[0], rng[1], need, avoid);
+      } else {
+        newMins = Array.from({ length: need }, () => 540);
+      }
+      newMins.forEach((m, subIdx) => {
+        const hm = tpToHm(m);
+        normalized.push({
+          id: groupId + '_' + (normalized.length + subIdx) + '_' + (tpState.nextSeq++),
+          groupId,
+          ruleIdx: idx,
+          mode: 'random',
+          spread: true,
+          origin: 'random',
+          manual: false,
+          time: '',
+          origTime: '',
+          from: r.from,
+          to: r.to,
+          timeHm: hm,
+          startAt: tpMinToMs(tpState.day, m),
+          count: 1,
+          sent: 0,
+          status: 'pending',
+          skippedByUser: false,
+          lastError: '',
+        });
+      });
+    }
+
+    normalized.sort((a, b) => tpPointMin(a) - tpPointMin(b));
+    nextPoints.push(...normalized);
   });
+
+  nextPoints.sort((a, b) => tpPointMin(a) - tpPointMin(b));
   tpState.points = nextPoints;
+  tpAssignRuleIndices();
   tpState.viewMode = tpHasTodayDivergence() ? 'today' : 'unified';
   renderTodayPlan();
+}
+function tpRenderDraftPopover() {
+  const pop = $('#tpDraftPopover');
+  if (!pop) return;
+  const d = tpState.draftBrush;
+  if (!d) {
+    pop.hidden = true;
+    pop.innerHTML = '';
+    return;
+  }
+  const leftPct = Math.max(18, Math.min(82, Number(d.anchorPct) || 50));
+  pop.style.left = leftPct.toFixed(1) + '%';
+  pop.hidden = false;
+  const presets = [2, 3, 5, 6, 8];
+  const curCnt = Math.max(1, Math.min(50, Math.round(Number(d.count) || 6)));
+  pop.innerHTML = '<div class="tp-draft-head">'
+    + '<span class="tp-draft-title">设置该区间发送次数</span>'
+    + '<span class="tp-draft-range">' + esc(d.fromHm + '–' + d.toHm) + '（' + esc(spanDurationText(d.fromHm, d.toHm)) + '）</span>'
+    + '</div>'
+    + '<div class="tp-draft-quick">'
+    + presets.map((n) => '<button type="button" data-draft-q="' + n + '"' + (curCnt === n ? ' class="on"' : '') + '>' + n + '次</button>').join('')
+    + '</div>'
+    + '<div class="tp-draft-cnt">'
+    + '<label for="tpDraftCount">随机生成时间点数</label>'
+    + '<div class="sched-stepper">'
+    + '<button class="sched-step-btn" type="button" id="tpDraftDec" aria-label="减少次数">−</button>'
+    + '<input id="tpDraftCount" type="number" min="1" max="50" value="' + curCnt + '" aria-label="随机发送次数">'
+    + '<span class="sched-step-unit">次</span>'
+    + '<button class="sched-step-btn" type="button" id="tpDraftInc" aria-label="增加次数">+</button>'
+    + '</div></div>'
+    + '<div class="tp-draft-foot">'
+    + '<button class="btn ghost sm" type="button" id="tpDraftCancel">取消</button>'
+    + '<button class="btn primary sm" type="button" id="tpDraftConfirm">生成 ' + curCnt + ' 个随机时间</button>'
+    + '</div>';
 }
 function tpRenderTimelineOnly() {
   const box = $('#tpTimelineBox');
   const track = $('#tpTrack');
   const ruler = $('#tpRuler');
   const zoomStatus = $('#tpZoomStatus');
-  const zoomQuick = $('#tpZoomQuick');
   if (!box || !track || !ruler) return;
   const view = tpView();
   const span = view.end - view.start;
@@ -6856,20 +7202,12 @@ function tpRenderTimelineOnly() {
   const pts = tpActivePoints();
   if (zoomStatus) {
     if (tpState.dragZoom) {
-      zoomStatus.innerHTML = '<span class="pill blue">局部放大 ' + factor + '× · ' + tpToHm(view.start) + '–' + tpToHm(view.end) + '</span><span>1 分钟顺滑拖拽中（松手恢复全天）</span>';
+      zoomStatus.innerHTML = '<span class="pill blue">局部放大 ' + factor + '× · ' + tpToHm(view.start) + '–' + tpToHm(view.end) + '</span><span>精确拖动圆点（松手恢复全天）</span>';
     } else if (tpState.lockedZoom) {
-      zoomStatus.innerHTML = '<span class="pill blue">已锁定放大 ' + factor + '× · ' + tpToHm(view.start) + '–' + tpToHm(view.end) + '</span><button type="button" class="tp-zoom-btn" id="tpResetZoom">返回全天 24h</button>';
+      zoomStatus.innerHTML = '<span class="pill blue">已放大 ' + factor + '× · ' + tpToHm(view.start) + '–' + tpToHm(view.end) + '</span><button type="button" class="tp-zoom-btn" id="tpResetZoom">返回全天 24h</button>';
     } else {
-      zoomStatus.innerHTML = '<span class="pill">全天 00:00–24:00</span><span>在空白处滑动选区间，拖圆点自动放大调时刻</span>';
+      zoomStatus.innerHTML = '<span class="pill">全天 00:00–24:00</span><span>在空白处滑动选区间后设次数；拖圆点自动放大，拖区间边调整范围（互不重叠）</span>';
     }
-  }
-  if (zoomQuick) {
-    const rangePts = pts.filter((p) => p.status === 'pending' && tpParseRange(p));
-    zoomQuick.innerHTML = rangePts.map((p) => {
-      const lbl = p.from + '–' + p.to;
-      const on = tpState.lockedZoom && tpState.lockedZoom.label === lbl;
-      return '<button type="button" class="tp-zoom-btn' + (on ? ' active' : '') + '" data-tp-zoom="' + esc(p.id) + '">' + (on ? '退出放大' : '放大 ' + esc(lbl)) + '</button>';
-    }).join('');
   }
 
   let stepMin = 180;
@@ -6898,24 +7236,36 @@ function tpRenderTimelineOnly() {
   }
   ruler.innerHTML = rulerHtml;
 
+  // Deduplicate intervals by groupKey so spread points render 1 clean band per interval
+  const bands = tpCollectBands(pts);
   let bandsHtml = '';
-  pts.forEach((p) => {
-    if (p.status === 'skipped') return;
-    const rng = tpParseRange(p);
-    if (!rng) return;
-    const visA = Math.max(view.start, rng[0]);
-    const visB = Math.min(view.end, rng[1]);
+  bands.forEach((b) => {
+    const visA = Math.max(view.start, b.a);
+    const visB = Math.min(view.end, b.b);
     if (visB <= visA) return;
     const left = pctOf(visA);
     const width = ((visB - visA) / span) * 100;
-    const cls = p.status === 'done' ? ' is-done' : ((p.id === tpState.activeId || p.id === tpState.draggingId) ? ' is-active' : '');
-    const canResize = p.status === 'pending' || p.isRuleOnly;
-    bandsHtml += '<div class="tp-band' + cls + '" data-tp-band="' + esc(p.id) + '" style="left:' + left.toFixed(2) + '%;width:' + width.toFixed(2) + '%">'
-      + (canResize && rng[0] >= view.start ? '<span class="tp-band-edge is-left" data-tp-edge="left" data-tp-band-id="' + esc(p.id) + '" title="拖动调整区间开始时间"></span>' : '')
-      + (canResize && rng[1] <= view.end ? '<span class="tp-band-edge is-right" data-tp-edge="right" data-tp-band-id="' + esc(p.id) + '" title="拖动调整区间结束时间"></span>' : '')
-      + (width > 11 ? '<span class="tp-band-label">' + esc(p.from + '–' + p.to) + (p.isRuleOnly ? ' ×' + p.count : '') + '</span>' : '')
+    const cls = b.done ? ' is-done' : (b.active ? ' is-active' : '');
+    const repId = b.pts[0] ? b.pts[0].id : '';
+    bandsHtml += '<div class="tp-band' + cls + '" data-tp-band="' + esc(b.key) + '" style="left:' + left.toFixed(2) + '%;width:' + width.toFixed(2) + '%">'
+      + (b.canResize && b.a >= view.start ? '<span class="tp-band-edge is-left" data-tp-edge="left" data-tp-band-key="' + esc(b.key) + '" data-tp-band-id="' + esc(repId) + '" title="拖动调整区间开始时间"></span>' : '')
+      + (b.canResize && b.b <= view.end ? '<span class="tp-band-edge is-right" data-tp-edge="right" data-tp-band-key="' + esc(b.key) + '" data-tp-band-id="' + esc(repId) + '" title="拖动调整区间结束时间"></span>' : '')
+      + (width > 8 ? '<span class="tp-band-label">' + esc(b.from + '–' + b.to) + ' · ' + b.totalCount + '次</span>' : '')
       + '</div>';
   });
+
+  if (tpState.draftBrush) {
+    const d = tpState.draftBrush;
+    const visA = Math.max(view.start, d.fromMin);
+    const visB = Math.min(view.end, d.toMin);
+    if (visB > visA) {
+      const left = pctOf(visA);
+      const width = ((visB - visA) / span) * 100;
+      bandsHtml += '<div class="tp-band is-draft" style="left:' + left.toFixed(2) + '%;width:' + width.toFixed(2) + '%">'
+        + (width > 8 ? '<span class="tp-band-label">' + esc(d.fromHm + '–' + d.toHm) + '（待设次数）</span>' : '')
+        + '</div>';
+    }
+  }
 
   const nowM = tpNowMin();
   let nowHtml = '';
@@ -6923,7 +7273,6 @@ function tpRenderTimelineOnly() {
     nowHtml = '<div class="tp-now" style="left:' + pctOf(nowM).toFixed(2) + '%"><span class="tp-now-tag">' + tpToHm(nowM) + ' 现在</span></div>';
   }
 
-  // 在规则纯编辑模式下，只对固定时刻渲染圆点；在今日/融合模式下渲染所有抽中圆点，并做双层错位防重叠
   const visibleHandles = pts
     .filter((p) => !(p.isRuleOnly && p.mode === 'random'))
     .map((p) => ({ p, m: tpPointMin(p) }))
@@ -6937,9 +7286,9 @@ function tpRenderTimelineOnly() {
   visibleHandles.forEach(({ p, m, pct }) => {
     let stagger = false;
     if (p.status !== 'skipped') {
-      if (pct - lastL0 >= 7.5) {
+      if (pct - lastL0 >= 6.8) {
         lastL0 = pct;
-      } else if (pct - lastL1 >= 7.5) {
+      } else if (pct - lastL1 >= 6.8) {
         stagger = true;
         lastL1 = pct;
       } else {
@@ -6962,12 +7311,13 @@ function tpRenderTimelineOnly() {
     const outHint = (p.id === tpState.draggingId && rng && (m < rng[0] || m > rng[1])) ? ' · 区间外' : '';
     const bubbleText = (p.timeHm || p.time) + outHint;
     handlesHtml += '<div class="' + cls + '" data-tp-handle="' + esc(p.id) + '" tabindex="' + (isPending ? '0' : '-1')
-      + '" role="slider" aria-label="' + esc(bubbleText + ' ' + p.count + '条') + '" aria-valuemin="0" aria-valuemax="1439" aria-valuenow="' + m + '" style="left:' + pct.toFixed(2) + '%">'
+      + '" role="slider" aria-label="' + esc(bubbleText + ' ' + p.count + '次') + '" aria-valuemin="0" aria-valuemax="1439" aria-valuenow="' + m + '" style="left:' + pct.toFixed(2) + '%">'
       + (p.status !== 'skipped' ? '<span class="tp-bubble' + (stagger ? ' is-stagger' : '') + '" data-tp-bubble="' + esc(p.id) + '">' + esc(bubbleText) + '</span>' : '')
       + '<span class="tp-knob"></span></div>';
   });
 
   track.innerHTML = gridHtml + bandsHtml + nowHtml + handlesHtml;
+  tpRenderDraftPopover();
 }
 function tpUpdateDragDom(p) {
   const view = tpView();
@@ -6986,7 +7336,9 @@ function tpUpdateDragDom(p) {
       bubble.textContent = p.timeHm + outHint;
     }
   }
-  const row = document.querySelector('[data-tp-row="' + p.id + '"]') || document.querySelector('.schedrow[data-rule-idx="' + p.ruleIdx + '"]');
+  const chip = document.querySelector('[data-tp-select="' + p.id + '"]');
+  if (chip && chip.dataset.tpDotLabel) chip.textContent = chip.dataset.tpDotLabel + ' ' + p.timeHm;
+  const row = document.querySelector('[data-tp-row="' + p.id + '"]') || (p.ruleIdx != null ? document.querySelector('.schedrow[data-rule-idx="' + p.ruleIdx + '"]') : null);
   if (row) {
     const inp = row.querySelector('[data-tp-time="' + p.id + '"]');
     if (inp) inp.value = p.timeHm;
@@ -7010,6 +7362,9 @@ function tpRenderSummaryOnly() {
   const applyBtn = $('#tpApply');
   const pts = tpActivePoints();
   const activePts = pts.filter((p) => p.status !== 'skipped' && p.status !== 'aborted');
+  const bands = tpCollectBands(activePts);
+  const fixedActiveCount = activePts.filter((p) => !tpParseRange(p)).length;
+  const slotTotal = bands.length + fixedActiveCount;
   const totalCount = activePts.reduce((n, p) => n + (Number(p.count) || 0), 0);
   const sentCount = pts.reduce((n, p) => n + (Number(p.sent) || 0), 0);
   const pendingCount = pts.filter((p) => p.status === 'pending').length;
@@ -7017,13 +7372,13 @@ function tpRenderSummaryOnly() {
   if (pill) {
     if (tpState.viewMode === 'rules') {
       pill.className = 'pill ' + (state.configDirty ? 'warn' : 'blue');
-      pill.textContent = state.configDirty ? '工作日规则有改动 · 点右侧保存生效' : ('工作日模板 · ' + activePts.length + ' 批 · 共 ' + totalCount + ' 条/天');
+      pill.textContent = state.configDirty ? '工作日规则有改动 · 点右侧保存生效' : ('工作日模板 · ' + slotTotal + ' 段 · 共 ' + totalCount + ' 次/天');
     } else if (anyDirty) {
       pill.className = 'pill warn';
       pill.textContent = '有未保存的排班调整（点右侧按钮生效）';
     } else {
       pill.className = 'pill ok';
-      pill.textContent = (tpState.weekendMode ? '今日周末随机 · ' : '今日计划已锁定 · ') + activePts.length + ' 批 · 共 ' + totalCount + ' 条';
+      pill.textContent = (tpState.weekendMode ? '今日周末随机 · ' : '今日计划 · ') + slotTotal + ' 段 · 共 ' + totalCount + ' 个时间点';
     }
   }
   if (applyBtn) {
@@ -7032,9 +7387,78 @@ function tpRenderSummaryOnly() {
   }
   if (foot) {
     foot.textContent = tpState.viewMode === 'rules'
-      ? ('工作日模板：共 ' + activePts.length + ' 批、' + totalCount + ' 条/天（保存后自动同步今日可执行部分）')
-      : ('今日进度：已发 ' + sentCount + ' / ' + totalCount + ' 条 · 剩余 ' + pendingCount + ' 个待执行点位 · 每条约 ' + tpState.perSec + ' 秒');
+      ? ('工作日模板：共 ' + slotTotal + ' 个排班时段、' + totalCount + ' 次/天')
+      : ('今日进度：已发 ' + sentCount + ' / ' + totalCount + ' 次 · 剩余 ' + pendingCount + ' 个待执行时刻 · 每条约 ' + tpState.perSec + ' 秒');
   }
+}
+function tpSpreadGroupStripHtml(groupKey, fromHm, toHm, groupPts, { includeCardWrap = false } = {}) {
+  const sorted = [...groupPts].sort((a, b) => tpPointMin(a) - tpPointMin(b));
+  const doneCount = sorted.filter((p) => p.status === 'done').length;
+  const pendingCount = sorted.filter((p) => p.status === 'pending').length;
+  const total = sorted.reduce((n, p) => n + (Number(p.count) || 1), 0);
+  const zoomedOn = tpState.lockedZoom && tpState.lockedZoom.label === (fromHm + '–' + toHm);
+  const selected = sorted.find((p) => p.id === tpState.activeId) || null;
+  const isTempGroup = sorted.some((p) => p.origin === 'temp');
+
+  let badge = '<span class="pill blue">共 ' + sorted.length + ' 个随机时刻</span>';
+  if (doneCount === sorted.length && sorted.length > 0) badge = '<span class="pill ok">已全部发完 ✓</span>';
+  else if (doneCount > 0) badge = '<span class="pill ok">已发 ' + doneCount + '/' + sorted.length + '</span>';
+
+  const chipsHtml = '<div class="tp-dots-row">' + sorted.map((p, idx) => {
+    const cls = [
+      'tp-dot-chip',
+      p.id === tpState.activeId ? 'is-active' : '',
+      p.manual ? 'is-manual' : '',
+      p.status === 'done' ? 'is-done' : '',
+      p.status === 'skipped' ? 'is-skipped' : '',
+    ].filter(Boolean).join(' ');
+    const mark = p.status === 'done' ? ' ✓' : (p.manual ? ' · 手调' : '');
+    const lbl = '#' + (idx + 1);
+    return '<button type="button" class="' + cls + '" data-tp-select="' + esc(p.id) + '" data-tp-dot-label="' + lbl + '" title="点击微调该时刻">'
+      + lbl + ' ' + esc(p.timeHm) + mark + '</button>';
+  }).join('') + '</div>';
+
+  let editHtml = '';
+  if (selected) {
+    const selIdx = sorted.findIndex((x) => x.id === selected.id);
+    const isPending = selected.status === 'pending';
+    const isSkip = selected.status === 'skipped';
+    const locked = selected.status === 'done' || selected.status === 'running' || selected.status === 'aborted';
+    const late = tpLateInfo(selected);
+    editHtml = '<div class="tp-dot-edit" data-tp-row="' + esc(selected.id) + '">'
+      + '<div class="tp-dot-edit-left">'
+      + '<strong>#' + (selIdx + 1) + '</strong>'
+      + '<input type="time" data-tp-time="' + esc(selected.id) + '" value="' + esc(selected.timeHm) + '"' + ((locked || isSkip) ? ' disabled' : '') + '>'
+      + (isPending ? '<div class="tp-shift-group"><button type="button" data-tp-shift="' + esc(selected.id) + '" data-delta="-5">-5m</button><button type="button" data-tp-shift="' + esc(selected.id) + '" data-delta="5">+5m</button></div>' : '')
+      + (isPending ? '<button class="btn soft sm" type="button" data-tp-reroll="' + esc(selected.id) + '">单点重随</button>' : '')
+      + '<span class="tp-origin' + (selected.manual ? ' is-manual' : '') + '" data-tp-origin="' + esc(selected.id) + '">' + esc(tpOriginText(selected)) + '</span>'
+      + '</div>'
+      + '<div class="tp-dot-edit-right">'
+      + (!locked ? '<button class="btn ghost sm" type="button" data-tp-skip="' + esc(selected.id) + '">' + (isSkip ? '恢复' : '跳过') + '</button>' : '')
+      + '<button class="btn ghost sm" type="button" data-tp-select="' + esc(selected.id) + '">收起</button>'
+      + '</div>'
+      + (late ? '<div class="tp-late-note ' + late.cls + '" style="width:100%;margin-top:4px"><span>' + esc(late.text) + '</span><button class="btn ghost sm" type="button" data-tp-setnow="' + esc(selected.id) + '">改为立即 (' + tpToHm(tpNowMin() + 1) + ')</button></div>' : '')
+      + '</div>';
+  }
+
+  const headLine = '<div class="tp-row-main" style="width:100%">'
+    + '<div class="tp-row-left">' + badge
+    + '<span class="muted" style="font-size:12px">' + esc(fromHm + '–' + toHm) + ' 区间内随机分布</span>'
+    + (includeCardWrap
+      ? '<div class="sched-stepper"><button class="sched-step-btn" type="button" data-tp-group-cnt="' + esc(groupKey) + '" data-delta="-1"' + (total <= 1 ? ' disabled' : '') + '>−</button><input type="number" min="1" max="50" value="' + total + '" readonly aria-label="随机次数"><span class="sched-step-unit">次</span><button class="sched-step-btn" type="button" data-tp-group-cnt="' + esc(groupKey) + '" data-delta="1"' + (total >= 50 ? ' disabled' : '') + '>+</button></div>'
+      : '')
+    + '</div>'
+    + '<div class="tp-row-right">'
+    + (pendingCount > 0 ? '<button class="btn soft sm" type="button" data-tp-reroll-group="' + esc(groupKey) + '">重新随机</button>' : '')
+    + '<button class="btn ' + (zoomedOn ? 'primary' : 'ghost') + ' sm" type="button" data-tp-zoom-range="' + esc(fromHm + '-' + toHm) + '">' + (zoomedOn ? '退出放大' : '放大微调') + '</button>'
+    + (includeCardWrap && isTempGroup && pendingCount === sorted.length ? '<button class="btn danger sm" type="button" data-tp-group-del="' + esc(groupKey) + '">删</button>' : '')
+    + '</div></div>';
+
+  if (!includeCardWrap) {
+    return '<div class="sched-today-strip" data-tp-group="' + esc(groupKey) + '">' + headLine + chipsHtml + editHtml + '</div>';
+  }
+  return '<div class="tp-row' + (selected ? ' is-active' : '') + '" data-tp-group="' + esc(groupKey) + '">'
+    + headLine + '<div style="margin-top:8px">' + chipsHtml + editHtml + '</div></div>';
 }
 function tpPointStripHtml(p, { includeCardWrap = false } = {}) {
   const isDone = p.status === 'done';
@@ -7129,26 +7553,26 @@ function renderTodayPlan() {
       + '<span class="pill ok" id="tpStatusPill"></span>'
       + '</div>'
       + '<div class="tp-actions">'
-      + '<button class="btn soft sm" id="tpRerollAll" type="button" title="为所有未手动修改的随机区间重新抽取发送时间">随机生成发送时间</button>'
+      + '<button class="btn soft sm" id="tpRerollAll" type="button" title="为所有未手动修改的随机区间重新抽取发送时间">全部重新随机</button>'
       + '<button class="btn soft sm" id="tpAddTemp" type="button">+ 加临时时刻</button>'
       + '<button class="btn primary sm" id="tpApply" type="button">应用到今日执行</button>'
       + '</div></div>'
       + '<div class="tp-timeline-box" id="tpTimelineBox">'
-      + '<div class="tp-zoom-bar"><div class="tp-zoom-status" id="tpZoomStatus"></div><div class="tp-zoom-quick" id="tpZoomQuick"></div></div>'
-      + '<div class="tp-track-wrap"><div class="tp-track" id="tpTrack"></div></div>'
+      + '<div class="tp-zoom-bar"><div class="tp-zoom-status" id="tpZoomStatus"></div></div>'
+      + '<div class="tp-track-wrap"><div class="tp-track" id="tpTrack"></div><div class="tp-draft-pop" id="tpDraftPopover" hidden></div></div>'
       + '<div class="tp-ruler" id="tpRuler"></div>'
       + '<div class="tp-controls">'
       + '<div class="tp-legend">'
       + '<span><i class="tp-dot" style="background:var(--ok)"></i>已发</span>'
-      + '<span><i class="tp-dot" style="background:var(--acc)"></i>待执行（拖圆点自动放大 · 拖区间边调范围 · 空白处滑动选区间）</span>'
-      + '<span><i class="tp-dot" style="background:#8b7dff"></i>已调/临时</span>'
+      + '<span><i class="tp-dot" style="background:var(--acc)"></i>随机/待发时刻（空白处滑动选区间 · 拖圆点自动放大）</span>'
+      + '<span><i class="tp-dot" style="background:#8b7dff"></i>手调/临时</span>'
       + '</div>'
       + '<div class="tp-toggles">'
       + '<label><input type="checkbox" id="tpClampRange"' + (tpState.clampRange ? ' checked' : '') + '> 限制在原随机区间内</label>'
       + '<label><input type="checkbox" id="tpSnap5"' + (tpState.snap5 ? ' checked' : '') + '> 吸附到 5 分钟整点</label>'
       + '</div></div></div>'
       + '<div class="tp-list" id="tpList" hidden></div>'
-      + '<div class="tp-foot"><span id="tpFootStats"></span><span>提示：微调时刻只作用于今天，修改区间或次数可保存为长期规则</span></div>'
+      + '<div class="tp-foot"><span id="tpFootStats"></span><span>提示：区间不可重叠；点击下方时刻标签或拖动圆点可微调单个时刻</span></div>'
       + '</div>';
     bindTodayPlanTimeline();
   }
@@ -7185,8 +7609,21 @@ function renderTodayPlan() {
     if (addBar) addBar.hidden = true;
     if (listEl) {
       listEl.hidden = false;
-      const sorted = [...tpState.points].sort((a, b) => tpPointMin(a) - tpPointMin(b));
-      listEl.innerHTML = sorted.map((p) => tpPointStripHtml(p, { includeCardWrap: true })).join('');
+      const cards = [];
+      const seenGroups = new Set();
+      const sortedPts = [...tpState.points].sort((a, b) => tpPointMin(a) - tpPointMin(b));
+      sortedPts.forEach((p) => {
+        if (p.spread && p.from && p.to) {
+          const gk = tpGroupKey(p);
+          if (seenGroups.has(gk)) return;
+          seenGroups.add(gk);
+          const groupPts = sortedPts.filter((x) => tpGroupKey(x) === gk);
+          cards.push(tpSpreadGroupStripHtml(gk, p.from, p.to, groupPts, { includeCardWrap: true }));
+        } else {
+          cards.push(tpPointStripHtml(p, { includeCardWrap: true }));
+        }
+      });
+      listEl.innerHTML = cards.join('');
     }
   } else {
     if (listEl) { listEl.hidden = true; listEl.innerHTML = ''; }
@@ -7196,20 +7633,142 @@ function renderTodayPlan() {
       row.dataset.ruleIdx = String(idx);
       const oldStrip = row.querySelector('.sched-today-strip');
       if (oldStrip) oldStrip.remove();
-      const pt = tpState.viewMode === 'unified' ? tpState.points[idx] : null;
-      row.classList.toggle('is-active', !!(pt && pt.id === tpState.activeId));
-      if (pt) row.insertAdjacentHTML('beforeend', tpPointStripHtml(pt, { includeCardWrap: false }));
+      if (tpState.viewMode !== 'unified') return;
+      const groupPts = tpState.points.filter((p) => p.ruleIdx === idx);
+      if (!groupPts.length) return;
+      const first = groupPts[0];
+      const isSpreadGroup = first.mode === 'random' && (first.spread || groupPts.length > 1);
+      if (isSpreadGroup && first.from && first.to) {
+        const gk = tpGroupKey(first);
+        row.classList.toggle('is-active', groupPts.some((p) => p.id === tpState.activeId));
+        row.insertAdjacentHTML('beforeend', tpSpreadGroupStripHtml(gk, first.from, first.to, groupPts, { includeCardWrap: false }));
+      } else {
+        row.classList.toggle('is-active', first.id === tpState.activeId);
+        row.insertAdjacentHTML('beforeend', tpPointStripHtml(first, { includeCardWrap: false }));
+      }
     });
   }
+}
+function tpConfirmDraftBrush(countInput) {
+  const d = tpState.draftBrush;
+  if (!d) return;
+  const count = Math.max(1, Math.min(50, Math.round(Number(countInput != null ? countInput : d.count) || 1)));
+  const fromHm = d.fromHm;
+  const toHm = d.toHm;
+  const mins = tpSpreadMinutes(d.fromMin, d.toMin, count);
+  tpState.draftBrush = null;
+
+  if (tpState.viewMode === 'today') {
+    const groupId = 'r:' + fromHm + '-' + toHm + '#' + (tpState.nextSeq++);
+    let firstId = '';
+    mins.forEach((m, i) => {
+      const hm = tpToHm(m);
+      const id = groupId + '_' + i + '_' + (tpState.nextSeq++);
+      if (!firstId) firstId = id;
+      tpState.points.push({
+        id,
+        groupId,
+        mode: 'random',
+        spread: true,
+        origin: tpState.weekendMode ? 'weekend' : 'temp',
+        manual: false,
+        from: fromHm,
+        to: toHm,
+        timeHm: hm,
+        startAt: tpMinToMs(tpState.day, m),
+        count: 1,
+        sent: 0,
+        status: 'pending',
+      });
+    });
+    tpState.activeId = firstId;
+    tpState.dirty = true;
+    renderTodayPlan();
+    toast('已生成 ' + count + ' 个随机时间点（' + fromHm + '–' + toHm + '）', 'ok');
+    return;
+  }
+
+  if ($$('#schedulePoints .schedrow').length >= 12) {
+    tpRenderTimelineOnly();
+    toast('最多添加 12 个排班区间', 'warn');
+    return;
+  }
+  const key = 'r:' + fromHm + '-' + toHm;
+  tpState.pendingRuleRolls.set(key, mins);
+  $('#schedulePoints').insertAdjacentHTML('beforeend', scheduleRow({ mode: 'random', from: fromHm, to: toHm, count, spread: true }, $$('#schedulePoints .schedrow').length));
+  tpState.dirty = true;
+  setConfigDirty(true);
+  updateScheduleHint();
+  toast('已为 ' + fromHm + '–' + toHm + ' 随机生成 ' + count + ' 个发送时间', 'ok');
 }
 function bindTodayPlanTimeline() {
   const track = $('#tpTrack');
   if (!track || track.dataset.bound) return;
   track.dataset.bound = '1';
+
+  const pop = $('#tpDraftPopover');
+  if (pop && !pop.dataset.bound) {
+    pop.dataset.bound = '1';
+    pop.addEventListener('click', (e) => {
+      if (!tpState.draftBrush) return;
+      const qBtn = e.target.closest('[data-draft-q]');
+      if (qBtn) {
+        tpState.draftBrush.count = Math.max(1, Math.min(50, Number(qBtn.dataset.draftQ) || 6));
+        tpRenderDraftPopover();
+        return;
+      }
+      if (e.target.closest('#tpDraftDec')) {
+        tpState.draftBrush.count = Math.max(1, (Number(tpState.draftBrush.count) || 6) - 1);
+        tpRenderDraftPopover();
+        return;
+      }
+      if (e.target.closest('#tpDraftInc')) {
+        tpState.draftBrush.count = Math.min(50, (Number(tpState.draftBrush.count) || 6) + 1);
+        tpRenderDraftPopover();
+        return;
+      }
+      if (e.target.closest('#tpDraftCancel')) {
+        tpState.draftBrush = null;
+        tpRenderTimelineOnly();
+        return;
+      }
+      if (e.target.closest('#tpDraftConfirm')) {
+        const inp = pop.querySelector('#tpDraftCount');
+        tpConfirmDraftBrush(inp ? inp.value : tpState.draftBrush.count);
+      }
+    });
+    pop.addEventListener('input', (e) => {
+      if (!tpState.draftBrush || e.target.id !== 'tpDraftCount') return;
+      const val = Number(e.target.value);
+      if (Number.isFinite(val) && val >= 1 && val <= 50) {
+        tpState.draftBrush.count = Math.round(val);
+        const btn = pop.querySelector('#tpDraftConfirm');
+        if (btn) btn.textContent = '生成 ' + tpState.draftBrush.count + ' 个随机时间';
+        $$('[data-draft-q]', pop).forEach((b) => b.classList.toggle('on', Number(b.dataset.draftQ) === tpState.draftBrush.count));
+      }
+    });
+    pop.addEventListener('keydown', (e) => {
+      if (!tpState.draftBrush) return;
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const inp = pop.querySelector('#tpDraftCount');
+        tpConfirmDraftBrush(inp ? inp.value : tpState.draftBrush.count);
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        tpState.draftBrush = null;
+        tpRenderTimelineOnly();
+      }
+    });
+  }
+
   track.addEventListener('pointerdown', (e) => {
     const handle = e.target.closest('[data-tp-handle]');
     const edgeEl = !handle ? e.target.closest('[data-tp-edge]') : null;
     const pts = tpActivePoints();
+    if (tpState.draftBrush) {
+      tpState.draftBrush = null;
+      tpRenderDraftPopover();
+    }
 
     // 1) 拖动发送圆点 -> 自动局部放大区间，微调具体时刻
     if (handle) {
@@ -7219,7 +7778,7 @@ function bindTodayPlanTimeline() {
       tpState.activeId = id;
       if (p.status !== 'pending') {
         renderTodayPlan();
-        toast(p.status === 'done' ? '已发送完成的点位已锁定' : '跳过状态的点位请先点「恢复」', 'warn');
+        toast(p.status === 'done' ? '已发送完成的时刻已锁定' : '跳过状态的时刻请先点「恢复」', 'warn');
         return;
       }
       e.preventDefault();
@@ -7256,7 +7815,7 @@ function bindTodayPlanTimeline() {
         }
       };
       const checkPan = (clientX) => {
-        if (tpState.clampRange && tpParseRange(p)) { tpStopEdgePan(); return; }
+        if ((tpState.clampRange || p.spread) && tpParseRange(p)) { tpStopEdgePan(); return; }
         const rect = track.getBoundingClientRect();
         const ratio = rect.width ? (clientX - rect.left) / rect.width : 0.5;
         const dir = ratio < 0.04 ? -1 : (ratio > 0.96 ? 1 : 0);
@@ -7297,15 +7856,19 @@ function bindTodayPlanTimeline() {
       return;
     }
 
-    // 2) 拖动区间左右边缘 -> 调整区间起止时间
+    // 2) 拖动区间左右边缘 -> 调整整组区间起止时间，且自动防重叠
     if (edgeEl) {
+      const bandKey = String(edgeEl.dataset.tpBandKey || '');
       const id = String(edgeEl.dataset.tpBandId || '');
       const side = edgeEl.dataset.tpEdge === 'left' ? 'left' : 'right';
-      const p = pts.find((x) => x.id === id);
-      const rng = tpParseRange(p);
-      if (!p || !rng) return;
+      const groupPts = pts.filter((x) => tpGroupKey(x) === bandKey);
+      const rep = groupPts[0] || pts.find((x) => x.id === id);
+      const rng = tpParseRange(rep);
+      if (!rep || !rng) return;
       e.preventDefault();
-      tpState.activeId = id;
+      tpState.activeId = rep.id;
+      const midAnchor = Math.round((rng[0] + rng[1]) / 2);
+      const [boundL, boundR] = tpFreeBoundsAt(midAnchor, bandKey, 5);
       track.setPointerCapture(e.pointerId);
       let changed = false;
 
@@ -7316,39 +7879,41 @@ function bindTodayPlanTimeline() {
         if (!rect.width) return;
         const ratio = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
         const m = tpSnapIntervalMin(view.start + ratio * span, ev.shiftKey);
-        const curA = hhmmMin(p.from) ?? rng[0];
-        const curB = hhmmMin(p.to) ?? rng[1];
+        const curA = hhmmMin(rep.from) ?? rng[0];
+        const curB = hhmmMin(rep.to) ?? rng[1];
         let nextA = curA;
         let nextB = curB;
-        if (side === 'left') nextA = Math.min(curB - 15, m);
-        else nextB = Math.max(curA + 15, m);
+        if (side === 'left') nextA = Math.max(boundL, Math.min(curB - 20, m));
+        else nextB = Math.min(boundR, Math.max(curA + 20, m));
         const hmA = tpToHm(nextA);
         const hmB = tpToHm(nextB);
-        if (hmA === p.from && hmB === p.to) return;
+        if (hmA === rep.from && hmB === rep.to) return;
         changed = true;
-        p.from = hmA;
-        p.to = hmB;
-        if (!p.isRuleOnly) {
-          const curDot = tpPointMin(p);
-          if (curDot < nextA || curDot > nextB) {
-            const rolled = tpRandIn(nextA, nextB);
-            p.timeHm = tpToHm(rolled);
-            p.startAt = tpMinToMs(tpState.day, rolled);
-            p.manual = false;
+        groupPts.forEach((p) => {
+          p.from = hmA;
+          p.to = hmB;
+          if (!p.isRuleOnly && p.status === 'pending') {
+            const curDot = tpPointMin(p);
+            if (curDot < nextA || curDot > nextB) {
+              const rolled = tpRandIn(nextA, nextB);
+              p.timeHm = tpToHm(rolled);
+              p.startAt = tpMinToMs(tpState.day, rolled);
+              p.manual = false;
+            }
+            tpState.dirty = true;
           }
-          tpState.dirty = true;
-        }
-        if (p.ruleIdx != null) {
-          const row = $('#schedulePoints .schedrow[data-rule-idx="' + p.ruleIdx + '"]');
-          if (row) {
-            const inpF = row.querySelector('[data-sk="from"]');
-            const inpT = row.querySelector('[data-sk="to"]');
-            if (inpF) inpF.value = hmA;
-            if (inpT) inpT.value = hmB;
-            syncScheduleRow(row);
+          if (p.ruleIdx != null) {
+            const row = $('#schedulePoints .schedrow[data-rule-idx="' + p.ruleIdx + '"]');
+            if (row) {
+              const inpF = row.querySelector('[data-sk="from"]');
+              const inpT = row.querySelector('[data-sk="to"]');
+              if (inpF) inpF.value = hmA;
+              if (inpT) inpT.value = hmB;
+              syncScheduleRow(row);
+            }
+            setConfigDirty(true);
           }
-          setConfigDirty(true);
-        }
+        });
         tpRenderTimelineOnly();
         tpRenderSummaryOnly();
       };
@@ -7366,7 +7931,7 @@ function bindTodayPlanTimeline() {
       return;
     }
 
-    // 3) 在时间轴空白处滑动 -> 拉出一个新随机区间并自动随机生成发送时刻
+    // 3) 在时间轴空白处滑动 -> 防重叠限制 + 松手弹出填写发送次数浮层
     e.preventDefault();
     const view = tpView();
     const span = view.end - view.start;
@@ -7374,6 +7939,17 @@ function bindTodayPlanTimeline() {
     if (!rect.width) return;
     const startRatio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
     const anchorMin = tpSnapIntervalMin(view.start + startRatio * span, e.shiftKey);
+    const hitBand = tpInsideBand(anchorMin);
+    if (hitBand) {
+      toast('时段 ' + hitBand.from + '–' + hitBand.to + ' 已有排期，请在空白处滑动或拖动区间边缘调整', 'warn', 2600);
+      return;
+    }
+    const [boundL, boundR] = tpFreeBoundsAt(anchorMin, null, 5);
+    if (boundR - boundL < 20) {
+      toast('该空白间隙不足 20 分钟，请在更宽的空白处滑动选区间', 'warn', 2600);
+      return;
+    }
+
     const startX = e.clientX;
     let brushed = false;
     let fromMin = anchorMin;
@@ -7386,12 +7962,18 @@ function bindTodayPlanTimeline() {
       brushed = true;
       const r = track.getBoundingClientRect();
       const ratio = Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width));
-      const curMin = tpSnapIntervalMin(view.start + ratio * span, ev.shiftKey);
-      fromMin = Math.min(anchorMin, curMin);
-      toMin = Math.max(anchorMin, curMin);
-      if (toMin - fromMin < 15) {
-        if (curMin >= anchorMin) toMin = Math.min(1439, fromMin + 15);
-        else fromMin = Math.max(0, toMin - 15);
+      const rawCur = tpSnapIntervalMin(view.start + ratio * span, ev.shiftKey);
+      const curMin = Math.max(boundL, Math.min(boundR, rawCur));
+      fromMin = Math.max(boundL, Math.min(anchorMin, curMin));
+      toMin = Math.min(boundR, Math.max(anchorMin, curMin));
+      if (toMin - fromMin < 20) {
+        if (curMin >= anchorMin) {
+          toMin = Math.min(boundR, fromMin + 20);
+          if (toMin - fromMin < 20) fromMin = Math.max(boundL, toMin - 20);
+        } else {
+          fromMin = Math.max(boundL, toMin - 20);
+          if (toMin - fromMin < 20) toMin = Math.min(boundR, fromMin + 20);
+        }
       }
       if (!brushEl) {
         brushEl = document.createElement('div');
@@ -7412,42 +7994,24 @@ function bindTodayPlanTimeline() {
       track.removeEventListener('pointerup', onEnd);
       track.removeEventListener('pointercancel', onEnd);
       if (brushEl) brushEl.remove();
-      if (!brushed || toMin - fromMin < 15) return;
+      if (!brushed || toMin - fromMin < 20) return;
 
-      const fromHm = tpToHm(fromMin);
-      const toHm = tpToHm(toMin);
-      const randMin = tpRandIn(fromMin, toMin);
-      if (tpState.viewMode === 'today') {
-        const id = 'brush_' + Date.now() + '_' + (tpState.nextSeq++);
-        tpState.points.push({
-          id,
-          mode: 'random',
-          origin: tpState.weekendMode ? 'weekend' : 'temp',
-          manual: false,
-          from: fromHm,
-          to: toHm,
-          timeHm: tpToHm(randMin),
-          startAt: tpMinToMs(tpState.day, randMin),
-          count: 2,
-          sent: 0,
-          status: 'pending',
-        });
-        tpState.activeId = id;
-        tpState.dirty = true;
-        renderTodayPlan();
-        toast('已划定今日区间 ' + fromHm + '–' + toHm + '，随机生成 ' + tpToHm(randMin), 'ok');
-        return;
+      const midMin = (fromMin + toMin) / 2;
+      const anchorPct = ((midMin - view.start) / span) * 100;
+      tpState.draftBrush = {
+        fromMin,
+        toMin,
+        fromHm: tpToHm(fromMin),
+        toHm: tpToHm(toMin),
+        count: 6,
+        anchorPct,
+      };
+      tpRenderTimelineOnly();
+      const cntInp = $('#tpDraftCount');
+      if (cntInp) {
+        cntInp.focus();
+        cntInp.select();
       }
-      if ($$('#schedulePoints .schedrow').length >= 12) {
-        toast('最多添加 12 个排班点位', 'warn');
-        return;
-      }
-      tpState.pendingRuleRolls.set('r:' + fromHm + '-' + toHm, randMin);
-      $('#schedulePoints').insertAdjacentHTML('beforeend', scheduleRow({ mode: 'random', from: fromHm, to: toHm, count: 2 }, $$('#schedulePoints .schedrow').length));
-      tpState.dirty = true;
-      setConfigDirty(true);
-      updateScheduleHint();
-      toast('已划定区间 ' + fromHm + '–' + toHm + '，随机生成 ' + tpToHm(randMin) + '（可直接改条数）', 'ok');
     };
     track.addEventListener('pointermove', onMove);
     track.addEventListener('pointerup', onEnd);
@@ -7464,7 +8028,7 @@ function bindTodayPlanTimeline() {
     const step = (tpState.snap5 && !e.shiftKey) ? 5 : 1;
     let nextMin = Math.max(0, Math.min(1439, tpPointMin(p) + (e.key === 'ArrowRight' ? step : -step)));
     const rng = tpParseRange(p);
-    if (rng && tpState.clampRange) nextMin = Math.max(rng[0], Math.min(rng[1], nextMin));
+    if (rng && (tpState.clampRange || p.spread)) nextMin = Math.max(rng[0], Math.min(rng[1], nextMin));
     p.timeHm = tpToHm(nextMin);
     p.startAt = tpMinToMs(tpState.day, nextMin);
     if (p.mode === 'fixed') p.time = p.timeHm;
@@ -7876,9 +8440,11 @@ function bindConfigActions() {
     if (e.target.id === 'tpSnap5') { tpState.snap5 = !!e.target.checked; return; }
     const id = e.target.dataset.tpTime;
     if (!id || !e.target.value) return;
-    const m = hhmmMin(e.target.value);
+    let m = hhmmMin(e.target.value);
     const p = tpState.points.find((x) => x.id === id);
     if (!p || m === null) return;
+    const rng = tpParseRange(p);
+    if (rng && (tpState.clampRange || p.spread)) m = Math.max(rng[0], Math.min(rng[1], m));
     p.timeHm = tpToHm(m);
     p.startAt = tpMinToMs(tpState.day, m);
     if (p.mode === 'fixed') p.time = p.timeHm;
@@ -7888,6 +8454,7 @@ function bindConfigActions() {
     renderTodayPlan();
   };
   const onTodayActionClick = async (e) => {
+    if (e.target.closest('#tpDraftPopover')) return;
     const btn = e.target.closest('button');
     if (!btn) return;
     const account = (state.config && state.config.account) || (state.accounts && state.accounts.active) || '';
@@ -7898,6 +8465,79 @@ function bindConfigActions() {
       return;
     }
     if (btn.id === 'tpResetZoom') { tpState.lockedZoom = null; tpRenderTimelineOnly(); return; }
+    if (btn.dataset.tpSelect) {
+      const id = btn.dataset.tpSelect;
+      tpState.activeId = tpState.activeId === id ? null : id;
+      renderTodayPlan();
+      return;
+    }
+    if (btn.dataset.tpZoomRange) {
+      const parts = String(btn.dataset.tpZoomRange).split('-');
+      const nextZ = tpLockedZoomForRange(parts[0] || '', parts[1] || '');
+      tpState.lockedZoom = (tpState.lockedZoom && tpState.lockedZoom.label === nextZ.label) ? null : nextZ;
+      renderTodayPlan();
+      return;
+    }
+    if (btn.dataset.tpRerollGroup) {
+      const gk = btn.dataset.tpRerollGroup;
+      const targets = tpState.points.filter((p) => p.status === 'pending' && tpGroupKey(p) === gk);
+      if (!targets.length) { toast('该区间暂无可重随的待执行时刻', 'warn'); return; }
+      const rng = tpParseRange(targets[0]);
+      if (!rng) return;
+      const mins = tpSpreadMinutes(rng[0], rng[1], targets.length);
+      targets.sort((a, b) => tpPointMin(a) - tpPointMin(b)).forEach((p, idx) => {
+        const m = mins[idx] ?? tpRandIn(rng[0], rng[1]);
+        p.timeHm = tpToHm(m);
+        p.startAt = tpMinToMs(tpState.day, m);
+        p.manual = false;
+      });
+      tpState.dirty = true;
+      renderTodayPlan();
+      toast('已重新生成该区间 ' + targets.length + ' 个随机时刻', 'ok');
+      return;
+    }
+    if (btn.dataset.tpGroupCnt) {
+      const gk = btn.dataset.tpGroupCnt;
+      const delta = Number(btn.dataset.delta || 0);
+      const groupPts = tpState.points.filter((p) => tpGroupKey(p) === gk);
+      if (!groupPts.length || !delta) return;
+      const rep = groupPts[0];
+      const rng = tpParseRange(rep);
+      if (!rng) return;
+      if (delta > 0 && groupPts.length < 50) {
+        const avoid = new Set(groupPts.map((p) => tpPointMin(p)));
+        const m = tpSpreadMinutes(rng[0], rng[1], 1, avoid)[0];
+        tpState.points.push({
+          id: gk + '_' + groupPts.length + '_' + (tpState.nextSeq++),
+          groupId: gk,
+          mode: 'random',
+          spread: true,
+          origin: rep.origin || 'temp',
+          manual: false,
+          from: rep.from,
+          to: rep.to,
+          timeHm: tpToHm(m),
+          startAt: tpMinToMs(tpState.day, m),
+          count: 1,
+          sent: 0,
+          status: 'pending',
+        });
+      } else if (delta < 0 && groupPts.length > 1) {
+        const removable = [...groupPts].reverse().find((p) => p.status === 'pending');
+        if (!removable) { toast('已发送的时刻无法删减', 'warn'); return; }
+        tpState.points = tpState.points.filter((x) => x.id !== removable.id);
+      }
+      tpState.dirty = true;
+      renderTodayPlan();
+      return;
+    }
+    if (btn.dataset.tpGroupDel) {
+      const gk = btn.dataset.tpGroupDel;
+      tpState.points = tpState.points.filter((p) => tpGroupKey(p) !== gk || p.status !== 'pending');
+      tpState.dirty = true;
+      renderTodayPlan();
+      return;
+    }
     if (btn.id === 'tpRerollAll') {
       try {
         const res = await postJSON('/api/today/plan', { action: 'reroll', account, points: tpState.points, persist: false });
@@ -7947,7 +8587,9 @@ function bindConfigActions() {
     if (btn.dataset.tpShift) {
       const p = tpState.points.find((x) => x.id === btn.dataset.tpShift);
       if (!p) return;
-      const m = Math.max(0, Math.min(1439, tpPointMin(p) + Number(btn.dataset.delta || 0)));
+      let m = Math.max(0, Math.min(1439, tpPointMin(p) + Number(btn.dataset.delta || 0)));
+      const rng = tpParseRange(p);
+      if (rng && (tpState.clampRange || p.spread)) m = Math.max(rng[0], Math.min(rng[1], m));
       p.timeHm = tpToHm(m);
       p.startAt = tpMinToMs(tpState.day, m);
       if (p.mode === 'fixed') p.time = p.timeHm;

@@ -9,7 +9,7 @@
 const planner = require('./planner');
 
 const MAX_POINTS = 12;
-const MAX_TODAY_POINTS = 60;
+const MAX_TODAY_POINTS = 120;
 const DEFAULTS = {
   points: [{ mode: 'fixed', time: '12:00', count: 6 }],
   minSec: 10,
@@ -54,7 +54,9 @@ function normalizePoint(raw) {
     const from = planner.toMin(raw.from);
     const to = planner.toMin(raw.to);
     if (from === null || to === null || from < 0 || to > 1439 || to <= from) return null;
-    return { mode: 'random', from: planner.hm(from), to: planner.hm(to), count };
+    const out = { mode: 'random', from: planner.hm(from), to: planner.hm(to), count };
+    if (raw.spread === true) out.spread = true;
+    return out;
   }
   const time = planner.toMin(raw.time);
   if (time === null || time < 0 || time > 1439) return null;
@@ -278,7 +280,7 @@ function pointsFingerprint(burst, day = null) {
   const b = burst || {};
   const points = Array.isArray(b.points) ? b.points : [];
   const list = points
-    .map((p) => (p.mode === 'random' ? `r:${p.from}-${p.to}x${p.count}` : `f:${p.time}x${p.count}`))
+    .map((p) => (p.mode === 'random' ? `r:${p.from}-${p.to}x${p.count}${p.spread ? ':s' : ''}` : `f:${p.time}x${p.count}`))
     .join(',');
   return b.weekendRandom ? `${list}|w:${day && isWeekendDay(day) ? 1 : 0}` : list;
 }
@@ -353,11 +355,34 @@ function pointOrigin(cfgPoint, weekendMode = false) {
   return cfgPoint && cfgPoint.mode === 'random' ? 'random' : 'fixed';
 }
 
+function spreadMinutesInRange(fromHm, toHm, count, random = Math.random) {
+  const lo = planner.toMin(fromHm);
+  const hi = planner.toMin(toHm);
+  const n = Math.max(1, Math.min(50, Math.round(Number(count) || 1)));
+  if (lo === null || hi === null || hi <= lo) return [];
+  const span = hi - lo;
+  if (n === 1) return [lo + Math.floor(clamp01(random()) * (span + 1))];
+  if (span < n) return Array.from({ length: n }, (_, i) => Math.min(1439, lo + i));
+  const maxMinGap = Math.floor(span / (n + 1));
+  const gap = Math.max(1, Math.min(8, maxMinGap));
+  const slack = span - (n - 1) * gap;
+  const cuts = Array.from({ length: n }, () => Math.floor(clamp01(random()) * (slack + 1))).sort((a, b) => a - b);
+  const out = [];
+  let prev = 0;
+  for (let i = 0; i < n; i++) {
+    const delta = cuts[i] - prev;
+    prev = cuts[i];
+    const base = i === 0 ? lo + delta : out[i - 1] + gap + delta;
+    out.push(Math.min(hi, base));
+  }
+  return out;
+}
+
 function freshPoint(day, cfgPoint, random, opts = {}) {
-  const at = resolveTriggerAt(day, cfgPoint, random);
+  const at = opts.at != null ? opts.at : resolveTriggerAt(day, cfgPoint, random);
   const idx = opts.index != null ? opts.index : 0;
   const origin = pointOrigin(cfgPoint, !!opts.weekendMode);
-  return {
+  const out = {
     id: (cfgPoint && cfgPoint.id) || opts.id || `${pointKey(cfgPoint)}#${idx}`,
     mode: cfgPoint.mode,
     origin,
@@ -376,6 +401,37 @@ function freshPoint(day, cfgPoint, random, opts = {}) {
     lastTitle: '',
     lastError: '',
   };
+  if (cfgPoint && cfgPoint.groupId) out.groupId = String(cfgPoint.groupId);
+  if (cfgPoint && cfgPoint.spread) out.spread = true;
+  return out;
+}
+
+function expandCfgPoints(day, dayPoints, random, { weekendMode = false, usedIds = new Set() } = {}) {
+  const out = [];
+  dayPoints.forEach((cfgPoint, index) => {
+    const baseKey = pointKey(cfgPoint);
+    if (cfgPoint && cfgPoint.mode === 'random' && cfgPoint.spread === true) {
+      const mins = spreadMinutesInRange(cfgPoint.from, cfgPoint.to, cfgPoint.count, random);
+      mins.forEach((m, subIdx) => {
+        let id = `${baseKey}#${index}_${subIdx}`;
+        while (usedIds.has(id)) id += '_n';
+        usedIds.add(id);
+        const at = startAt(day, planner.hm(m));
+        out.push(freshPoint(day, {
+          ...cfgPoint,
+          count: 1,
+          groupId: baseKey,
+          spread: true,
+        }, random, { id, index: out.length, weekendMode, at }));
+      });
+      return;
+    }
+    let id = `${baseKey}#${index}`;
+    while (usedIds.has(id)) id += '_n';
+    usedIds.add(id);
+    out.push(freshPoint(day, cfgPoint, random, { id, index, weekendMode }));
+  });
+  return sortPointsByStart(out).slice(0, MAX_TODAY_POINTS);
 }
 
 /** Fresh day state: every configured trigger waiting for its moment. */
@@ -389,7 +445,7 @@ function freshState({ day, burst, nowMs, random = Math.random }) {
     customized: false,
     configKey: fingerprint(burst, day),
     pointsConfigKey: pointsFingerprint(burst, day),
-    points: dayPoints.map((p, index) => freshPoint(day, p, random, { index, weekendMode })),
+    points: expandCfgPoints(day, dayPoints, random, { weekendMode }),
     active: 0,
     status: 'pending',
     sent: 0,
@@ -532,15 +588,28 @@ function refreshPendingPlan(existingState, { day, burst, nowMs, random = Math.ra
     .filter((p) => p && (p.status === 'done' || p.status === 'running' || p.status === 'aborted' || (p.status === 'skipped' && !p.skippedByUser)))
     .map((p) => reconcileRunningPoint(p, b, nowMs, true));
   const usedIds = new Set(preserved.map((p) => p.id).filter(Boolean));
-  const preservedKeys = new Set(preserved.map((p) => pointKey(p)));
+  const preservedNonSpreadKeys = new Set(
+    preserved.filter((p) => !p.spread).map((p) => pointKey(p))
+  );
+  const preservedSpreadCounts = new Map();
+  preserved.forEach((p) => {
+    if (!p.spread) return;
+    const gk = pointKey(p);
+    preservedSpreadCounts.set(gk, (preservedSpreadCounts.get(gk) || 0) + 1);
+  });
   const dayPoints = resolveDayPoints(day, b, random);
   const freshPoints = [];
   dayPoints.forEach((cfgPoint, index) => {
-    if (!weekendActive && preservedKeys.has(pointKey(cfgPoint))) return;
-    let id = `${pointKey(cfgPoint)}#${index}`;
-    while (usedIds.has(id)) id += '_n';
-    usedIds.add(id);
-    freshPoints.push(freshPoint(day, cfgPoint, random, { id, index, weekendMode: weekendActive }));
+    const key = pointKey(cfgPoint);
+    if (!weekendActive && cfgPoint.mode === 'random' && cfgPoint.spread) {
+      const need = Math.max(0, cfgPoint.count - (preservedSpreadCounts.get(key) || 0));
+      if (need > 0) {
+        freshPoints.push(...expandCfgPoints(day, [{ ...cfgPoint, count: need }], random, { weekendMode: weekendActive, usedIds }));
+      }
+      return;
+    }
+    if (!weekendActive && preservedNonSpreadKeys.has(key)) return;
+    freshPoints.push(...expandCfgPoints(day, [cfgPoint], random, { weekendMode: weekendActive, usedIds }));
   });
   const merged = sortPointsByStart([...preserved, ...freshPoints]).slice(0, MAX_TODAY_POINTS);
   const next = settleState({
@@ -609,21 +678,97 @@ function reconcileState(state, { day, burst, nowMs, random = Math.random }) {
     const pointKeyValue = point.mode === 'random' && point.from && point.to
       ? `r:${point.from}-${point.to}`
       : `f:${point.time}`;
-    if (!byKey.has(pointKeyValue)) byKey.set(pointKeyValue, point);
+    if (!byKey.has(pointKeyValue)) byKey.set(pointKeyValue, []);
+    byKey.get(pointKeyValue).push(point);
   }
   const stateTotal = state.points.reduce((n, p) => n + Math.max(0, Number(p && p.count) || 0), 0);
   const keepWeekendClusters = weekendActive && state.weekendMode && stateTotal === burst.totalCount;
   const targetPoints = weekendActive
     ? (keepWeekendClusters ? normalizePoints(state.points) : resolveDayPoints(day, burst, random))
     : burst.points;
-  const points = targetPoints.map((cfgPoint, index) => {
-    const prev = byKey.get(pointKey(cfgPoint));
-    if (!prev) return freshPoint(day, cfgPoint, random, { index, weekendMode: weekendActive });
+  const usedIds = new Set();
+  const points = [];
+  targetPoints.forEach((cfgPoint, index) => {
+    const k = pointKey(cfgPoint);
+    const list = byKey.get(k) || [];
+    if (cfgPoint.mode === 'random' && cfgPoint.spread) {
+      const groupId = `${k}#${index}`;
+      const matched = [];
+      while (list.length && matched.length < cfgPoint.count) {
+        matched.push(list.shift());
+      }
+      // Keep any done/running/aborted points even if count shrank
+      const extraImmutable = [];
+      while (list.length) {
+        const extra = list.shift();
+        if (extra && (extra.status === 'done' || extra.status === 'running' || extra.status === 'aborted')) {
+          extraImmutable.push(extra);
+        }
+      }
+      const keep = [...matched, ...extraImmutable];
+      keep.forEach((prev) => {
+        const sent = Math.max(0, Math.round(Number(prev.sent) || 0));
+        const prevCount = Math.max(1, Math.round(Number(prev.count) || 0));
+        let id = prev.id || `${k}#${index}`;
+        while (usedIds.has(id)) id += '_n';
+        usedIds.add(id);
+        const point = {
+          ...prev,
+          id,
+          groupId: prev.groupId || groupId,
+          spread: true,
+          mode: cfgPoint.mode,
+          origin: prev.origin || pointOrigin(cfgPoint, weekendActive),
+          manual: !!prev.manual,
+          time: cfgPoint.time,
+          from: cfgPoint.from,
+          to: cfgPoint.to,
+          count: prev.status === 'done' ? Math.max(sent, prevCount) : 1,
+          sent,
+          startAt: Number(prev.startAt) > 0 ? Number(prev.startAt) : resolveTriggerAt(day, cfgPoint, random),
+          nextAt: Number(prev.nextAt) > 0 ? Number(prev.nextAt) : 0,
+          lastDurationMs: Math.max(0, Math.round(Number(prev.lastDurationMs) || 0)),
+          lastError: String(prev.lastError || ''),
+        };
+        points.push(reconcileRunningPoint(point, burst, nowMs, rekeyed));
+      });
+      const need = Math.max(0, cfgPoint.count - keep.length);
+      if (need > 0) {
+        const mins = spreadMinutesInRange(cfgPoint.from, cfgPoint.to, need, random);
+        mins.forEach((m, subIdx) => {
+          const at = startAt(day, planner.hm(m));
+          let id = `${k}#${index}_${keep.length + subIdx}`;
+          while (usedIds.has(id)) id += '_n';
+          usedIds.add(id);
+          points.push(freshPoint(day, { ...cfgPoint, count: 1 }, random, {
+            id,
+            groupId,
+            spread: true,
+            at: at !== null ? at : resolveTriggerAt(day, cfgPoint, random),
+            index,
+            weekendMode: weekendActive,
+          }));
+        });
+      }
+      return;
+    }
+
+    const prev = list.shift();
+    if (!prev) {
+      let id = `${k}#${index}`;
+      while (usedIds.has(id)) id += '_n';
+      usedIds.add(id);
+      points.push(freshPoint(day, cfgPoint, random, { id, index, weekendMode: weekendActive }));
+      return;
+    }
     const sent = Math.max(0, Math.round(Number(prev.sent) || 0));
     const prevCount = Math.max(1, Math.round(Number(prev.count) || 0));
+    let id = prev.id || `${k}#${index}`;
+    while (usedIds.has(id)) id += '_n';
+    usedIds.add(id);
     const point = {
       ...prev,
-      id: prev.id || `${pointKey(cfgPoint)}#${index}`,
+      id,
       mode: cfgPoint.mode,
       origin: prev.origin || pointOrigin(cfgPoint, weekendActive),
       manual: !!prev.manual,
@@ -637,8 +782,9 @@ function reconcileState(state, { day, burst, nowMs, random = Math.random }) {
       lastDurationMs: Math.max(0, Math.round(Number(prev.lastDurationMs) || 0)),
       lastError: String(prev.lastError || ''),
     };
-    return reconcileRunningPoint(point, burst, nowMs, rekeyed);
+    points.push(reconcileRunningPoint(point, burst, nowMs, rekeyed));
   });
+  points.splice(MAX_TODAY_POINTS);
 
   const next = {
     ...state,
@@ -664,16 +810,55 @@ function reconcileState(state, { day, burst, nowMs, random = Math.random }) {
  * Re-roll random/weekend pending points for today. Preserves points adjusted manually by
  * the user unless `includeManual` is true or `targetId` specifically targets one point.
  */
-function rerollTodayPlan(state, { day, burst, nowMs = Date.now(), includeManual = false, targetId = null, random = Math.random } = {}) {
+function rerollTodayPlan(state, { day, burst, nowMs = Date.now(), includeManual = false, targetId = null, groupId = null, random = Math.random } = {}) {
   const b = coerce(burst);
   const base = reconcileState(state, { day, burst: b, nowMs, random });
   let changed = 0;
-  const points = base.points.map((p) => {
+
+  // First pre-compute evenly jittered timestamps for grouped spread random points
+  const spreadGroups = new Map();
+  base.points.forEach((p, idx) => {
+    if (!p || p.status !== 'pending' || !p.spread || !(p.from && p.to)) return;
+    if (targetId) return;
+    const isRange = (p.mode === 'random' || p.origin === 'random' || p.origin === 'weekend');
+    if (!isRange) return;
+    const gk = p.groupId || `r:${p.from}-${p.to}`;
+    if (groupId && gk !== groupId) return;
+    if (!includeManual && p.manual) return;
+    if (!spreadGroups.has(gk)) spreadGroups.set(gk, { from: p.from, to: p.to, indices: [] });
+    spreadGroups.get(gk).indices.push(idx);
+  });
+
+  const spreadNewAt = new Map();
+  for (const grp of spreadGroups.values()) {
+    const mins = spreadMinutesInRange(grp.from, grp.to, grp.indices.length, random);
+    grp.indices.forEach((ptIdx, k) => {
+      const m = mins[k];
+      if (m === undefined) return;
+      const at = startAt(day, planner.hm(m));
+      if (at !== null) spreadNewAt.set(ptIdx, at);
+    });
+  }
+
+  const points = base.points.map((p, idx) => {
     if (!p || p.status !== 'pending') return p;
     const isRange = !!(p.from && p.to && (p.mode === 'random' || p.origin === 'random' || p.origin === 'weekend'));
     if (!isRange) return p;
+    if (spreadNewAt.has(idx)) {
+      const at = spreadNewAt.get(idx);
+      changed += 1;
+      return {
+        ...p,
+        mode: 'random',
+        manual: false,
+        startAt: at,
+        nextAt: at,
+      };
+    }
     if (targetId && p.id !== targetId) return p;
+    if (groupId && (p.groupId || `r:${p.from}-${p.to}`) !== groupId) return p;
     if (!targetId && !includeManual && p.manual) return p;
+    if (p.spread && !targetId) return p;
     const at = resolveTriggerAt(day, { mode: 'random', from: p.from, to: p.to }, random);
     if (at === null) return p;
     changed += 1;
@@ -766,12 +951,19 @@ function applyCustomTodayPlan(existingState, incomingPoints, { day, burst, nowMs
       || (prev && Math.abs((Number(prev.startAt) || 0) - at) >= 60000)
     );
 
+    const spread = Boolean(mode === 'random' && (item.spread || (prev && prev.spread)));
+    const groupId = item.groupId
+      ? String(item.groupId)
+      : (prev && prev.groupId ? prev.groupId : (hasRange && spread ? `r:${from}-${to}` : undefined));
+
     let id = rawId || `pt_${index}_${at}`;
     while (usedIds.has(id)) id += '_n';
     usedIds.add(id);
 
     editable.push({
       id,
+      groupId,
+      spread,
       mode,
       origin,
       manual,
@@ -924,6 +1116,7 @@ module.exports = {
   startAt,
   resolveTriggerAt,
   earliestTriggerAt,
+  spreadMinutesInRange,
   pointsFingerprint,
   fingerprint,
   gapMs,
