@@ -16,12 +16,17 @@ const apiSender = require('./api-sender');
 
 const DEFAULT_MIN_MIN = 10;
 const DEFAULT_MAX_MIN = 60;
+const DEFAULT_MIN_SEC = DEFAULT_MIN_MIN * 60;
+const DEFAULT_MAX_SEC = DEFAULT_MAX_MIN * 60;
 const DEFAULT_WINDOW_START = '09:00';
 const DEFAULT_WINDOW_END = '23:00';
 const DEFAULT_WINDOW_INTERVAL_MIN = 15;
+const DEFAULT_WINDOW_INTERVAL_SEC = DEFAULT_WINDOW_INTERVAL_MIN * 60;
 const MIN_MIN_MIN = 1;
 const MAX_MIN_MIN = 720;
-const POLL_MS = 5 * 1000;
+const MIN_SEC = 5;
+const MAX_SEC = MAX_MIN_MIN * 60;
+const POLL_MS = 2 * 1000;
 
 function asBool(value, def = false) {
   if (value === undefined || value === null || value === '') return def;
@@ -70,21 +75,38 @@ function config(acc) {
   const oldUid = String(repos.getAccountSetting(acc.id, 'autoReadFriendUid', '') || '').trim();
   const oldName = String(repos.getAccountSetting(acc.id, 'autoReadFriend', '') || '').trim();
   const friends = normalizeFriends(repos.getAccountSetting(acc.id, 'autoReadFriends', null), oldUid, oldName);
-  const minMin = clampInt(repos.getAccountSetting(acc.id, 'autoReadMinMin', DEFAULT_MIN_MIN), MIN_MIN_MIN, MAX_MIN_MIN, DEFAULT_MIN_MIN);
-  const maxMin = clampInt(repos.getAccountSetting(acc.id, 'autoReadMaxMin', DEFAULT_MAX_MIN), minMin, MAX_MIN_MIN, DEFAULT_MAX_MIN);
+  const rawMinMin = repos.getAccountSetting(acc.id, 'autoReadMinMin', null);
+  const rawMaxMin = repos.getAccountSetting(acc.id, 'autoReadMaxMin', null);
+  const rawWinMin = repos.getAccountSetting(acc.id, 'autoReadWindowIntervalMin', null);
+  const minFallback = rawMinMin !== null && rawMinMin !== undefined && rawMinMin !== ''
+    ? clampInt(rawMinMin, MIN_MIN_MIN, MAX_MIN_MIN, DEFAULT_MIN_MIN) * 60
+    : DEFAULT_MIN_SEC;
+  const maxFallback = rawMaxMin !== null && rawMaxMin !== undefined && rawMaxMin !== ''
+    ? clampInt(rawMaxMin, MIN_MIN_MIN, MAX_MIN_MIN, DEFAULT_MAX_MIN) * 60
+    : DEFAULT_MAX_SEC;
+  const winFallback = rawWinMin !== null && rawWinMin !== undefined && rawWinMin !== ''
+    ? clampInt(rawWinMin, 1, MAX_MIN_MIN, DEFAULT_WINDOW_INTERVAL_MIN) * 60
+    : DEFAULT_WINDOW_INTERVAL_SEC;
+  const minSec = clampInt(repos.getAccountSetting(acc.id, 'autoReadMinSec', minFallback), MIN_SEC, MAX_SEC, minFallback);
+  const maxSec = clampInt(repos.getAccountSetting(acc.id, 'autoReadMaxSec', Math.max(minSec, maxFallback)), minSec, MAX_SEC, Math.max(minSec, maxFallback));
   const start = normalizeTime(repos.getAccountSetting(acc.id, 'autoReadWindowStart', DEFAULT_WINDOW_START), DEFAULT_WINDOW_START);
   const end = normalizeTime(repos.getAccountSetting(acc.id, 'autoReadWindowEnd', DEFAULT_WINDOW_END), DEFAULT_WINDOW_END);
-  const windowIntervalMin = clampInt(repos.getAccountSetting(acc.id, 'autoReadWindowIntervalMin', DEFAULT_WINDOW_INTERVAL_MIN), 1, MAX_MIN_MIN, DEFAULT_WINDOW_INTERVAL_MIN);
+  const windowIntervalSec = clampInt(repos.getAccountSetting(acc.id, 'autoReadWindowIntervalSec', winFallback), MIN_SEC, MAX_SEC, winFallback);
   const outside = String(repos.getAccountSetting(acc.id, 'autoReadOutside', 'random') || 'random') === 'pause' ? 'pause' : 'random';
+  const minMin = Math.max(1, Math.round(minSec / 60));
+  const maxMin = Math.max(minMin, Math.round(Math.max(minSec, maxSec) / 60));
   return {
     enabled: asBool(repos.getAccountSetting(acc.id, 'autoReadEnabled', '0'), false),
     friends,
+    minSec,
+    maxSec: Math.max(minSec, maxSec),
     minMin,
-    maxMin: Math.max(minMin, maxMin),
+    maxMin,
     windowEnabled: asBool(repos.getAccountSetting(acc.id, 'autoReadWindowEnabled', '0'), false),
     windowStart: start,
     windowEnd: end,
-    windowIntervalMin,
+    windowIntervalSec,
+    windowIntervalMin: Math.max(1, Math.round(windowIntervalSec / 60)),
     outside,
   };
 }
@@ -93,12 +115,12 @@ function configKey(cfg) {
   return JSON.stringify({
     enabled: !!cfg.enabled,
     friends: (cfg.friends || []).map((f) => f.uid),
-    minMin: cfg.minMin,
-    maxMin: cfg.maxMin,
+    minSec: cfg.minSec ?? ((cfg.minMin || DEFAULT_MIN_MIN) * 60),
+    maxSec: cfg.maxSec ?? ((cfg.maxMin || DEFAULT_MAX_MIN) * 60),
     windowEnabled: !!cfg.windowEnabled,
     windowStart: cfg.windowStart,
     windowEnd: cfg.windowEnd,
-    windowIntervalMin: cfg.windowIntervalMin,
+    windowIntervalSec: cfg.windowIntervalSec ?? ((cfg.windowIntervalMin || DEFAULT_WINDOW_INTERVAL_MIN) * 60),
     outside: cfg.outside,
   });
 }
@@ -154,20 +176,33 @@ function nextWindowStart(now, cfg) {
   return date;
 }
 
-function randomMinutes(cfg, rnd = Math.random) {
-  const min = Math.max(1, cfg.minMin);
-  const max = Math.max(min, cfg.maxMin);
-  return min + Math.floor(Math.min(0.999999, Math.max(0, rnd())) * (max - min + 1));
+function resolveBoundsSec(cfg) {
+  const minSec = Number.isFinite(Number(cfg.minSec))
+    ? clampInt(cfg.minSec, MIN_SEC, MAX_SEC, DEFAULT_MIN_SEC)
+    : clampInt(cfg.minMin, MIN_MIN_MIN, MAX_MIN_MIN, DEFAULT_MIN_MIN) * 60;
+  const rawMax = Number.isFinite(Number(cfg.maxSec))
+    ? clampInt(cfg.maxSec, minSec, MAX_SEC, minSec)
+    : clampInt(cfg.maxMin, Math.max(1, Math.round(minSec / 60)), MAX_MIN_MIN, DEFAULT_MAX_MIN) * 60;
+  const winSec = Number.isFinite(Number(cfg.windowIntervalSec))
+    ? clampInt(cfg.windowIntervalSec, MIN_SEC, MAX_SEC, DEFAULT_WINDOW_INTERVAL_SEC)
+    : clampInt(cfg.windowIntervalMin, 1, MAX_MIN_MIN, DEFAULT_WINDOW_INTERVAL_MIN) * 60;
+  return { minSec, maxSec: Math.max(minSec, rawMax), winSec };
+}
+
+function randomSeconds(cfg, rnd = Math.random) {
+  const { minSec, maxSec } = resolveBoundsSec(cfg);
+  return minSec + Math.floor(Math.min(0.999999, Math.max(0, rnd())) * (maxSec - minSec + 1));
 }
 
 function nextCheckAt(cfg, now = new Date(), rnd = Math.random) {
   if (!cfg || !cfg.enabled || !cfg.friends || !cfg.friends.length) return null;
-  const randomAt = (base) => new Date(base.getTime() + randomMinutes(cfg, rnd) * 60000);
+  const { winSec } = resolveBoundsSec(cfg);
+  const randomAt = (base) => new Date(base.getTime() + randomSeconds(cfg, rnd) * 1000);
   if (!cfg.windowEnabled) return randomAt(now);
   if (!inWindow(now, cfg)) {
     return cfg.outside === 'pause' ? nextWindowStart(now, cfg) : randomAt(now);
   }
-  const candidate = new Date(now.getTime() + Math.max(1, cfg.windowIntervalMin) * 60000);
+  const candidate = new Date(now.getTime() + Math.max(MIN_SEC, winSec) * 1000);
   const end = windowEndAt(now, cfg);
   if (candidate.getTime() < end.getTime()) return candidate;
   return cfg.outside === 'pause' ? nextWindowStart(end, cfg) : randomAt(end);
@@ -190,6 +225,7 @@ function scheduleState(acc, cfg, now, previous, nextAt) {
     ...previous,
     configKey: configKey(cfg),
     nextAt: nextAt ? nextAt.toISOString() : null,
+    nextIntervalSec: nextAt ? Math.max(1, Math.round((nextAt.getTime() - now.getTime()) / 1000)) : null,
     nextIntervalMin: nextAt ? Math.max(1, Math.round((nextAt.getTime() - now.getTime()) / 60000)) : null,
     updatedAt: now.toISOString(),
   };
@@ -201,7 +237,7 @@ function tickOnlyState(acc, cfg, now) {
   const previous = state(acc);
   const key = configKey(cfg);
   if (!cfg.enabled || !cfg.friends.length) {
-    const next = { ...previous, configKey: key, nextAt: null, nextIntervalMin: null, updatedAt: now.toISOString() };
+    const next = { ...previous, configKey: key, nextAt: null, nextIntervalSec: null, nextIntervalMin: null, updatedAt: now.toISOString() };
     saveState(acc, next);
     return { ok: false, skipped: !cfg.enabled ? 'disabled' : 'no-friends', state: next };
   }
@@ -292,6 +328,7 @@ async function runCheck(acc, cfg, now = new Date()) {
     lastOk: results.length > 0 && okResults.length === results.length,
     lastError: firstError,
     nextAt: nextAt ? nextAt.toISOString() : null,
+    nextIntervalSec: nextAt ? Math.max(1, Math.round((nextAt.getTime() - now.getTime()) / 1000)) : null,
     nextIntervalMin: nextAt ? Math.max(1, Math.round((nextAt.getTime() - now.getTime()) / 60000)) : null,
     friends: results,
     updatedAt: now.toISOString(),
@@ -338,11 +375,16 @@ async function tick(acc, { force = false, now = new Date() } = {}) {
 module.exports = {
   DEFAULT_MIN_MIN,
   DEFAULT_MAX_MIN,
+  DEFAULT_MIN_SEC,
+  DEFAULT_MAX_SEC,
   DEFAULT_WINDOW_START,
   DEFAULT_WINDOW_END,
   DEFAULT_WINDOW_INTERVAL_MIN,
+  DEFAULT_WINDOW_INTERVAL_SEC,
   MIN_MIN_MIN,
   MAX_MIN_MIN,
+  MIN_SEC,
+  MAX_SEC,
   POLL_MS,
   config,
   configKey,

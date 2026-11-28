@@ -128,4 +128,26 @@ test('auto read is off by default and supports the legacy single friend setting'
   assert.deepEqual(cfg.friends.map((f) => f.uid), ['777']);
   assert.equal(cfg.minMin, 10);
   assert.equal(cfg.maxMin, 60);
+  assert.equal(cfg.minSec, 600);
+  assert.equal(cfg.maxSec, 3600);
+});
+
+test('auto read supports sub-minute second intervals for random and fixed windows', () => {
+  const acc = repos.upsertAccount({ label: 'R3', profileDir: path.join(tmp, 'p3'), port: 9338, friend: '', enabled: true });
+  repos.setAccountSetting(acc.id, 'autoReadEnabled', true);
+  repos.setAccountSetting(acc.id, 'autoReadFriends', [{ uid: '888', name: 'Fast' }]);
+  repos.setAccountSetting(acc.id, 'autoReadMinSec', 15);
+  repos.setAccountSetting(acc.id, 'autoReadMaxSec', 35);
+  repos.setAccountSetting(acc.id, 'autoReadWindowEnabled', true);
+  repos.setAccountSetting(acc.id, 'autoReadWindowStart', '09:00');
+  repos.setAccountSetting(acc.id, 'autoReadWindowEnd', '23:00');
+  repos.setAccountSetting(acc.id, 'autoReadWindowIntervalSec', 45);
+  const cfg = autoRead.config(acc);
+  assert.equal(cfg.minSec, 15);
+  assert.equal(cfg.maxSec, 35);
+  assert.equal(cfg.windowIntervalSec, 45);
+  const inWin = autoRead.nextCheckAt(cfg, new Date('2026-01-01T10:00:00'));
+  assert.equal(inWin.getTime(), new Date('2026-01-01T10:00:45').getTime());
+  const outWin = autoRead.nextCheckAt(cfg, new Date('2026-01-01T08:00:00'), () => 0);
+  assert.equal(outWin.getTime(), new Date('2026-01-01T08:00:15').getTime());
 });

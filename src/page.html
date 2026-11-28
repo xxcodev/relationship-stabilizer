@@ -1681,36 +1681,60 @@
 </style>
 
 <style id="auto-read-style">
-.auto-read-card .card-head{align-items:center}
-.auto-read-friends-head{display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:var(--dim);margin:2px 0 8px}
-.auto-read-friends{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px 12px;margin-bottom:13px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.02)}
-.auto-read-friend{display:flex;align-items:center;gap:7px;min-width:0;font-size:12px;color:var(--txt);cursor:pointer;padding:3px 0}
-.auto-read-friend input{accent-color:var(--acc)}
-.auto-read-friend .uid{font-size:10.5px;color:var(--dim2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.auto-read-row{display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap}
-.auto-read-row .f{display:flex;flex-direction:column;gap:6px;font-size:11.5px;color:var(--dim)}
-.auto-read-range{display:flex;align-items:center;gap:6px}
-.auto-read-range input{width:72px;padding:8px 9px;text-align:center}
-.auto-read-row .btn{align-self:flex-end}
-.auto-read-window{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:11px;font-size:11.5px;color:var(--dim)}
-.auto-read-check{display:flex;align-items:center;gap:6px;color:var(--txt);cursor:pointer}
-.auto-read-window-fields{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.auto-read-window-fields input[type="time"]{width:102px;padding:7px 8px}
-.auto-read-window-fields input[type="number"]{width:66px;padding:7px 8px;text-align:center}
-.auto-read-window-fields select{padding:7px 8px;min-width:102px}
-.auto-read-window-fields[hidden]{display:none!important}
-.auto-read-card .switch-control{gap:8px}
-.auto-read-status{font-size:11.5px;line-height:1.65;min-height:18px;margin-top:10px}
+.auto-read-card .card-head{align-items:center;gap:10px;flex-wrap:wrap}
+.auto-read-head-left{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.auto-read-head-right{display:flex;align-items:center;gap:10px}
+.auto-read-countdown{font-size:11.5px;color:var(--dim);font-variant-numeric:tabular-nums}
+.auto-read-friends-head{display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:var(--dim);margin:2px 0 8px;gap:8px;flex-wrap:wrap}
+.auto-read-bulk{display:inline-flex;align-items:center;gap:8px}
+.auto-read-bulk button{border:0;background:transparent;padding:0;font-size:11.5px;cursor:pointer;color:var(--acc)}
+.auto-read-bulk button.muted-btn{color:var(--dim)}
+.auto-read-bulk button:hover{text-decoration:underline}
+.auto-read-friends{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:12px}
+.auto-read-chip{display:inline-flex;align-items:center;gap:7px;padding:6px 11px;border-radius:10px;border:1px solid var(--line2);background:rgba(255,255,255,.02);color:var(--dim);font-size:12px;cursor:pointer;transition:.14s}
+.auto-read-chip:hover{border-color:rgba(91,140,255,.5);color:var(--txt)}
+.auto-read-chip.on{border-color:var(--acc);background:rgba(91,140,255,.12);color:var(--txt);font-weight:500}
+.auto-read-chip .dot{width:7px;height:7px;border-radius:50%;background:var(--dim2);flex-shrink:0}
+.auto-read-chip .dot.ok{background:var(--ok)}
+.auto-read-chip .dot.bad{background:var(--warn)}
+.auto-read-chip .uid-tail{font-size:10.5px;color:var(--dim2);font-variant-numeric:tabular-nums}
+.auto-read-chip .chk{color:var(--acc);font-weight:700}
+.auto-read-panel{border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.025);padding:12px 13px;display:flex;flex-direction:column;gap:11px}
+.auto-read-panel-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.auto-read-seg{display:inline-flex;padding:2px;border-radius:9px;border:1px solid var(--line2);background:rgba(0,0,0,.18)}
+.auto-read-seg button{border:0;background:transparent;color:var(--dim);padding:4px 11px;border-radius:7px;font-size:12px;cursor:pointer;transition:.14s;white-space:nowrap}
+.auto-read-seg button.on{background:var(--acc);color:#fff;font-weight:600}
+.auto-read-controls{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.auto-read-range-row{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:12px;color:var(--dim)}
+.auto-read-step{display:inline-flex;align-items:center;border:1px solid var(--line2);border-radius:8px;background:rgba(0,0,0,.18);overflow:hidden}
+.auto-read-step button{border:0;background:transparent;color:var(--dim);width:26px;height:30px;font-size:13px;cursor:pointer;transition:.12s}
+.auto-read-step button:hover{color:var(--acc);background:rgba(91,140,255,.1)}
+.auto-read-step input{width:60px;padding:5px 4px;border:0!important;background:transparent!important;text-align:center;font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums;box-shadow:none!important}
+.auto-read-presets{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11.5px;color:var(--dim)}
+.auto-read-preset{border:1px solid var(--line2);background:rgba(255,255,255,.03);color:var(--dim);padding:4px 9px;border-radius:8px;font-size:11.5px;cursor:pointer;font-variant-numeric:tabular-nums;transition:.12s}
+.auto-read-preset:hover{border-color:rgba(91,140,255,.55);color:var(--txt)}
+.auto-read-preset.on{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+.auto-read-window-row{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:12px;color:var(--dim)}
+.auto-read-window-row input[type="time"]{width:104px;padding:5px 8px;font-size:12px;font-variant-numeric:tabular-nums}
+.auto-read-outside-row{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding-top:8px;border-top:1px solid var(--line);font-size:11.5px;color:var(--dim)}
+.auto-read-outside-btn{border:1px solid var(--line2);background:transparent;color:var(--dim);padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;transition:.12s}
+.auto-read-outside-btn.on{border-color:var(--acc);background:rgba(91,140,255,.12);color:var(--acc);font-weight:600}
+.auto-read-err{font-size:11.5px;color:var(--bad)}
+.auto-read-err[hidden]{display:none}
+.auto-read-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:10px}
+.auto-read-status{font-size:11.5px;line-height:1.6;min-height:18px;font-variant-numeric:tabular-nums}
 .auto-read-status .ok{color:var(--ok)}
 .auto-read-status .bad{color:var(--bad)}
-.auto-read-note{font-size:11px;color:var(--dim2);margin-top:5px}
-@media (max-width:720px){
-  .auto-read-friends{grid-template-columns:1fr}
-  .auto-read-row{display:block}
-  .auto-read-row .f{margin-bottom:9px}
-  .auto-read-window{display:block}
-  .auto-read-window-fields{margin-top:8px}
-}
+.auto-read-dirty{display:inline-flex;align-items:center;gap:8px;font-size:12px}
+.auto-read-dirty[hidden]{display:none}
+.auto-read-dirty-tag{color:var(--warn);font-weight:600}
+.auto-read-card .switch-control{gap:8px}
+.auto-read-note{font-size:11px;color:var(--dim2);margin-top:4px}
+html[data-theme="light"] .auto-read-chip{background:#f7f9fd}
+html[data-theme="light"] .auto-read-chip.on{background:rgba(59,130,246,.08)}
+html[data-theme="light"] .auto-read-panel{background:#f6f8fc}
+html[data-theme="light"] .auto-read-seg,html[data-theme="light"] .auto-read-step{background:#fff}
+html[data-theme="light"] .auto-read-preset{background:#fff}
 </style>
 <style id="slow-panel-only">
 /* Focused slow-mail settings layout; uses the existing app palette. */
@@ -1885,40 +1909,100 @@ html[data-theme="light"] .slow-panel .slow-friend-note{background:rgba(255,255,2
 
   <section class="card auto-read-card" id="autoReadCard" style="margin-bottom:16px">
     <div class="card-head">
-      <div class="eyebrow">自动已读（独立）<span class="hint-tip" tabindex="0" role="button" aria-label="查看自动已读说明" data-tip="可多选好友。随机间隔在最小值–最大值之间随机取下一次检查时间；开启固定时段后，时段内按固定频率检查，时段外随机或暂停。纯 API，不依赖排班/慢递，账户暂停也会运行。好友端会显示「已读」。">?</span></div>
-      <div class="switch-control">
-        <span class="switch" id="autoReadSwitch" role="switch" aria-checked="false" tabindex="0" aria-label="开启独立自动已读"></span>
-        <span class="switch-state" id="autoReadSwitchState">关</span>
+      <div class="auto-read-head-left">
+        <div class="eyebrow">自动已读（独立）<span class="hint-tip" tabindex="0" role="button" aria-label="查看自动已读说明" data-tip="可多选好友，单位为秒。全天随机在最小–最大秒数之间随机取下次检查时刻；固定时段内按固定秒数检查，时段外可按随机或暂停。纯 API，不依赖排班/慢递，账户暂停也会运行。">?</span></div>
+        <span class="pill" id="autoReadStatePill">已暂停</span>
+        <span class="auto-read-countdown" id="autoReadCountdown"></span>
+      </div>
+      <div class="auto-read-head-right">
+        <button class="btn ghost sm" id="autoReadNow" type="button">立即已读</button>
+        <div class="switch-control">
+          <span class="switch" id="autoReadSwitch" role="switch" aria-checked="false" tabindex="0" aria-label="开启独立自动已读"></span>
+          <span class="switch-state" id="autoReadSwitchState">关</span>
+        </div>
       </div>
     </div>
-    <div class="auto-read-friends-head"><span>好友（可多选）</span><span id="autoReadFriendCount">0 位</span></div>
+
+    <div class="auto-read-friends-head">
+      <span>检查好友（已选 <b id="autoReadFriendCount">0</b> 位，到点统一标记 1:1 会话）</span>
+      <span class="auto-read-bulk">
+        <button type="button" id="autoReadSelectAll">全选</button>
+        <span class="muted">·</span>
+        <button type="button" id="autoReadClearAll" class="muted-btn">清空</button>
+      </span>
+    </div>
     <div class="auto-read-friends" id="autoReadFriends"></div>
-    <div class="auto-read-row">
-      <label class="f">随机间隔
-        <span class="auto-read-range">
-          <input id="autoReadMinMin" type="number" min="1" max="720" step="1" inputmode="numeric"> –
-          <input id="autoReadMaxMin" type="number" min="1" max="720" step="1" inputmode="numeric"> 分钟
-        </span>
-      </label>
-      <button class="btn ghost sm" id="autoReadNow" type="button">立即已读</button>
+
+    <div class="auto-read-panel">
+      <div class="auto-read-panel-head">
+        <div class="auto-read-seg" role="tablist" aria-label="检查模式">
+          <button type="button" data-ar-mode="random" class="on">全天随机间隔</button>
+          <button type="button" data-ar-mode="window">固定时段 + 时段外策略</button>
+        </div>
+        <span class="muted" style="font-size:11px">不读取消息内容 · 账户暂停也会运行</span>
+      </div>
+
+      <div id="autoReadPanelRandom">
+        <div class="auto-read-controls">
+          <div class="auto-read-range-row">
+            <span>每次间隔</span>
+            <span class="auto-read-step">
+              <button type="button" data-ar-adj="min:-5" aria-label="减少最小秒数">−</button>
+              <input id="autoReadMinSec" type="number" min="5" max="43200" step="1" inputmode="numeric" aria-label="最小间隔秒数">
+              <button type="button" data-ar-adj="min:5" aria-label="增加最小秒数">+</button>
+            </span>
+            <span>至</span>
+            <span class="auto-read-step">
+              <button type="button" data-ar-adj="max:-5" aria-label="减少最大秒数">−</button>
+              <input id="autoReadMaxSec" type="number" min="5" max="43200" step="1" inputmode="numeric" aria-label="最大间隔秒数">
+              <button type="button" data-ar-adj="max:5" aria-label="增加最大秒数">+</button>
+            </span>
+            <span>秒随机</span>
+            <span id="autoReadRandomHint" class="muted"></span>
+          </div>
+          <div class="auto-read-presets">
+            <span>常用:</span>
+            <button type="button" class="auto-read-preset" data-ar-range="15,30">15–30s</button>
+            <button type="button" class="auto-read-preset" data-ar-range="60,180">1–3分(60–180s)</button>
+            <button type="button" class="auto-read-preset" data-ar-range="180,300">3–5分(180–300s)</button>
+            <button type="button" class="auto-read-preset" data-ar-range="600,1200">10–20分</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="autoReadPanelWindow" hidden>
+        <div class="auto-read-window-row">
+          <span>专注时段</span>
+          <input id="autoReadWindowStart" type="time" aria-label="固定时段开始">
+          <span>至</span>
+          <input id="autoReadWindowEnd" type="time" aria-label="固定时段结束">
+          <span>固定每</span>
+          <span class="auto-read-step">
+            <button type="button" data-ar-adj="win:-15" aria-label="减少固定秒数">−</button>
+            <input id="autoReadWindowIntervalSec" type="number" min="5" max="43200" step="1" inputmode="numeric" aria-label="固定间隔秒数">
+            <button type="button" data-ar-adj="win:15" aria-label="增加固定秒数">+</button>
+          </span>
+          <span>秒一次</span>
+          <span id="autoReadWinHint" class="muted"></span>
+        </div>
+        <div class="auto-read-outside-row">
+          <span>时段外行为:</span>
+          <button type="button" class="auto-read-outside-btn on" data-ar-outside="random">按随机间隔（<span id="autoReadOutsideHint">600–3600</span> 秒）</button>
+          <button type="button" class="auto-read-outside-btn" data-ar-outside="pause">暂停到下个时段</button>
+        </div>
+      </div>
+
+      <div class="auto-read-err" id="autoReadErr" hidden></div>
     </div>
-    <div class="auto-read-window">
-      <label class="auto-read-check"><input type="checkbox" id="autoReadWindowEnabled"> 固定时段</label>
-      <div class="auto-read-window-fields" id="autoReadWindowFields">
-        <input id="autoReadWindowStart" type="time" aria-label="固定时段开始">
-        <span>–</span>
-        <input id="autoReadWindowEnd" type="time" aria-label="固定时段结束">
-        <span>每</span>
-        <input id="autoReadWindowIntervalMin" type="number" min="1" max="720" step="1" inputmode="numeric">
-        <span>分钟；时段外</span>
-        <select id="autoReadOutside">
-          <option value="random">随机</option>
-          <option value="pause">暂停到下个时段</option>
-        </select>
+
+    <div class="auto-read-foot">
+      <div class="field-note auto-read-status" id="autoReadStatus" style="margin-top:0">至少选择一位好友。</div>
+      <div class="auto-read-dirty" id="autoReadDirtyBar" hidden>
+        <span class="auto-read-dirty-tag">有未保存更改</span>
+        <button class="btn ghost sm" id="autoReadDiscard" type="button">还原</button>
+        <button class="btn primary sm" id="autoReadSave" type="button">保存设置</button>
       </div>
     </div>
-    <div class="field-note auto-read-status" id="autoReadStatus">至少选择一位好友。</div>
-    <div class="field-note auto-read-note">多好友共用同一检查时刻；每次到点标记所有已选好友的 1:1 会话。不读取消息内容；不依赖排班/慢递，账户暂停也会运行。</div>
   </section>
 
   <section class="card settings-card home-friends-card" id="sec-friends" style="margin-bottom:16px">
@@ -2882,7 +2966,7 @@ const state = {
   slowPanelOpen: false, slowDraft: null,
   cfgLoaded: false, configDirty: false,
   acctMenuOpen: false, acctSwitching: false,
-  mutualCache: null, mutualLoading: false, mutualError: '', autoRead: null,
+  mutualCache: null, mutualLoading: false, mutualError: '', autoRead: null, autoReadDraft: null,
   mutualTab: 'mutual', mutualSearch: '', friendRows: null,
   poolOpen: new Set(), poolFilter: 'all',
 };
@@ -3688,141 +3772,258 @@ function renderHome() {
   renderTopbar();
   $('#footTime').textContent = '最近刷新 ' + new Date().toLocaleTimeString('zh-CN', { hour12: false });
 }
-function renderAutoRead() {
-  const d = state.autoRead;
-  if (!d || !$('#autoReadCard')) return;
-  const cfg = d.config || {};
-  const options = Array.isArray(d.friends) ? d.friends : [];
-  const selected = new Set((cfg.friends || []).map((f) => String(f.uid || '')).filter(Boolean));
+function arFmtSecHuman(sec) {
+  const n = Math.round(Number(sec));
+  if (!Number.isFinite(n) || n <= 0) return '';
+  if (n < 60) return n + '秒';
+  const m = Math.floor(n / 60);
+  const s = n % 60;
+  return s ? (m + '分' + s + '秒') : (m + '分钟');
+}
+function arCollectFriends(d) {
+  const cfg = (d && d.config) || {};
+  const options = Array.isArray(d && d.friends) ? d.friends : [];
   const seen = new Set();
-  const friends = [];
+  const out = [];
   for (const f of options) {
     const uid = String(f.uid || f.userid || '');
     if (!uid || seen.has(uid)) continue;
     seen.add(uid);
-    friends.push({ uid, name: f.name || uid, source: f.source || '' });
+    out.push({ uid, name: f.name || uid });
   }
   for (const f of cfg.friends || []) {
     const uid = String(f.uid || '');
     if (!uid || seen.has(uid)) continue;
     seen.add(uid);
-    friends.push({ uid, name: f.name || uid, source: 'configured' });
+    out.push({ uid, name: f.name || uid });
   }
+  return out;
+}
+function arSyncDraftFromServer(force = false) {
+  const d = state.autoRead;
+  if (!d) return;
+  const cfg = d.config || {};
+  const minSec = Number(cfg.minSec ?? ((cfg.minMin || 10) * 60));
+  const maxSec = Number(cfg.maxSec ?? ((cfg.maxMin || 60) * 60));
+  const winSec = Number(cfg.windowIntervalSec ?? ((cfg.windowIntervalMin || 15) * 60));
+  if (!force && state.autoReadDraft && state.autoReadDraft.dirty) return;
+  const card = $('#autoReadCard');
+  if (!force && card && card.contains(document.activeElement) && document.activeElement && document.activeElement.tagName === 'INPUT') return;
+  state.autoReadDraft = {
+    dirty: false,
+    enabled: !!cfg.enabled,
+    selectedUids: (cfg.friends || []).map((f) => String(f.uid || '')).filter(Boolean),
+    minStr: String(minSec),
+    maxStr: String(maxSec),
+    windowEnabled: !!cfg.windowEnabled,
+    windowStart: cfg.windowStart || '09:00',
+    windowEnd: cfg.windowEnd || '23:00',
+    winIntStr: String(winSec),
+    outside: cfg.outside === 'pause' ? 'pause' : 'random',
+  };
+}
+function arValidationError(draft) {
+  if (!draft) return '';
+  const a = Number(draft.minStr);
+  const b = Number(draft.maxStr);
+  const w = Number(draft.winIntStr);
+  if (!draft.windowEnabled) {
+    if (!Number.isFinite(a) || a < 5 || a > 43200) return '最小间隔需在 5–43200 秒之间';
+    if (!Number.isFinite(b) || b < 5 || b > 43200) return '最大间隔需在 5–43200 秒之间';
+    if (b < a) return '最大值（' + b + '秒）不能小于最小值（' + a + '秒）';
+  } else {
+    if (!Number.isFinite(w) || w < 5 || w > 43200) return '固定间隔需在 5–43200 秒之间';
+  }
+  if (draft.enabled && !draft.selectedUids.length) return '请先选择至少 1 位好友';
+  return '';
+}
+function tickAutoReadCountdown() {
+  const el = $('#autoReadCountdown');
+  if (!el) return;
+  const d = state.autoRead;
+  const cfg = (d && d.config) || {};
+  const st = (d && d.state) || {};
+  if (!cfg.enabled || !st.nextAt) { el.textContent = ''; return; }
+  const dueMs = Date.parse(st.nextAt);
+  if (!Number.isFinite(dueMs)) { el.textContent = ''; return; }
+  const sec = Math.max(0, Math.round((dueMs - Date.now()) / 1000));
+  if (sec <= 0) { el.textContent = '即将触发检查…'; return; }
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  el.textContent = (m > 0 ? (m + '分' + String(s).padStart(2, '0') + '秒') : (s + '秒')) + '后检查';
+}
+function renderAutoRead({ syncInputs = true } = {}) {
+  const d = state.autoRead;
+  if (!d || !$('#autoReadCard')) return;
+  if (!state.autoReadDraft) arSyncDraftFromServer(true);
+  const draft = state.autoReadDraft;
+  const cfg = d.config || {};
+  const st = d.state || {};
+  const friends = arCollectFriends(d);
+  const selected = new Set(draft.selectedUids);
+  const resultByUid = new Map((Array.isArray(st.friends) ? st.friends : []).map((f) => [String(f.uid || ''), f]));
+
   const box = $('#autoReadFriends');
   box.innerHTML = friends.length
-    ? friends.map((f) => '<label class="auto-read-friend" title="' + esc(f.name) + ' · UID ' + esc(f.uid) + '">'
-      + '<input type="checkbox" data-auto-read-friend="' + esc(f.uid) + '" data-name="' + esc(f.name) + '"'
-      + (selected.has(f.uid) ? ' checked' : '') + '>'
-      + '<span>' + esc(f.name) + '</span><span class="uid">UID ' + esc(f.uid) + '</span></label>').join('')
-    : '<span class="muted" style="font-size:11.5px">暂无可选好友</span>';
-  $('#autoReadFriendCount').textContent = selected.size + ' 位';
+    ? friends.map((f) => {
+      const on = selected.has(f.uid);
+      const res = resultByUid.get(f.uid);
+      const dotCls = res ? (res.ok ? 'ok' : 'bad') : '';
+      const tip = f.name + ' · UID ' + f.uid + (res ? (res.ok ? ' · 上次已读成功' : (' · 失败：' + (res.error || '未知'))) : '');
+      return '<button type="button" class="auto-read-chip' + (on ? ' on' : '') + '" data-auto-read-chip="' + esc(f.uid) + '" data-name="' + esc(f.name) + '" title="' + esc(tip) + '">'
+        + '<span class="dot' + (dotCls ? ' ' + dotCls : '') + '"></span>'
+        + '<span>' + esc(f.name) + '</span>'
+        + '<span class="uid-tail">' + esc(f.uid.slice(-4)) + '</span>'
+        + (on ? '<span class="chk">✓</span>' : '')
+        + '</button>';
+    }).join('')
+    : '<span class="muted" style="font-size:11.5px">暂无可选好友，先在下方好友关系里同步。</span>';
+  $('#autoReadFriendCount').textContent = String(selected.size);
 
-  $('#autoReadMinMin').value = cfg.minMin ?? 10;
-  $('#autoReadMaxMin').value = cfg.maxMin ?? 60;
-  $('#autoReadWindowEnabled').checked = !!cfg.windowEnabled;
-  $('#autoReadWindowFields').hidden = !cfg.windowEnabled;
-  $('#autoReadWindowStart').value = cfg.windowStart || '09:00';
-  $('#autoReadWindowEnd').value = cfg.windowEnd || '23:00';
-  $('#autoReadWindowIntervalMin').value = cfg.windowIntervalMin ?? 15;
-  $('#autoReadOutside').value = cfg.outside === 'pause' ? 'pause' : 'random';
+  $$('[data-ar-mode]', '#autoReadCard').forEach((b) => {
+    b.classList.toggle('on', (b.dataset.arMode === 'window') === draft.windowEnabled);
+  });
+  $('#autoReadPanelRandom').hidden = draft.windowEnabled;
+  $('#autoReadPanelWindow').hidden = !draft.windowEnabled;
+
+  if (syncInputs) {
+    const card = $('#autoReadCard');
+    const focused = card.contains(document.activeElement) ? document.activeElement : null;
+    if (focused !== $('#autoReadMinSec')) $('#autoReadMinSec').value = draft.minStr;
+    if (focused !== $('#autoReadMaxSec')) $('#autoReadMaxSec').value = draft.maxStr;
+    if (focused !== $('#autoReadWindowIntervalSec')) $('#autoReadWindowIntervalSec').value = draft.winIntStr;
+    if (focused !== $('#autoReadWindowStart')) $('#autoReadWindowStart').value = draft.windowStart;
+    if (focused !== $('#autoReadWindowEnd')) $('#autoReadWindowEnd').value = draft.windowEnd;
+  }
+
+  $$('.auto-read-preset', '#autoReadCard').forEach((b) => {
+    const [a, c] = String(b.dataset.arRange || '').split(',');
+    b.classList.toggle('on', draft.minStr === a && draft.maxStr === c);
+  });
+  $$('.auto-read-outside-btn', '#autoReadCard').forEach((b) => {
+    b.classList.toggle('on', b.dataset.arOutside === draft.outside);
+  });
+  if ($('#autoReadOutsideHint')) $('#autoReadOutsideHint').textContent = (draft.minStr || '?') + '–' + (draft.maxStr || '?');
+
+  const rHint = $('#autoReadRandomHint');
+  if (rHint) {
+    const hA = arFmtSecHuman(draft.minStr);
+    const hB = arFmtSecHuman(draft.maxStr);
+    rHint.textContent = (hA && hB && (Number(draft.minStr) >= 60 || Number(draft.maxStr) >= 60)) ? ('（约 ' + hA + '–' + hB + '）') : '';
+  }
+  const wHint = $('#autoReadWinHint');
+  if (wHint) {
+    const hW = arFmtSecHuman(draft.winIntStr);
+    wHint.textContent = (hW && Number(draft.winIntStr) >= 60) ? ('（约 ' + hW + '）') : '';
+  }
 
   const sw = $('#autoReadSwitch');
-  sw.classList.toggle('on', !!cfg.enabled);
-  sw.setAttribute('aria-checked', String(!!cfg.enabled));
+  sw.classList.toggle('on', !!draft.enabled);
+  sw.setAttribute('aria-checked', String(!!draft.enabled));
   const label = $('#autoReadSwitchState');
-  label.textContent = cfg.enabled ? '开' : '关';
-  label.style.color = cfg.enabled ? 'var(--ok)' : 'var(--dim2)';
-  const now = $('#autoReadNow');
-  if (now) now.disabled = !selected.size;
+  label.textContent = draft.enabled ? '开' : '关';
+  label.style.color = draft.enabled ? 'var(--ok)' : 'var(--dim2)';
 
-  const st = d.state || {};
+  const pill = $('#autoReadStatePill');
+  if (pill) {
+    if (cfg.enabled && (cfg.friends || []).length) {
+      pill.className = 'pill ok';
+      pill.textContent = cfg.windowEnabled ? '分时段运行中' : '随机运行中';
+    } else {
+      pill.className = 'pill';
+      pill.textContent = '已暂停';
+    }
+  }
+  const nowBtn = $('#autoReadNow');
+  if (nowBtn) nowBtn.disabled = !selected.size;
+
+  const err = arValidationError(draft);
+  const errEl = $('#autoReadErr');
+  if (errEl) {
+    errEl.hidden = !err;
+    errEl.textContent = err;
+  }
+  const dirtyBar = $('#autoReadDirtyBar');
+  if (dirtyBar) dirtyBar.hidden = !draft.dirty;
+  if ($('#autoReadSave')) $('#autoReadSave').disabled = !!err;
+
   const results = Array.isArray(st.friends) ? st.friends : [];
   const okCount = results.filter((f) => f.ok).length;
   const bits = [];
   if (!friends.length) {
-    bits.push('暂无可选好友，先在下方好友关系里同步。');
+    bits.push('暂无可选好友，先在下方好友关系里同步');
   } else if (!selected.size) {
-    bits.push('至少勾选一位好友，再开启自动已读。');
+    bits.push('至少选择一位好友，再开启自动已读');
   } else {
-    if (!cfg.enabled) bits.push('已关闭');
+    if (!cfg.enabled) bits.push('当前已关闭');
     if (st.lastCheckAt) bits.push('上次检查 ' + dateTimeOf(st.lastCheckAt));
     if (results.length) bits.push('已读 ' + okCount + '/' + results.length + ' 位');
     if (st.lastError) bits.push('<span class="bad">部分失败：' + esc(st.lastError) + '</span>');
-    if (st.nextAt) bits.push('下次 ' + dateTimeOf(st.nextAt));
-    else if (!st.lastCheckAt) bits.push('等待后台排期…');
+    if (st.nextAt && cfg.enabled) bits.push('下次 ' + dateTimeOf(st.nextAt));
+    const curMinS = cfg.minSec ?? ((cfg.minMin || 10) * 60);
+    const curMaxS = cfg.maxSec ?? ((cfg.maxMin || 60) * 60);
+    const curWinS = cfg.windowIntervalSec ?? ((cfg.windowIntervalMin || 15) * 60);
     if (cfg.windowEnabled) {
-      bits.push('固定 ' + esc(cfg.windowStart) + '–' + esc(cfg.windowEnd) + ' 每 ' + esc(cfg.windowIntervalMin) + ' 分钟'
+      bits.push('已生效：' + esc(cfg.windowStart) + '–' + esc(cfg.windowEnd) + ' 每 ' + esc(curWinS) + ' 秒'
         + (cfg.outside === 'pause' ? '；时段外暂停' : '；时段外随机'));
     } else {
-      bits.push('随机 ' + esc(cfg.minMin) + '–' + esc(cfg.maxMin) + ' 分钟');
+      bits.push('已生效：随机 ' + esc(curMinS) + '–' + esc(curMaxS) + ' 秒');
     }
   }
   $('#autoReadStatus').innerHTML = bits.join(' · ');
+  tickAutoReadCountdown();
 }
 async function loadAutoRead() {
   try {
     const d = await getJSON('/api/auto-read');
     state.autoRead = d;
-    renderAutoRead();
+    arSyncDraftFromServer(false);
+    renderAutoRead({ syncInputs: !(state.autoReadDraft && state.autoReadDraft.dirty) });
   } catch (e) { /* keep the last card state */ }
 }
 async function saveAutoRead(notify = false) {
   const d = state.autoRead;
-  if (!d) return;
-  const cfg = d.config || {};
-  const box = $('#autoReadFriends');
-  const checked = [...box.querySelectorAll('[data-auto-read-friend]:checked')].map((el) => ({
-    uid: el.dataset.autoReadFriend,
-    name: el.dataset.name || el.dataset.autoReadFriend,
-  }));
-  const minMin = Number($('#autoReadMinMin').value) || cfg.minMin || 10;
-  const maxMin = Number($('#autoReadMaxMin').value) || cfg.maxMin || 60;
-  const windowEnabled = $('#autoReadWindowEnabled').checked;
-  const windowStart = $('#autoReadWindowStart').value || '09:00';
-  const windowEnd = $('#autoReadWindowEnd').value || '23:00';
-  const windowIntervalMin = Number($('#autoReadWindowIntervalMin').value) || 15;
-  const outside = $('#autoReadOutside').value === 'pause' ? 'pause' : 'random';
-  const enabled = $('#autoReadSwitch').classList.contains('on');
-  if (enabled && !checked.length) {
-    toast('先勾选至少一位好友，再开启自动已读', 'warn');
-    renderAutoRead();
+  const draft = state.autoReadDraft;
+  if (!d || !draft) return;
+  const err = arValidationError(draft);
+  if (err) {
+    toast(err, 'warn');
+    renderAutoRead({ syncInputs: false });
     return;
   }
-  if (minMin < 1 || maxMin < minMin) {
-    toast('随机间隔需要满足 1 ≤ 最小值 ≤ 最大值', 'warn');
-    renderAutoRead();
-    return;
-  }
+  const byUid = new Map(arCollectFriends(d).map((f) => [f.uid, f.name]));
+  const friendsPayload = draft.selectedUids.map((uid) => ({ uid, name: byUid.get(uid) || uid }));
   try {
     const r = await postJSON('/api/auto-read', {
-      enabled,
-      friends: checked,
-      minMin,
-      maxMin,
-      windowEnabled,
-      windowStart,
-      windowEnd,
-      windowIntervalMin,
-      outside,
+      enabled: !!draft.enabled,
+      friends: friendsPayload,
+      minSec: Math.round(Number(draft.minStr)),
+      maxSec: Math.round(Number(draft.maxStr)),
+      windowEnabled: !!draft.windowEnabled,
+      windowStart: draft.windowStart || '09:00',
+      windowEnd: draft.windowEnd || '23:00',
+      windowIntervalSec: Math.round(Number(draft.winIntStr)),
+      outside: draft.outside === 'pause' ? 'pause' : 'random',
     });
     state.autoRead = r;
-    renderAutoRead();
-    if (notify) toast(enabled ? '自动已读已开启' : '自动已读已关闭', 'ok');
+    arSyncDraftFromServer(true);
+    renderAutoRead({ syncInputs: true });
+    if (notify) toast(draft.enabled ? '自动已读已开启并保存' : '自动已读已保存', 'ok');
   } catch (e) {
     toast('保存自动已读失败：' + e.message, 'bad');
-    await loadAutoRead();
   }
 }
 async function autoReadNow() {
-  const d = state.autoRead;
-  const selected = d && d.config && Array.isArray(d.config.friends) ? d.config.friends.length : 0;
-  if (!selected) { toast('先选择好友并保存，再测试已读', 'warn'); return; }
+  const draft = state.autoReadDraft;
+  const selected = draft ? draft.selectedUids.length : 0;
+  if (!selected) { toast('先选择好友，再执行立即已读', 'warn'); return; }
+  if (draft && draft.dirty && !arValidationError(draft)) await saveAutoRead(false);
   const status = $('#autoReadStatus');
   if (status) status.innerHTML = '正在标记已读…';
   try {
     const r = await postJSON('/api/auto-read/now', {});
     state.autoRead = r;
-    renderAutoRead();
+    renderAutoRead({ syncInputs: !(state.autoReadDraft && state.autoReadDraft.dirty) });
     toast(r.ok ? '已读请求成功；好友端会显示已读' : ('已读失败：' + (r.error || '未知错误')), r.ok ? 'ok' : 'bad');
   } catch (e) {
     toast('已读请求失败：' + e.message, 'bad');
@@ -3836,7 +4037,10 @@ async function loadHome() {
     ]);
     const previousAccount = state.data && state.data.account;
     state.data = data; state.status = status; state.api = api;
-    if (previousAccount && data.account !== previousAccount) resetMutualView();
+    if (previousAccount && data.account !== previousAccount) {
+      resetMutualView();
+      state.autoReadDraft = null;
+    }
     renderHome();
     loadHomeEvents();
     loadFriends().catch(() => {});
@@ -9329,33 +9533,108 @@ function bindHomeActions() {
     };
   }
   $('#homeEventsRefresh').onclick = loadHomeEvents;
-  const autoReadSwitch = $('#autoReadSwitch');
-  if (autoReadSwitch) {
+  const arCard = $('#autoReadCard');
+  if (arCard) {
     const flip = () => {
-      const next = !autoReadSwitch.classList.contains('on');
-      if (next && !document.querySelectorAll('#autoReadFriends [data-auto-read-friend]:checked').length) {
-        toast('先勾选至少一位好友，再开启自动已读', 'warn');
+      if (!state.autoReadDraft) arSyncDraftFromServer(true);
+      const draft = state.autoReadDraft;
+      if (!draft) return;
+      if (!draft.enabled && !draft.selectedUids.length) {
+        toast('先选择至少一位好友，再开启自动已读', 'warn');
         return;
       }
-      autoReadSwitch.classList.toggle('on', next);
-      autoReadSwitch.setAttribute('aria-checked', String(next));
-      saveAutoRead(true);
+      draft.enabled = !draft.enabled;
+      if (!arValidationError(draft)) saveAutoRead(true);
+      else { draft.dirty = true; renderAutoRead({ syncInputs: false }); }
     };
-    autoReadSwitch.addEventListener('click', flip);
-    autoReadSwitch.addEventListener('keydown', (e) => {
-      if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); flip(); }
+    const autoReadSwitch = $('#autoReadSwitch');
+    if (autoReadSwitch) {
+      autoReadSwitch.addEventListener('click', flip);
+      autoReadSwitch.addEventListener('keydown', (e) => {
+        if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); flip(); }
+      });
+    }
+    arCard.addEventListener('click', (e) => {
+      if (!state.autoReadDraft) arSyncDraftFromServer(true);
+      const draft = state.autoReadDraft;
+      if (!draft) return;
+      const chip = e.target.closest('[data-auto-read-chip]');
+      if (chip) {
+        const uid = String(chip.dataset.autoReadChip);
+        if (draft.selectedUids.includes(uid)) draft.selectedUids = draft.selectedUids.filter((x) => x !== uid);
+        else draft.selectedUids = [...draft.selectedUids, uid];
+        draft.dirty = true;
+        renderAutoRead({ syncInputs: false });
+        return;
+      }
+      if (e.target.closest('#autoReadSelectAll')) {
+        draft.selectedUids = arCollectFriends(state.autoRead).map((f) => f.uid);
+        draft.dirty = true;
+        renderAutoRead({ syncInputs: false });
+        return;
+      }
+      if (e.target.closest('#autoReadClearAll')) {
+        draft.selectedUids = [];
+        draft.dirty = true;
+        renderAutoRead({ syncInputs: false });
+        return;
+      }
+      const modeBtn = e.target.closest('[data-ar-mode]');
+      if (modeBtn) {
+        draft.windowEnabled = modeBtn.dataset.arMode === 'window';
+        draft.dirty = true;
+        renderAutoRead({ syncInputs: true });
+        return;
+      }
+      const adjBtn = e.target.closest('[data-ar-adj]');
+      if (adjBtn) {
+        const [k, deltaStr] = String(adjBtn.dataset.arAdj).split(':');
+        const delta = Number(deltaStr || 0);
+        if (k === 'min') draft.minStr = String(Math.max(5, Math.min(43200, (Number(draft.minStr) || 5) + delta)));
+        if (k === 'max') draft.maxStr = String(Math.max(5, Math.min(43200, (Number(draft.maxStr) || 5) + delta)));
+        if (k === 'win') draft.winIntStr = String(Math.max(5, Math.min(43200, (Number(draft.winIntStr) || 5) + delta)));
+        draft.dirty = true;
+        renderAutoRead({ syncInputs: true });
+        return;
+      }
+      const presetBtn = e.target.closest('[data-ar-range]');
+      if (presetBtn) {
+        const [a, b] = String(presetBtn.dataset.arRange).split(',');
+        draft.minStr = a;
+        draft.maxStr = b;
+        draft.dirty = true;
+        renderAutoRead({ syncInputs: true });
+        return;
+      }
+      const outBtn = e.target.closest('[data-ar-outside]');
+      if (outBtn) {
+        draft.outside = outBtn.dataset.arOutside === 'pause' ? 'pause' : 'random';
+        draft.dirty = true;
+        renderAutoRead({ syncInputs: false });
+        return;
+      }
+      if (e.target.closest('#autoReadSave')) { saveAutoRead(true); return; }
+      if (e.target.closest('#autoReadDiscard')) {
+        arSyncDraftFromServer(true);
+        renderAutoRead({ syncInputs: true });
+        toast('已还原上次保存的设置', 'ok');
+      }
     });
-  }
-  if ($('#autoReadFriends')) $('#autoReadFriends').addEventListener('change', () => saveAutoRead(false));
-  ['#autoReadMinMin', '#autoReadMaxMin', '#autoReadWindowStart', '#autoReadWindowEnd', '#autoReadWindowIntervalMin', '#autoReadOutside'].forEach((sel) => {
-    const el = $(sel);
-    if (el) el.addEventListener('change', () => saveAutoRead(false));
-  });
-  if ($('#autoReadWindowEnabled')) {
-    $('#autoReadWindowEnabled').addEventListener('change', () => {
-      $('#autoReadWindowFields').hidden = !$('#autoReadWindowEnabled').checked;
-      saveAutoRead(false);
-    });
+    const onArInput = (e) => {
+      if (!state.autoReadDraft) arSyncDraftFromServer(true);
+      const draft = state.autoReadDraft;
+      if (!draft) return;
+      if (e.target.id === 'autoReadMinSec') draft.minStr = e.target.value;
+      else if (e.target.id === 'autoReadMaxSec') draft.maxStr = e.target.value;
+      else if (e.target.id === 'autoReadWindowIntervalSec') draft.winIntStr = e.target.value;
+      else if (e.target.id === 'autoReadWindowStart') draft.windowStart = e.target.value || '09:00';
+      else if (e.target.id === 'autoReadWindowEnd') draft.windowEnd = e.target.value || '23:00';
+      else return;
+      draft.dirty = true;
+      renderAutoRead({ syncInputs: false });
+    };
+    arCard.addEventListener('input', onArInput);
+    arCard.addEventListener('change', onArInput);
   }
   if ($('#autoReadNow')) $('#autoReadNow').addEventListener('click', autoReadNow);
   $('#footTime').textContent = '最近刷新 ' + new Date().toLocaleTimeString('zh-CN', { hour12: false });
@@ -9537,7 +9816,7 @@ async function init() {
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && Date.now() - lastAutoRefreshAt >= 15000) refreshActiveView();
   });
-  setInterval(() => { if (!document.hidden && state.view === 'home') tickSlow(); }, 1000);
+  setInterval(() => { if (!document.hidden && state.view === 'home') { tickSlow(); tickAutoReadCountdown(); } }, 1000);
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && state.slowPanelOpen) closeSlowPanel();
   });

@@ -238,9 +238,26 @@ test('auto read config round-trips and requires a friend when enabled', async ()
   assert.equal(saved.config.friends[0].uid, '12345');
   assert.equal(saved.config.minMin, 10);
   assert.equal(saved.config.maxMin, 60);
+  assert.equal(saved.config.minSec, 600);
+  assert.equal(saved.config.maxSec, 3600);
   assert.equal(saved.config.windowEnabled, true);
   assert.equal(saved.config.windowIntervalMin, 15);
+  assert.equal(saved.config.windowIntervalSec, 900);
   assert.equal(saved.config.outside, 'pause');
+  const secSaved = await post('/api/auto-read', {
+    enabled: true,
+    friends: [{ uid: '12345', name: 'Hime' }],
+    minSec: 15,
+    maxSec: 45,
+    windowEnabled: true,
+    windowStart: '09:00',
+    windowEnd: '23:00',
+    windowIntervalSec: 30,
+    outside: 'random',
+  });
+  assert.equal(secSaved.config.minSec, 15);
+  assert.equal(secSaved.config.maxSec, 45);
+  assert.equal(secSaved.config.windowIntervalSec, 30);
   const off = await post('/api/auto-read', {
     enabled: false,
     friends: [{ uid: '12345', name: 'Hime' }],

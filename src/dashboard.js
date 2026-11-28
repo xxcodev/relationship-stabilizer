@@ -1581,21 +1581,34 @@ function startServer({ host = env.dashboard.host, port = env.dashboard.port } = 
           if (!Number.isFinite(n)) return def;
           return Math.min(max, Math.max(min, n));
         };
-        const minMin = clamp(input.minMin, autoRead.MIN_MIN_MIN, autoRead.MAX_MIN_MIN, autoRead.DEFAULT_MIN_MIN);
-        const maxMin = clamp(input.maxMin, minMin, autoRead.MAX_MIN_MIN, autoRead.DEFAULT_MAX_MIN);
+        const minSec = input.minSec !== undefined
+          ? clamp(input.minSec, autoRead.MIN_SEC, autoRead.MAX_SEC, autoRead.DEFAULT_MIN_SEC)
+          : clamp(input.minMin, autoRead.MIN_MIN_MIN, autoRead.MAX_MIN_MIN, autoRead.DEFAULT_MIN_MIN) * 60;
+        const maxSec = input.maxSec !== undefined
+          ? clamp(input.maxSec, minSec, autoRead.MAX_SEC, Math.max(minSec, autoRead.DEFAULT_MAX_SEC))
+          : clamp(input.maxMin, Math.max(1, Math.round(minSec / 60)), autoRead.MAX_MIN_MIN, autoRead.DEFAULT_MAX_MIN) * 60;
+        const safeMaxSec = Math.max(minSec, maxSec);
+        const minMin = Math.max(1, Math.round(minSec / 60));
+        const maxMin = Math.max(minMin, Math.round(safeMaxSec / 60));
         const time = (v, def) => (/^\d{1,2}:\d{2}$/.test(String(v || '').trim()) ? String(v).trim() : def);
         const windowEnabled = input.windowEnabled === undefined ? previous.windowEnabled : !!input.windowEnabled;
         const windowStart = time(input.windowStart, previous.windowStart || autoRead.DEFAULT_WINDOW_START);
         const windowEnd = time(input.windowEnd, previous.windowEnd || autoRead.DEFAULT_WINDOW_END);
-        const windowIntervalMin = clamp(input.windowIntervalMin, 1, autoRead.MAX_MIN_MIN, autoRead.DEFAULT_WINDOW_INTERVAL_MIN);
+        const windowIntervalSec = input.windowIntervalSec !== undefined
+          ? clamp(input.windowIntervalSec, autoRead.MIN_SEC, autoRead.MAX_SEC, autoRead.DEFAULT_WINDOW_INTERVAL_SEC)
+          : clamp(input.windowIntervalMin, 1, autoRead.MAX_MIN_MIN, autoRead.DEFAULT_WINDOW_INTERVAL_MIN) * 60;
+        const windowIntervalMin = Math.max(1, Math.round(windowIntervalSec / 60));
         const outside = String(input.outside || previous.outside || 'random') === 'pause' ? 'pause' : 'random';
         repos.setAccountSetting(acc.id, 'autoReadEnabled', !!enabled);
         repos.setAccountSetting(acc.id, 'autoReadFriends', friends);
+        repos.setAccountSetting(acc.id, 'autoReadMinSec', minSec);
+        repos.setAccountSetting(acc.id, 'autoReadMaxSec', safeMaxSec);
         repos.setAccountSetting(acc.id, 'autoReadMinMin', minMin);
-        repos.setAccountSetting(acc.id, 'autoReadMaxMin', Math.max(minMin, maxMin));
+        repos.setAccountSetting(acc.id, 'autoReadMaxMin', maxMin);
         repos.setAccountSetting(acc.id, 'autoReadWindowEnabled', !!windowEnabled);
         repos.setAccountSetting(acc.id, 'autoReadWindowStart', windowStart);
         repos.setAccountSetting(acc.id, 'autoReadWindowEnd', windowEnd);
+        repos.setAccountSetting(acc.id, 'autoReadWindowIntervalSec', windowIntervalSec);
         repos.setAccountSetting(acc.id, 'autoReadWindowIntervalMin', windowIntervalMin);
         repos.setAccountSetting(acc.id, 'autoReadOutside', outside);
         autoRead.clearState(acc);
@@ -1604,11 +1617,14 @@ function startServer({ host = env.dashboard.host, port = env.dashboard.port } = 
           enabled: !!enabled,
           friends: friends.map((f) => f.name),
           friendUids: friends.map((f) => f.uid),
+          minSec,
+          maxSec: safeMaxSec,
           minMin,
           maxMin,
           windowEnabled: !!windowEnabled,
           windowStart,
           windowEnd,
+          windowIntervalSec,
           windowIntervalMin,
           outside,
         });
