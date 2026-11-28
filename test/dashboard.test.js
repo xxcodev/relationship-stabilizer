@@ -422,6 +422,23 @@ test('POST and DELETE /api/pools manage custom top-level categories and protect 
   const delJson = await delRes.json();
   assert.equal(delJson.ok, true);
   assert.equal(delJson.pools.some((p) => p.name === '健身测试'), false);
+
+  const subRes = await fetch(url + '/api/pools', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: '沙雕宠物', keyword: '沙雕动物', parentName: '搞笑' }),
+  });
+  assert.equal(subRes.status, 200);
+  const subJson = await subRes.json();
+  assert.equal(subJson.pool.parent_name, '搞笑');
+  const delSubRes = await fetch(url + '/api/pools', {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: '沙雕宠物' }),
+  });
+  assert.equal(delSubRes.status, 200);
+  const delSubJson = await delSubRes.json();
+  assert.equal(delSubJson.pools.some((p) => p.name === '沙雕宠物'), false);
 });
 
 test('accounts support in-app QR bridge and deletion with last-account guard', async () => {

@@ -1899,12 +1899,17 @@ function startServer({ host = env.dashboard.host, port = env.dashboard.port } = 
         const name = String(input.name || '').trim().slice(0, 40);
         if (!name) return send(res, 400, { ok: false, error: '分类名不能为空' });
         const keyword = String(input.keyword || '').trim().slice(0, 80) || name;
+        const parentName = String(input.parentName || '').trim().slice(0, 40) || null;
+        if (parentName && !repos.listPools().some((p) => p.name === parentName)) {
+          return send(res, 404, { ok: false, error: '父分类「' + parentName + '」不存在' });
+        }
         if (repos.listPools().some((p) => p.name === name)) {
           return send(res, 409, { ok: false, error: '分类「' + name + '」已存在' });
         }
-        const row = repos.addPool({ name, keyword, parentName: null, enabled: false });
+        const row = repos.addPool({ name, keyword, parentName, enabled: false });
         repos.setAccountPoolEnabled(acc.id, row.name, true);
-        repos.logEvent('pool-add', { account: acc.label, name: row.name, keyword: row.keyword });
+        if (parentName) repos.setAccountPoolEnabled(acc.id, parentName, true);
+        repos.logEvent('pool-add', { account: acc.label, name: row.name, keyword: row.keyword, parentName });
         return send(res, 200, { ok: true, pool: row, pools: poolsWithMeta(acc.id) });
       }
       if (u.pathname === '/api/pools' && req.method === 'DELETE') {
