@@ -642,18 +642,29 @@
   .tp-grid-line{position:absolute;top:0;bottom:0;width:1px;background:var(--line);opacity:.65;pointer-events:none}
   .tp-grid-line.is-minor{top:auto;height:10px;opacity:.35}
   .tp-band{position:absolute;top:6px;bottom:6px;border-radius:6px;border:1px solid rgba(91,140,255,.5);background:rgba(91,140,255,.16);pointer-events:none;overflow:visible}
-  .tp-band.is-movable{pointer-events:auto;cursor:grab;z-index:4}
+  .tp-band.is-movable{pointer-events:auto;cursor:grab}
   .tp-band.is-movable:hover{border-color:rgba(91,140,255,.85);background:rgba(91,140,255,.22)}
   .tp-band.is-movable:active{cursor:grabbing}
   .tp-band.is-active{background:rgba(91,140,255,.26);border-color:rgba(91,140,255,.9)}
   .tp-band.is-done{border-color:rgba(55,214,122,.4);background:rgba(55,214,122,.08)}
   .tp-band.is-draft{border:2px dashed var(--acc);background:rgba(91,140,255,.28);z-index:16}
-  .tp-band-edge{position:absolute;top:-2px;bottom:-2px;width:12px;cursor:ew-resize;pointer-events:auto;z-index:14;display:flex;align-items:center;justify-content:center}
-  .tp-band-edge.is-left{left:-6px}
-  .tp-band-edge.is-right{right:-6px}
-  .tp-band-edge::after{content:"";width:3px;height:14px;border-radius:999px;background:rgba(91,140,255,.6);opacity:0;transition:opacity .12s,background .12s}
+  .tp-band-edge{position:absolute;top:-3px;bottom:-3px;width:13px;cursor:ew-resize;pointer-events:auto;z-index:36;display:flex;align-items:center;justify-content:center}
+  .tp-band-edge.is-left{left:-10px;justify-content:flex-end;padding-right:2px}
+  .tp-band-edge.is-right{right:-10px;justify-content:flex-start;padding-left:2px}
+  .tp-band-edge::after{content:"";width:4px;height:20px;border-radius:999px;background:rgba(91,140,255,.72);opacity:.28;transition:opacity .12s,background .12s,transform .12s}
   .tp-band:hover .tp-band-edge::after,.tp-band.is-active .tp-band-edge::after,.tp-band-edge:hover::after{opacity:1}
-  .tp-band-edge:hover::after{background:var(--acc)}
+  .tp-band-edge:hover::after{background:var(--acc);transform:scaleY(1.15)}
+  .tp-loupe{position:absolute;top:-18px;transform:translateX(-50%);z-index:65;width:256px;max-width:calc(100% - 12px);padding:7px 10px;border-radius:12px;border:1px solid var(--acc);background:var(--card2);box-shadow:0 12px 30px rgba(0,0,0,.42);pointer-events:none}
+  .tp-loupe[hidden]{display:none}
+  .tp-loupe-head{display:flex;align-items:center;justify-content:space-between;font-size:11px;color:var(--dim);margin-bottom:5px}
+  .tp-loupe-time{padding:1px 7px;border-radius:6px;background:var(--acc);color:#fff;font-weight:650;font-variant-numeric:tabular-nums}
+  .tp-loupe-track{position:relative;height:28px;border-radius:8px;border:1px solid var(--line);background:rgba(255,255,255,.04);overflow:hidden}
+  .tp-loupe-tick{position:absolute;bottom:0;width:1px;background:var(--line)}
+  .tp-loupe-tick.is-major{height:11px;background:var(--dim2)}
+  .tp-loupe-tick.is-minor{height:5px}
+  .tp-loupe-lbl{position:absolute;top:1px;transform:translateX(-50%);font-size:9.5px;color:var(--dim2);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .tp-loupe-dot{position:absolute;bottom:5px;transform:translateX(-50%);width:7px;height:7px;border-radius:50%;background:var(--dim2);opacity:.6}
+  .tp-loupe-dot.is-cur{width:11px;height:11px;bottom:3px;background:var(--acc);opacity:1;box-shadow:0 0 0 4px rgba(91,140,255,.28);z-index:2}
   .tp-band-label{position:absolute;bottom:2px;left:8px;font-size:10px;color:#9eb9ff;font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none}
   .tp-brush{position:absolute;top:4px;bottom:4px;border-radius:7px;border:2px dashed var(--acc);background:rgba(91,140,255,.26);pointer-events:none;z-index:15}
   .tp-brush-label{position:absolute;top:-24px;left:50%;transform:translateX(-50%);white-space:nowrap;padding:2px 7px;border-radius:6px;font-size:11px;font-weight:650;font-variant-numeric:tabular-nums;background:var(--acc);color:#fff;box-shadow:0 3px 10px rgba(0,0,0,.3)}
@@ -693,9 +704,12 @@
   .tp-handle.is-manual .tp-knob{background:#8b7dff}
   .tp-handle.is-late-warn .tp-knob{background:var(--warn)}
   .tp-handle.is-late-bad .tp-knob{background:var(--bad)}
+  .tp-handle.is-preview{pointer-events:none;z-index:12}
+  .tp-handle.is-preview .tp-knob{background:var(--card2);border:2px dashed var(--acc);width:12px;height:12px;box-shadow:none}
   .tp-handle.is-dragging .tp-knob{transform:scale(1.28);box-shadow:0 0 0 6px rgba(91,140,255,.28)}
-  .tp-bubble{position:absolute;top:-22px;left:50%;transform:translateX(-50%);white-space:nowrap;padding:1px 6px;border-radius:5px;font-size:10.5px;line-height:1.35;font-variant-numeric:tabular-nums;border:1px solid var(--line2);background:var(--card2);color:var(--dim);pointer-events:none}
+  .tp-bubble{position:absolute;top:-22px;left:50%;transform:translateX(-50%);white-space:nowrap;padding:1px 6px;border-radius:5px;font-size:10.5px;line-height:1.35;font-variant-numeric:tabular-nums;border:1px solid var(--line2);background:var(--card2);color:var(--dim);pointer-events:none;opacity:0;transition:opacity .12s,transform .12s}
   .tp-bubble.is-stagger{top:-40px}
+  .tp-bubble.is-shown,.tp-handle:hover .tp-bubble,.tp-handle.is-active .tp-bubble,.tp-handle.is-dragging .tp-bubble{opacity:1}
   .tp-handle.is-active .tp-bubble{border-color:var(--acc);color:var(--txt);font-weight:600}
   .tp-handle.is-dragging .tp-bubble{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:650;transform:translateX(-50%) scale(1.06);box-shadow:0 4px 12px rgba(0,0,0,.35)}
   .tp-handle.is-done .tp-bubble{opacity:.72}
@@ -752,6 +766,10 @@
   html[data-theme="light"] .tp-dot-chip{background:#f3f6fc}
   html[data-theme="light"] .tp-dot-chip.is-manual{color:#5038cc;background:rgba(116,96,245,.1)}
   html[data-theme="light"] .tp-dot-chip.is-done{color:#177c45;background:rgba(55,214,122,.12)}
+  html[data-theme="light"] .tp-loupe{background:#fff;box-shadow:0 12px 30px rgba(15,23,42,.16)}
+  html[data-theme="light"] .tp-loupe-track{background:#f3f6fc}
+  html[data-theme="light"] .tp-handle.is-preview .tp-knob{background:#fff}
+  html[data-theme="light"] .tp-grid-line{background:#d7e0ef}
   /* pool category summary & modal redesign */
   .pool-source-hint{margin-top:0;margin-bottom:10px}
   .pool-select{position:relative;margin-top:10px}
@@ -6710,12 +6728,17 @@ const tpState = {
   draggingId: null,
   dragZoom: null,
   lockedZoom: null,
+  animView: null,
+  animRaf: 0,
+  loupe: null,
+  bandPopover: null,
   clampRange: true,
   snap5: false,
   panTimer: null,
   nextSeq: 1,
   draftBrush: null,
   pendingRuleRolls: new Map(),
+  rulePreviewCache: new Map(),
   rulesSynced: false,
 };
 const tpPad = (n) => String(n).padStart(2, '0');
@@ -6745,29 +6768,61 @@ const tpPointMin = (p) => {
   }
   return p && p.time ? (hhmmMin(p.time) ?? 0) : 0;
 };
-const tpView = () => tpState.dragZoom || tpState.lockedZoom || { start: 0, end: 1440 };
+const tpView = () => tpState.animView || tpState.dragZoom || tpState.lockedZoom || { start: 0, end: 1440 };
+function tpAnimateZoomTo(targetZoom, duration = 180) {
+  if (tpState.animRaf) cancelAnimationFrame(tpState.animRaf);
+  const from = { ...tpView() };
+  tpState.lockedZoom = targetZoom;
+  const to = targetZoom || { start: 0, end: 1440 };
+  if (Math.abs(from.start - to.start) < 0.5 && Math.abs(from.end - to.end) < 0.5) {
+    tpState.animView = null;
+    renderTodayPlan();
+    return;
+  }
+  const t0 = performance.now();
+  const step = (now) => {
+    const p = Math.min(1, (now - t0) / duration);
+    const ease = 1 - Math.pow(1 - p, 3);
+    tpState.animView = {
+      start: from.start + (to.start - from.start) * ease,
+      end: from.end + (to.end - from.end) * ease,
+    };
+    if (p < 1) {
+      tpRenderTimelineOnly();
+      tpState.animRaf = requestAnimationFrame(step);
+    } else {
+      tpState.animView = null;
+      tpState.animRaf = 0;
+      renderTodayPlan();
+    }
+  };
+  tpState.animRaf = requestAnimationFrame(step);
+}
 const tpEndHm = (p) => tpToHm(tpPointMin(p) + Math.ceil(((Number(p.count) || 1) * tpState.perSec) / 60));
 const tpRandIn = (a, b) => a + Math.floor(Math.random() * Math.max(1, b - a + 1));
 function tpSpreadMinutes(a, b, count, avoidSet = null) {
   const n = Math.max(1, Math.min(50, Math.round(Number(count) || 1)));
   if (a === null || b === null || b <= a) return [];
+  const inset = (b - a >= 20 && (!avoidSet || avoidSet.size === 0)) ? Math.min(4, Math.floor((b - a) * 0.06)) : 0;
+  const loA = (b - a - 2 * inset + 1) >= n ? (a + inset) : a;
+  const hiB = (b - a - 2 * inset + 1) >= n ? (b - inset) : b;
   if (n === 1) {
     for (let attempt = 0; attempt < 12; attempt += 1) {
-      const pick = tpRandIn(a, b);
+      const pick = tpRandIn(loA, hiB);
       if (!avoidSet || !avoidSet.has(pick)) return [pick];
     }
-    return [tpRandIn(a, b)];
+    return [tpRandIn(loA, hiB)];
   }
-  const span = b - a + 1;
+  const span = hiB - loA + 1;
   const mins = [];
   if (span >= n && (!avoidSet || avoidSet.size === 0)) {
     const step = span / n;
     for (let i = 0; i < n; i += 1) {
-      const rawLo = Math.floor(a + i * step);
-      const rawHi = Math.floor(a + (i + 1) * step) - 1;
-      const prev = mins.length ? mins[mins.length - 1] + 1 : a;
-      const lo = Math.max(a, prev, rawLo);
-      const hi = Math.max(lo, Math.min(b - (n - 1 - i), rawHi));
+      const rawLo = Math.floor(loA + i * step);
+      const rawHi = Math.floor(loA + (i + 1) * step) - 1;
+      const prev = mins.length ? mins[mins.length - 1] + 1 : loA;
+      const lo = Math.max(loA, prev, rawLo);
+      const hi = Math.max(lo, Math.min(hiB - (n - 1 - i), rawHi));
       mins.push(tpRandIn(lo, hi));
     }
     return mins;
@@ -6775,10 +6830,10 @@ function tpSpreadMinutes(a, b, count, avoidSet = null) {
   for (let i = 0; i < n; i += 1) {
     let pick = null;
     for (let attempt = 0; attempt < 18; attempt += 1) {
-      const candidate = tpRandIn(a, b);
+      const candidate = tpRandIn(loA, hiB);
       if (!mins.includes(candidate) && (!avoidSet || !avoidSet.has(candidate))) { pick = candidate; break; }
     }
-    if (pick === null) pick = tpRandIn(a, b);
+    if (pick === null) pick = tpRandIn(loA, hiB);
     mins.push(pick);
   }
   return mins.sort((x, y) => x - y);
@@ -7188,13 +7243,106 @@ function tpSyncFromRules() {
   tpState.viewMode = tpHasTodayDivergence() ? 'today' : 'unified';
   renderTodayPlan();
 }
+function tpRulePreviewDotsFor(r) {
+  const rng = tpParseRange(r);
+  if (!rng) return [];
+  const cnt = Math.max(1, Math.min(50, Number(r.count) || 1));
+  const key = r.from + '-' + r.to + '#' + cnt;
+  let mins = tpState.rulePreviewCache.get(key);
+  if (!mins || mins.length !== cnt) {
+    mins = tpSpreadMinutes(rng[0], rng[1], cnt);
+    tpState.rulePreviewCache.set(key, mins);
+  }
+  return mins.map((m, i) => ({
+    id: 'prev_' + r.id + '_' + i,
+    groupId: r.groupId,
+    isPreview: true,
+    mode: 'random',
+    from: r.from,
+    to: r.to,
+    timeHm: tpToHm(m),
+    startAt: tpMinToMs(tpState.day || localToday(), m),
+    count: 1,
+    sent: 0,
+    status: 'pending',
+  }));
+}
+function tpRenderLoupe() {
+  const el = $('#tpLoupe');
+  if (!el) return;
+  const l = tpState.loupe;
+  if (!l || !l.point) { el.hidden = true; el.innerHTML = ''; return; }
+  const curMin = tpPointMin(l.point);
+  const winA = Math.max(0, Math.min(1440 - 60, l.centerMin - 30));
+  const winB = winA + 60;
+  const pct = (m) => ((m - winA) / 60) * 100;
+  el.style.left = Math.max(16, Math.min(84, Number(l.leftPct) || 50)).toFixed(1) + '%';
+  el.hidden = false;
+
+  let ticks = '';
+  for (let m = Math.ceil(winA / 5) * 5; m <= winB; m += 5) {
+    const major = m % 15 === 0;
+    const p = pct(m);
+    ticks += '<div class="tp-loupe-tick ' + (major ? 'is-major' : 'is-minor') + '" style="left:' + p.toFixed(1) + '%"></div>';
+    if (major && p >= 10 && p <= 90) {
+      ticks += '<span class="tp-loupe-lbl" style="left:' + p.toFixed(1) + '%">' + tpToHm(m) + '</span>';
+    }
+  }
+  let dots = '';
+  (l.neighbors || []).forEach((pt) => {
+    const pm = tpPointMin(pt);
+    if (pm < winA || pm > winB) return;
+    const isCur = pt.id === l.point.id;
+    dots += '<div class="tp-loupe-dot' + (isCur ? ' is-cur' : '') + '" style="left:' + pct(pm).toFixed(1) + '%"></div>';
+  });
+  el.innerHTML = '<div class="tp-loupe-head"><span>精细微调放大镜（1分钟精度）</span><span class="tp-loupe-time">' + esc(tpToHm(curMin)) + '</span></div>'
+    + '<div class="tp-loupe-track">' + ticks + dots + '</div>';
+}
 function tpRenderDraftPopover() {
   const pop = $('#tpDraftPopover');
   if (!pop) return;
   const d = tpState.draftBrush;
-  if (!d) {
+  const bp = tpState.bandPopover;
+  if (!d && !bp) {
     pop.hidden = true;
     pop.innerHTML = '';
+    return;
+  }
+  if (bp) {
+    const pts = tpActivePoints();
+    const groupPts = pts.filter((x) => tpGroupKey(x) === bp.bandKey);
+    const rep = groupPts[0];
+    const rng = tpParseRange(rep);
+    if (!rep || !rng) { tpState.bandPopover = null; pop.hidden = true; pop.innerHTML = ''; return; }
+    const totalCnt = groupPts.reduce((n, x) => n + (Number(x.count) || 1), 0);
+    const leftPct = Math.max(18, Math.min(82, Number(bp.anchorPct) || 50));
+    const zoomedOn = !!(tpState.lockedZoom && tpState.lockedZoom.label === (rep.from + '–' + rep.to));
+    const canReroll = !rep.isRuleOnly && groupPts.some((x) => x.status === 'pending');
+    const canDel = !rep.isRuleOnly ? groupPts.every((x) => x.status !== 'done' && x.status !== 'running' && x.status !== 'aborted') : ($$('#schedulePoints .schedrow').length > 1);
+    pop.style.left = leftPct.toFixed(1) + '%';
+    pop.hidden = false;
+    pop.innerHTML = '<div class="tp-draft-head">'
+      + '<span class="tp-draft-title">编辑该时段</span>'
+      + '<span class="tp-draft-range">' + esc(spanDurationText(rep.from, rep.to)) + '</span>'
+      + '</div>'
+      + '<div class="tp-draft-cnt" style="gap:6px">'
+      + '<input id="tpBandPopFrom" type="time" value="' + esc(rep.from) + '" style="flex:1;padding:4px 7px;font-size:12px">'
+      + '<span class="muted">至</span>'
+      + '<input id="tpBandPopTo" type="time" value="' + esc(rep.to) + '" style="flex:1;padding:4px 7px;font-size:12px">'
+      + '</div>'
+      + '<div class="tp-draft-cnt">'
+      + '<label>发送次数</label>'
+      + '<div class="sched-stepper">'
+      + '<button class="sched-step-btn" type="button" id="tpBandPopDec"' + (totalCnt <= 1 ? ' disabled' : '') + '>−</button>'
+      + '<input type="number" min="1" max="50" value="' + totalCnt + '" readonly>'
+      + '<span class="sched-step-unit">次</span>'
+      + '<button class="sched-step-btn" type="button" id="tpBandPopInc"' + (totalCnt >= 50 ? ' disabled' : '') + '>+</button>'
+      + '</div></div>'
+      + '<div class="tp-draft-foot">'
+      + (canReroll ? '<button class="btn soft sm" type="button" id="tpBandPopReroll">重随时间</button>' : '')
+      + '<button class="btn ghost sm" type="button" id="tpBandPopZoom">' + (zoomedOn ? '退出放大' : '放大微调') + '</button>'
+      + (canDel ? '<button class="btn danger sm" type="button" id="tpBandPopDel">删除</button>' : '')
+      + '</div>';
     return;
   }
   const leftPct = Math.max(18, Math.min(82, Number(d.anchorPct) || 50));
@@ -7230,19 +7378,17 @@ function tpRenderTimelineOnly() {
   if (!box || !track || !ruler) return;
   const view = tpView();
   const span = view.end - view.start;
-  const isZoomed = span < 1440;
+  const isZoomed = span < 1439;
   const factor = (1440 / span).toFixed(1).replace(/\.0$/, '');
   const pctOf = (m) => ((m - view.start) / span) * 100;
   box.classList.toggle('is-zoomed', isZoomed);
 
   const pts = tpActivePoints();
   if (zoomStatus) {
-    if (tpState.dragZoom) {
-      zoomStatus.innerHTML = '<span class="pill blue">局部放大 ' + factor + '× · ' + tpToHm(view.start) + '–' + tpToHm(view.end) + '</span><span>精确拖动圆点（松手恢复全天）</span>';
-    } else if (tpState.lockedZoom) {
-      zoomStatus.innerHTML = '<span class="pill blue">已放大 ' + factor + '× · ' + tpToHm(view.start) + '–' + tpToHm(view.end) + '</span><button type="button" class="tp-zoom-btn" id="tpResetZoom">返回全天 24h</button>';
+    if (isZoomed) {
+      zoomStatus.innerHTML = '<span class="pill blue">局部缩放 ' + factor + '× · ' + tpToHm(view.start) + '–' + tpToHm(view.end) + '</span><button type="button" class="tp-zoom-btn" id="tpResetZoom">返回全天 24h</button>';
     } else {
-      zoomStatus.innerHTML = '<span class="pill">全天 00:00–24:00</span><span>在空白处滑动选区间后设次数；拖圆点自动放大，拖区间边调整范围（互不重叠）</span>';
+      zoomStatus.innerHTML = '<span class="pill">全天 00:00–24:00</span><span>滚轮 / 双击蓝块可丝滑缩放；拖动蓝块平移、单击编辑，拖圆点呼出 1 分钟精度放大镜</span>';
     }
   }
 
@@ -7310,34 +7456,27 @@ function tpRenderTimelineOnly() {
     nowHtml = '<div class="tp-now" style="left:' + pctOf(nowM).toFixed(2) + '%"><span class="tp-now-tag">' + tpToHm(nowM) + ' 现在</span></div>';
   }
 
-  const visibleHandles = pts
-    .filter((p) => !(p.isRuleOnly && p.mode === 'random'))
+  const handlePts = [];
+  pts.forEach((p) => {
+    if (p.isRuleOnly && p.mode === 'random') handlePts.push(...tpRulePreviewDotsFor(p));
+    else handlePts.push(p);
+  });
+  const visibleHandles = handlePts
     .map((p) => ({ p, m: tpPointMin(p) }))
     .filter((x) => x.m >= view.start && x.m <= view.end)
     .map((x) => ({ ...x, pct: pctOf(x.m) }))
     .sort((a, b) => a.pct - b.pct);
 
-  let lastL0 = -99;
-  let lastL1 = -99;
+  let lastBubblePct = -99;
   let handlesHtml = '';
   visibleHandles.forEach(({ p, m, pct }) => {
-    let stagger = false;
-    if (p.status !== 'skipped') {
-      if (pct - lastL0 >= 6.8) {
-        lastL0 = pct;
-      } else if (pct - lastL1 >= 6.8) {
-        stagger = true;
-        lastL1 = pct;
-      } else {
-        stagger = (pct - lastL1) > (pct - lastL0);
-        if (stagger) lastL1 = pct; else lastL0 = pct;
-      }
-    }
-    const isPending = p.status === 'pending';
-    const late = p.isRuleOnly ? null : tpLateInfo(p);
+    const showSparseBubble = isZoomed && !tpState.loupe && p.status !== 'skipped' && (pct - lastBubblePct >= 7.5);
+    if (showSparseBubble) lastBubblePct = pct;
+    const isPending = p.status === 'pending' && !p.isPreview;
+    const late = (p.isRuleOnly || p.isPreview) ? null : tpLateInfo(p);
     const cls = [
       'tp-handle',
-      isPending ? 'is-pending' : 'is-locked',
+      p.isPreview ? 'is-preview' : (isPending ? 'is-pending' : 'is-locked'),
       'is-' + (p.status || 'pending'),
       p.manual || p.origin === 'temp' ? 'is-manual' : '',
       late ? ('is-late-' + (late.cls === 'is-bad' ? 'bad' : 'warn')) : '',
@@ -7346,14 +7485,15 @@ function tpRenderTimelineOnly() {
     ].filter(Boolean).join(' ');
     const rng = tpParseRange(p);
     const outHint = (p.id === tpState.draggingId && rng && (m < rng[0] || m > rng[1])) ? ' · 区间外' : '';
-    const bubbleText = (p.timeHm || p.time) + outHint;
+    const bubbleText = (p.timeHm || p.time) + outHint + (p.isPreview ? ' 预览' : '');
     handlesHtml += '<div class="' + cls + '" data-tp-handle="' + esc(p.id) + '" tabindex="' + (isPending ? '0' : '-1')
       + '" role="slider" aria-label="' + esc(bubbleText + ' ' + p.count + '次') + '" aria-valuemin="0" aria-valuemax="1439" aria-valuenow="' + m + '" style="left:' + pct.toFixed(2) + '%">'
-      + (p.status !== 'skipped' ? '<span class="tp-bubble' + (stagger ? ' is-stagger' : '') + '" data-tp-bubble="' + esc(p.id) + '">' + esc(bubbleText) + '</span>' : '')
+      + (p.status !== 'skipped' ? '<span class="tp-bubble' + (showSparseBubble ? ' is-shown' : '') + '" data-tp-bubble="' + esc(p.id) + '">' + esc(bubbleText) + '</span>' : '')
       + '<span class="tp-knob"></span></div>';
   });
 
   track.innerHTML = gridHtml + bandsHtml + nowHtml + handlesHtml;
+  tpRenderLoupe();
   tpRenderDraftPopover();
 }
 function tpUpdateDragDom(p) {
@@ -7599,12 +7739,12 @@ function renderTodayPlan() {
       + '</div></div>'
       + '<div class="tp-timeline-box" id="tpTimelineBox">'
       + '<div class="tp-zoom-bar"><div class="tp-zoom-status" id="tpZoomStatus"></div></div>'
-      + '<div class="tp-track-wrap"><div class="tp-track" id="tpTrack"></div><div class="tp-draft-pop" id="tpDraftPopover" hidden></div></div>'
+      + '<div class="tp-track-wrap"><div class="tp-loupe" id="tpLoupe" hidden></div><div class="tp-track" id="tpTrack"></div><div class="tp-draft-pop" id="tpDraftPopover" hidden></div></div>'
       + '<div class="tp-ruler" id="tpRuler"></div>'
       + '<div class="tp-controls">'
       + '<div class="tp-legend">'
       + '<span><i class="tp-dot" style="background:var(--ok)"></i>已发</span>'
-      + '<span><i class="tp-dot" style="background:var(--acc)"></i>随机/待发时刻（空白处滑动选区间 · 拖圆点自动放大）</span>'
+      + '<span><i class="tp-dot" style="background:var(--acc)"></i>随机/待发（悬停看时刻 · 拖圆点呼出放大镜）</span>'
       + '<span><i class="tp-dot" style="background:#8b7dff"></i>手调/临时</span>'
       + '</div>'
       + '<div class="tp-toggles">'
@@ -7751,7 +7891,105 @@ function bindTodayPlanTimeline() {
   const pop = $('#tpDraftPopover');
   if (pop && !pop.dataset.bound) {
     pop.dataset.bound = '1';
+    const adjustBandCount = (delta) => {
+      const bp = tpState.bandPopover;
+      if (!bp) return;
+      const pts = tpActivePoints();
+      const groupPts = pts.filter((x) => tpGroupKey(x) === bp.bandKey);
+      const rep = groupPts[0];
+      if (!rep) return;
+      if (rep.ruleIdx != null) {
+        const row = $('#schedulePoints .schedrow[data-rule-idx="' + rep.ruleIdx + '"]');
+        const inp = row ? row.querySelector('[data-sk="count"]') : null;
+        if (inp) {
+          const next = Math.min(50, Math.max(1, (Number(inp.value) || 1) + delta));
+          inp.value = String(next);
+          updateScheduleHint();
+          setConfigDirty(true);
+          tpSyncFromRules();
+          return;
+        }
+      }
+      const rng = tpParseRange(rep);
+      if (!rng) return;
+      if (delta > 0 && groupPts.length < 50) {
+        const avoid = new Set(groupPts.map((x) => tpPointMin(x)));
+        const m = tpSpreadMinutes(rng[0], rng[1], 1, avoid)[0];
+        tpState.points.push({
+          id: bp.bandKey + '_' + groupPts.length + '_' + (tpState.nextSeq++),
+          groupId: bp.bandKey,
+          mode: 'random',
+          spread: true,
+          origin: rep.origin || 'temp',
+          manual: false,
+          from: rep.from,
+          to: rep.to,
+          timeHm: tpToHm(m),
+          startAt: tpMinToMs(tpState.day, m),
+          count: 1,
+          sent: 0,
+          status: 'pending',
+        });
+      } else if (delta < 0 && groupPts.length > 1) {
+        const drop = [...groupPts].reverse().find((x) => x.status === 'pending');
+        if (!drop) { toast('已完成点位不可删减', 'warn'); return; }
+        tpState.points = tpState.points.filter((x) => x.id !== drop.id);
+      }
+      tpState.dirty = true;
+      renderTodayPlan();
+    };
     pop.addEventListener('click', (e) => {
+      if (tpState.bandPopover) {
+        const bp = tpState.bandPopover;
+        const pts = tpActivePoints();
+        const groupPts = pts.filter((x) => tpGroupKey(x) === bp.bandKey);
+        const rep = groupPts[0];
+        if (!rep) { tpState.bandPopover = null; tpRenderDraftPopover(); return; }
+        if (e.target.closest('#tpBandPopDec')) { adjustBandCount(-1); return; }
+        if (e.target.closest('#tpBandPopInc')) { adjustBandCount(1); return; }
+        if (e.target.closest('#tpBandPopReroll')) {
+          const targets = tpState.points.filter((x) => x.status === 'pending' && tpGroupKey(x) === bp.bandKey);
+          const rng = tpParseRange(rep);
+          if (targets.length && rng) {
+            const mins = tpSpreadMinutes(rng[0], rng[1], targets.length);
+            targets.sort((a, b) => tpPointMin(a) - tpPointMin(b)).forEach((x, idx) => {
+              const m = mins[idx] ?? tpRandIn(rng[0], rng[1]);
+              x.timeHm = tpToHm(m);
+              x.startAt = tpMinToMs(tpState.day, m);
+              x.manual = false;
+            });
+            tpState.dirty = true;
+            renderTodayPlan();
+            toast('已重随该时段 ' + targets.length + ' 个时刻', 'ok');
+          }
+          return;
+        }
+        if (e.target.closest('#tpBandPopZoom')) {
+          const nextZ = tpLockedZoomForRange(rep.from, rep.to);
+          const target = (tpState.lockedZoom && tpState.lockedZoom.label === nextZ.label) ? null : nextZ;
+          tpState.bandPopover = null;
+          tpAnimateZoomTo(target);
+          return;
+        }
+        if (e.target.closest('#tpBandPopDel')) {
+          if (rep.ruleIdx != null) {
+            if ($$('#schedulePoints .schedrow').length <= 1) { toast('至少保留一个触发点', 'bad'); return; }
+            const row = $('#schedulePoints .schedrow[data-rule-idx="' + rep.ruleIdx + '"]');
+            if (row) row.remove();
+            tpState.bandPopover = null;
+            setConfigDirty(true);
+            updateScheduleHint();
+            tpSyncFromRules();
+          } else {
+            tpState.points = tpState.points.filter((x) => tpGroupKey(x) !== bp.bandKey);
+            tpState.bandPopover = null;
+            tpState.dirty = true;
+            renderTodayPlan();
+          }
+          return;
+        }
+        return;
+      }
       if (!tpState.draftBrush) return;
       const qBtn = e.target.closest('[data-draft-q]');
       if (qBtn) {
@@ -7779,6 +8017,31 @@ function bindTodayPlanTimeline() {
         tpConfirmDraftBrush(inp ? inp.value : tpState.draftBrush.count);
       }
     });
+    pop.addEventListener('change', (e) => {
+      if (!tpState.bandPopover) return;
+      if (e.target.id !== 'tpBandPopFrom' && e.target.id !== 'tpBandPopTo') return;
+      const bp = tpState.bandPopover;
+      const pts = tpActivePoints();
+      const groupPts = pts.filter((x) => tpGroupKey(x) === bp.bandKey);
+      const rep = groupPts[0];
+      const rng = tpParseRange(rep);
+      if (!rep || !rng) return;
+      const [boundL, boundR] = tpFreeBoundsAt(Math.round((rng[0] + rng[1]) / 2), bp.bandKey, 5);
+      const nextA = e.target.id === 'tpBandPopFrom' ? hhmmMin(e.target.value) : rng[0];
+      const nextB = e.target.id === 'tpBandPopTo' ? hhmmMin(e.target.value) : rng[1];
+      if (nextA === null || nextB === null || nextB - nextA < 20) {
+        toast('结束时间需至少晚于开始时间 20 分钟', 'warn');
+        tpRenderDraftPopover();
+        return;
+      }
+      if (nextA < boundL || nextB > boundR) {
+        toast('与其他时段重叠（需保留至少 5 分钟间隔）', 'warn');
+        tpRenderDraftPopover();
+        return;
+      }
+      applyBandRange(groupPts, nextA, nextB);
+      updateScheduleHint();
+    });
     pop.addEventListener('input', (e) => {
       if (!tpState.draftBrush || e.target.id !== 'tpDraftCount') return;
       const val = Number(e.target.value);
@@ -7790,15 +8053,18 @@ function bindTodayPlanTimeline() {
       }
     });
     pop.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && (tpState.draftBrush || tpState.bandPopover)) {
+        e.preventDefault();
+        tpState.draftBrush = null;
+        tpState.bandPopover = null;
+        tpRenderTimelineOnly();
+        return;
+      }
       if (!tpState.draftBrush) return;
       if (e.key === 'Enter') {
         e.preventDefault();
         const inp = pop.querySelector('#tpDraftCount');
         tpConfirmDraftBrush(inp ? inp.value : tpState.draftBrush.count);
-      } else if (e.key === 'Escape') {
-        e.preventDefault();
-        tpState.draftBrush = null;
-        tpRenderTimelineOnly();
       }
     });
   }
@@ -7844,12 +8110,13 @@ function bindTodayPlanTimeline() {
     const edgeEl = !handle ? e.target.closest('[data-tp-edge]') : null;
     const bandEl = (!handle && !edgeEl) ? e.target.closest('[data-tp-band].is-movable') : null;
     const pts = tpActivePoints();
-    if (tpState.draftBrush) {
+    if (tpState.draftBrush || tpState.bandPopover) {
       tpState.draftBrush = null;
+      tpState.bandPopover = null;
       tpRenderDraftPopover();
     }
 
-    // 1) 拖动发送圆点 -> 自动局部放大区间，微调具体时刻
+    // 1) 拖动发送圆点 -> 呼出悬浮 1 分钟精细放大镜（主时间轴保持静止不跳动）
     if (handle) {
       const id = String(handle.dataset.tpHandle);
       const p = pts.find((x) => x.id === id);
@@ -7861,27 +8128,27 @@ function bindTodayPlanTimeline() {
         return;
       }
       e.preventDefault();
-      const startMin = tpPointMin(p);
+      const origMin = tpPointMin(p);
+      const startX = e.clientX;
+      const rect = track.getBoundingClientRect();
+      let moved = false;
       tpState.draggingId = id;
-      tpState.dragZoom = tpAnchoredZoom(p, startMin, tpView());
-      tpRenderTimelineOnly();
       $$('[data-tp-row], .schedrow').forEach((r) => {
         const match = (r.dataset.tpRow && r.dataset.tpRow === id) || (p.ruleIdx != null && r.dataset.ruleIdx === String(p.ruleIdx));
         r.classList.toggle('is-active', !!match);
       });
       track.setPointerCapture(e.pointerId);
-      let lastX = e.clientX;
-      let lastShift = e.shiftKey;
 
-      const applyX = (clientX, shiftKey) => {
+      const onMove = (ev) => {
+        if (tpState.draggingId !== id) return;
+        const dx = ev.clientX - startX;
+        if (!moved && Math.abs(dx) < 3) return;
+        moved = true;
         const view = tpView();
         const span = view.end - view.start;
-        const rect = track.getBoundingClientRect();
-        if (!rect.width) return;
-        const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-        const rawMin = view.start + ratio * span;
-        const snap5 = tpState.snap5 && !shiftKey;
-        const m = tpSnapMin(rawMin, p, snap5);
+        const pxPerMin = Math.max(4, rect.width ? (rect.width / span) : 4);
+        const snap5 = tpState.snap5 && !ev.shiftKey;
+        const m = tpSnapMin(origMin + dx / pxPerMin, p, snap5);
         const hm = tpToHm(m);
         if (p.timeHm !== hm) {
           p.timeHm = hm;
@@ -7892,37 +8159,24 @@ function bindTodayPlanTimeline() {
           else tpState.dirty = true;
           tpUpdateDragDom(p);
         }
-      };
-      const checkPan = (clientX) => {
-        if ((tpState.clampRange || p.spread) && tpParseRange(p)) { tpStopEdgePan(); return; }
-        const rect = track.getBoundingClientRect();
-        const ratio = rect.width ? (clientX - rect.left) / rect.width : 0.5;
-        const dir = ratio < 0.04 ? -1 : (ratio > 0.96 ? 1 : 0);
-        if (!dir) { tpStopEdgePan(); return; }
-        if (tpState.panTimer) return;
-        tpState.panTimer = setInterval(() => {
-          if (!tpState.dragZoom || tpState.draggingId !== id) { tpStopEdgePan(); return; }
-          const span = tpState.dragZoom.end - tpState.dragZoom.start;
-          const step = Math.max(4, Math.round(span * 0.03));
-          const nextStart = Math.max(0, Math.min(1440 - span, tpState.dragZoom.start + dir * step));
-          if (nextStart === tpState.dragZoom.start) return;
-          tpState.dragZoom = { start: nextStart, end: nextStart + span };
-          tpRenderTimelineOnly();
-          applyX(lastX, lastShift);
-        }, 45);
-      };
-      const onMove = (ev) => {
-        if (tpState.draggingId !== id) return;
-        lastX = ev.clientX;
-        lastShift = ev.shiftKey;
-        applyX(ev.clientX, ev.shiftKey);
-        checkPan(ev.clientX);
+        const rng = tpParseRange(p);
+        const neighbors = rng
+          ? pts.filter((x) => x.status !== 'skipped' && tpGroupKey(x) === tpGroupKey(p))
+          : pts.filter((x) => x.status !== 'skipped');
+        tpState.loupe = {
+          point: p,
+          centerMin: origMin,
+          leftPct: ((m - view.start) / span) * 100,
+          neighbors,
+        };
+        tpRenderLoupe();
       };
       const onEnd = (ev) => {
         if (tpState.draggingId !== id) return;
         tpStopEdgePan();
         tpState.draggingId = null;
         tpState.dragZoom = null;
+        tpState.loupe = null;
         try { track.releasePointerCapture(ev.pointerId); } catch (_) {}
         track.removeEventListener('pointermove', onMove);
         track.removeEventListener('pointerup', onEnd);
@@ -8030,10 +8284,11 @@ function bindTodayPlanTimeline() {
         if (moved) {
           updateScheduleHint();
         } else {
-          const lbl = rep.from + '–' + rep.to;
-          tpState.lockedZoom = (tpState.lockedZoom && tpState.lockedZoom.label === lbl)
+          const midMin = (origA + origB) / 2;
+          const anchorPct = ((midMin - view.start) / span) * 100;
+          tpState.bandPopover = (tpState.bandPopover && tpState.bandPopover.bandKey === bandKey)
             ? null
-            : tpLockedZoomForRange(rep.from, rep.to);
+            : { bandKey, anchorPct };
           renderTodayPlan();
         }
       };
@@ -8129,6 +8384,46 @@ function bindTodayPlanTimeline() {
     track.addEventListener('pointerup', onEnd);
     track.addEventListener('pointercancel', onEnd);
   });
+  track.addEventListener('dblclick', (e) => {
+    const bandEl = e.target.closest('[data-tp-band]');
+    if (!bandEl) return;
+    const bandKey = String(bandEl.dataset.tpBand || '');
+    const rep = tpActivePoints().find((x) => tpGroupKey(x) === bandKey);
+    const rng = tpParseRange(rep);
+    if (!rep || !rng) return;
+    tpState.bandPopover = null;
+    const nextZ = tpLockedZoomForRange(rep.from, rep.to);
+    const target = (tpState.lockedZoom && tpState.lockedZoom.label === nextZ.label) ? null : nextZ;
+    tpAnimateZoomTo(target);
+  });
+  track.addEventListener('wheel', (e) => {
+    if (Math.abs(e.deltaY) < 1 && Math.abs(e.deltaX) < 1) return;
+    e.preventDefault();
+    tpState.draftBrush = null;
+    tpState.bandPopover = null;
+    const cur = tpView();
+    const span = cur.end - cur.start;
+    const rect = track.getBoundingClientRect();
+    if (!rect.width) return;
+    if (Math.abs(e.deltaX) > Math.abs(e.deltaY) && span < 1439) {
+      const shift = (e.deltaX / rect.width) * span * 0.6;
+      const nextStart = Math.max(0, Math.min(1440 - span, cur.start + shift));
+      tpState.lockedZoom = { start: nextStart, end: nextStart + span };
+      tpRenderTimelineOnly();
+      return;
+    }
+    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const anchor = cur.start + ratio * span;
+    const factor = Math.exp(e.deltaY * 0.0022);
+    const nextSpan = Math.max(90, Math.min(1440, span * factor));
+    if (nextSpan >= 1438) {
+      tpState.lockedZoom = null;
+    } else {
+      const start = Math.max(0, Math.min(1440 - nextSpan, anchor - ratio * nextSpan));
+      tpState.lockedZoom = { start, end: start + nextSpan };
+    }
+    tpRenderTimelineOnly();
+  }, { passive: false });
   track.addEventListener('keydown', (e) => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
     const handle = e.target.closest('[data-tp-handle]');
@@ -8599,7 +8894,7 @@ function bindConfigActions() {
       renderTodayPlan();
       return;
     }
-    if (btn.id === 'tpResetZoom') { tpState.lockedZoom = null; tpRenderTimelineOnly(); return; }
+    if (btn.id === 'tpResetZoom') { tpState.bandPopover = null; tpAnimateZoomTo(null); return; }
     if (btn.dataset.tpSelect) {
       const id = btn.dataset.tpSelect;
       tpState.activeId = tpState.activeId === id ? null : id;
@@ -8609,8 +8904,9 @@ function bindConfigActions() {
     if (btn.dataset.tpZoomRange) {
       const parts = String(btn.dataset.tpZoomRange).split('-');
       const nextZ = tpLockedZoomForRange(parts[0] || '', parts[1] || '');
-      tpState.lockedZoom = (tpState.lockedZoom && tpState.lockedZoom.label === nextZ.label) ? null : nextZ;
-      renderTodayPlan();
+      const target = (tpState.lockedZoom && tpState.lockedZoom.label === nextZ.label) ? null : nextZ;
+      tpState.bandPopover = null;
+      tpAnimateZoomTo(target);
       return;
     }
     if (btn.dataset.tpRerollGroup) {
@@ -8721,9 +9017,10 @@ function bindConfigActions() {
       const p = tpActivePoints().find((x) => x.id === btn.dataset.tpZoom);
       if (!p) return;
       const nextZ = tpLockedZoomFor(p);
-      tpState.lockedZoom = (tpState.lockedZoom && tpState.lockedZoom.label === nextZ.label) ? null : nextZ;
+      const target = (tpState.lockedZoom && tpState.lockedZoom.label === nextZ.label) ? null : nextZ;
       tpState.activeId = p.id;
-      renderTodayPlan();
+      tpState.bandPopover = null;
+      tpAnimateZoomTo(target);
       return;
     }
     if (btn.dataset.tpShift) {
