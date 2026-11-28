@@ -642,6 +642,9 @@
   .tp-grid-line{position:absolute;top:0;bottom:0;width:1px;background:var(--line);opacity:.65;pointer-events:none}
   .tp-grid-line.is-minor{top:auto;height:10px;opacity:.35}
   .tp-band{position:absolute;top:6px;bottom:6px;border-radius:6px;border:1px solid rgba(91,140,255,.5);background:rgba(91,140,255,.16);pointer-events:none;overflow:visible}
+  .tp-band.is-movable{pointer-events:auto;cursor:grab;z-index:4}
+  .tp-band.is-movable:hover{border-color:rgba(91,140,255,.85);background:rgba(91,140,255,.22)}
+  .tp-band.is-movable:active{cursor:grabbing}
   .tp-band.is-active{background:rgba(91,140,255,.26);border-color:rgba(91,140,255,.9)}
   .tp-band.is-done{border-color:rgba(55,214,122,.4);background:rgba(55,214,122,.08)}
   .tp-band.is-draft{border:2px dashed var(--acc);background:rgba(91,140,255,.28);z-index:16}
@@ -7278,12 +7281,13 @@ function tpRenderTimelineOnly() {
     if (visB <= visA) return;
     const left = pctOf(visA);
     const width = ((visB - visA) / span) * 100;
-    const cls = b.done ? ' is-done' : (b.active ? ' is-active' : '');
+    const cls = (b.done ? ' is-done' : (b.active ? ' is-active' : '')) + (b.canResize ? ' is-movable' : '');
     const repId = b.pts[0] ? b.pts[0].id : '';
-    bandsHtml += '<div class="tp-band' + cls + '" data-tp-band="' + esc(b.key) + '" style="left:' + left.toFixed(2) + '%;width:' + width.toFixed(2) + '%">'
+    const bandLabel = width > 8 ? (esc(b.from + '–' + b.to) + ' · ' + b.totalCount + '次') : (width > 4 ? (b.totalCount + '次') : '');
+    bandsHtml += '<div class="tp-band' + cls + '" data-tp-band="' + esc(b.key) + '" data-tp-band-id="' + esc(repId) + '" style="left:' + left.toFixed(2) + '%;width:' + width.toFixed(2) + '%"' + (b.canResize ? ' title="拖动可整体移动时段，拖动左右边缘调整起止，点击可放大"' : '') + '>'
       + (b.canResize && b.a >= view.start ? '<span class="tp-band-edge is-left" data-tp-edge="left" data-tp-band-key="' + esc(b.key) + '" data-tp-band-id="' + esc(repId) + '" title="拖动调整区间开始时间"></span>' : '')
       + (b.canResize && b.b <= view.end ? '<span class="tp-band-edge is-right" data-tp-edge="right" data-tp-band-key="' + esc(b.key) + '" data-tp-band-id="' + esc(repId) + '" title="拖动调整区间结束时间"></span>' : '')
-      + (width > 8 ? '<span class="tp-band-label">' + esc(b.from + '–' + b.to) + ' · ' + b.totalCount + '次</span>' : '')
+      + (bandLabel ? '<span class="tp-band-label">' + bandLabel + '</span>' : '')
       + '</div>';
   });
 
@@ -7799,9 +7803,46 @@ function bindTodayPlanTimeline() {
     });
   }
 
+  const applyBandRange = (groupPts, nextA, nextB, shiftDelta = 0) => {
+    const hmA = tpToHm(nextA);
+    const hmB = tpToHm(nextB);
+    groupPts.forEach((p) => {
+      p.from = hmA;
+      p.to = hmB;
+      if (!p.isRuleOnly && p.status === 'pending') {
+        const curDot = tpPointMin(p);
+        if (shiftDelta !== 0) {
+          const shifted = Math.max(nextA, Math.min(nextB, curDot + shiftDelta));
+          p.timeHm = tpToHm(shifted);
+          p.startAt = tpMinToMs(tpState.day, shifted);
+        } else if (curDot < nextA || curDot > nextB) {
+          const rolled = tpRandIn(nextA, nextB);
+          p.timeHm = tpToHm(rolled);
+          p.startAt = tpMinToMs(tpState.day, rolled);
+          p.manual = false;
+        }
+        tpState.dirty = true;
+      }
+      if (p.ruleIdx != null) {
+        const row = $('#schedulePoints .schedrow[data-rule-idx="' + p.ruleIdx + '"]');
+        if (row) {
+          const inpF = row.querySelector('[data-sk="from"]');
+          const inpT = row.querySelector('[data-sk="to"]');
+          if (inpF) inpF.value = hmA;
+          if (inpT) inpT.value = hmB;
+          syncScheduleRow(row);
+        }
+        setConfigDirty(true);
+      }
+    });
+    tpRenderTimelineOnly();
+    tpRenderSummaryOnly();
+  };
+
   track.addEventListener('pointerdown', (e) => {
     const handle = e.target.closest('[data-tp-handle]');
     const edgeEl = !handle ? e.target.closest('[data-tp-edge]') : null;
+    const bandEl = (!handle && !edgeEl) ? e.target.closest('[data-tp-band].is-movable') : null;
     const pts = tpActivePoints();
     if (tpState.draftBrush) {
       tpState.draftBrush = null;
@@ -7927,33 +7968,7 @@ function bindTodayPlanTimeline() {
         const hmB = tpToHm(nextB);
         if (hmA === rep.from && hmB === rep.to) return;
         changed = true;
-        groupPts.forEach((p) => {
-          p.from = hmA;
-          p.to = hmB;
-          if (!p.isRuleOnly && p.status === 'pending') {
-            const curDot = tpPointMin(p);
-            if (curDot < nextA || curDot > nextB) {
-              const rolled = tpRandIn(nextA, nextB);
-              p.timeHm = tpToHm(rolled);
-              p.startAt = tpMinToMs(tpState.day, rolled);
-              p.manual = false;
-            }
-            tpState.dirty = true;
-          }
-          if (p.ruleIdx != null) {
-            const row = $('#schedulePoints .schedrow[data-rule-idx="' + p.ruleIdx + '"]');
-            if (row) {
-              const inpF = row.querySelector('[data-sk="from"]');
-              const inpT = row.querySelector('[data-sk="to"]');
-              if (inpF) inpF.value = hmA;
-              if (inpT) inpT.value = hmB;
-              syncScheduleRow(row);
-            }
-            setConfigDirty(true);
-          }
-        });
-        tpRenderTimelineOnly();
-        tpRenderSummaryOnly();
+        applyBandRange(groupPts, nextA, nextB);
       };
       const onEnd = (ev) => {
         try { track.releasePointerCapture(ev.pointerId); } catch (_) {}
@@ -7962,6 +7977,65 @@ function bindTodayPlanTimeline() {
         track.removeEventListener('pointercancel', onEnd);
         if (changed) updateScheduleHint();
         else renderTodayPlan();
+      };
+      track.addEventListener('pointermove', onMove);
+      track.addEventListener('pointerup', onEnd);
+      track.addEventListener('pointercancel', onEnd);
+      return;
+    }
+
+    // 2b) 拖动区间主体 -> 整体平移区间（保持时长与防重叠）；单击则放大/取消放大该区间
+    if (bandEl) {
+      const bandKey = String(bandEl.dataset.tpBand || '');
+      const id = String(bandEl.dataset.tpBandId || '');
+      const groupPts = pts.filter((x) => tpGroupKey(x) === bandKey);
+      const rep = groupPts[0] || pts.find((x) => x.id === id);
+      const rng = tpParseRange(rep);
+      if (!rep || !rng) return;
+      e.preventDefault();
+      tpState.activeId = rep.id;
+      const origA = rng[0];
+      const origB = rng[1];
+      const dur = origB - origA;
+      const midAnchor = Math.round((origA + origB) / 2);
+      const [boundL, boundR] = tpFreeBoundsAt(midAnchor, bandKey, 5);
+      const view = tpView();
+      const span = view.end - view.start;
+      const startX = e.clientX;
+      track.setPointerCapture(e.pointerId);
+      let moved = false;
+      let prevA = origA;
+
+      const onMove = (ev) => {
+        if (!moved && Math.abs(ev.clientX - startX) < 4) return;
+        moved = true;
+        const rect = track.getBoundingClientRect();
+        if (!rect.width) return;
+        const deltaRaw = ((ev.clientX - startX) / rect.width) * span;
+        const step = (ev.shiftKey || span <= 360) ? 5 : 15;
+        const snappedDelta = Math.round(deltaRaw / step) * step;
+        let nextA = Math.max(boundL, Math.min(boundR - dur, origA + snappedDelta));
+        nextA = Math.max(0, Math.min(1439 - dur, nextA));
+        const nextB = nextA + dur;
+        if (nextA === prevA) return;
+        const shiftDelta = nextA - prevA;
+        prevA = nextA;
+        applyBandRange(groupPts, nextA, nextB, shiftDelta);
+      };
+      const onEnd = (ev) => {
+        try { track.releasePointerCapture(ev.pointerId); } catch (_) {}
+        track.removeEventListener('pointermove', onMove);
+        track.removeEventListener('pointerup', onEnd);
+        track.removeEventListener('pointercancel', onEnd);
+        if (moved) {
+          updateScheduleHint();
+        } else {
+          const lbl = rep.from + '–' + rep.to;
+          tpState.lockedZoom = (tpState.lockedZoom && tpState.lockedZoom.label === lbl)
+            ? null
+            : tpLockedZoomForRange(rep.from, rep.to);
+          renderTodayPlan();
+        }
       };
       track.addEventListener('pointermove', onMove);
       track.addEventListener('pointerup', onEnd);
