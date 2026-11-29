@@ -534,7 +534,7 @@ async function apiAttempt(cfg, { dryRun = false } = {}) {
     return fail(error, 'rejected');
   } catch (e) {
     const message = e.code === 'session-login-required'
-      ? `抖音拒绝了「${cfg.accountName || cfg.accountLabel}」的搜索会话，请重新登录并保存会话`
+      ? `抖音要求「${cfg.accountName || cfg.accountLabel}」登录后才能搜索视频，请重新登录并保存会话${canFeedFallback ? '，或在「配置 → 视频来源」切换到「抖音默认推荐（纯 API）」' : ''}`
       : (e.message || '').split('\n')[0];
     repos.logEvent('api-send-error', { account: cfg.accountLabel, source, error: message, friend });
     if (e && e.code === 'no-fresh-candidate') {

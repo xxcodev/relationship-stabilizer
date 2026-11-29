@@ -41,6 +41,11 @@ function shouldAbortSendUrl(url) {
   return SEND_ABORT_RE.test(String(url || ''));
 }
 
+function isSendRequest(req) {
+  return req.method() === 'POST' && new URL(req.url()).hostname === 'imapi.douyin.com'
+    && shouldAbortSendUrl(req.url()) && ['xhr', 'fetch'].includes(req.resourceType());
+}
+
 // Optional capture for the pure-API experiment (docs/api-poc.md). Off unless POC_CAPTURE_DIR is set.
 const POC_CAPTURE_DIR = process.env.POC_CAPTURE_DIR || null;
 const POC_ABORT_SEND = process.env.POC_ABORT_SEND === '1';
@@ -73,7 +78,7 @@ function pocWire(ctx, page) {
       bodyB64,
     };
     pocCap('request', item);
-    if (/imapi\.douyin\.com\/v1\/message\/send/.test(req.url())) pocLastSend = item;
+    if (bodyB64 && isSendRequest(req)) pocLastSend = item;
     if (/imapi\.douyin\.com\/v2\/conversation\/create/.test(req.url())) pocLastCreate = item;
   });
   ctx.on('response', async (res) => {
@@ -205,6 +210,48 @@ window.__dy = window.__dy || {
 true;
 `;
 
+const visibleFriendButtons = (p) => p.locator('[data-userid]:visible');
+
+async function openSharePanel(p) {
+  const heading = p.getByText('分享给朋友', { exact: true }).filter({ visible: true }).first();
+  const panel = p.getByText(/^(分享给朋友|复制链接)$/).filter({ visible: true }).first();
+  if (!(await panel.isVisible())) {
+    const trigger = p.locator('[data-e2e="video-player-share"]:visible').first();
+    await trigger.hover({ timeout: 2500 }).catch(() => {});
+    const openedOnHover = await panel.waitFor({ state: 'visible', timeout: 700 }).then(() => true, () => false);
+    if (!openedOnHover) await trigger.click({ timeout: 2500 }).catch(() => {});
+  }
+  return heading.waitFor({ state: 'visible', timeout: 6000 }).then(() => true, () => false);
+}
+
+async function shareRows(p) {
+  return visibleFriendButtons(p).evaluateAll((buttons) => buttons.map((button) => {
+    const name = button.parentElement?.querySelector('span')?.textContent?.trim() || '';
+    const rect = button.getBoundingClientRect();
+    return {
+      name,
+      userid: button.getAttribute('data-userid'),
+      x: Math.round(rect.x + rect.width / 2),
+      y: Math.round(rect.y + rect.height / 2),
+    };
+  }));
+}
+
+async function clickShareTarget(p, target, captureOnly) {
+  const button = p.locator(`[data-userid=${JSON.stringify(target.userid)}]:visible`);
+  const request = captureOnly && p.waitForRequest(
+    (req) => isSendRequest(req) && !!req.postDataBuffer()?.length,
+    { timeout: 10000 },
+  ).catch(() => null);
+  try {
+    await button.click({ timeout: 4000 });
+  } catch {
+    return 'share button unavailable';
+  }
+  if (request && !(await request)) return 'send request not captured';
+  return null;
+}
+
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://127.0.0.1');
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -279,42 +326,14 @@ const server = http.createServer(async (req, res) => {
         await tut.first().click({ timeout: 3000 }).catch(() => {});
         await p.waitForTimeout(900);
       }
-      const already = await p.evaluate(() => document.body.innerText.includes('分享给朋友'));
-      if (!already) {
-        const pt = await p.evaluate(() => {
-          const vis = [...document.querySelectorAll('[data-e2e="video-player-share"]')]
-            .map((e) => e.getBoundingClientRect())
-            .filter((r) => r.width > 0 && r.height > 0 && r.top >= 0 && r.top < window.innerHeight);
-          if (vis.length) {
-            const r = vis[0];
-            return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) };
-          }
-          return null;
-        });
-        if (pt) {
-          await p.mouse.move(pt.x - 4, pt.y, { steps: 8 });
-          await p.waitForTimeout(300);
-          await p.mouse.click(pt.x, pt.y);
-        }
-        await p.waitForTimeout(1600);
-      }
-      const rows = await p.evaluate(() => [...document.querySelectorAll('[data-userid]')].map((b) => {
-        const row = b.parentElement;
-        const sp = row ? row.querySelector('span') : null;
-        const r = b.getBoundingClientRect();
-        return {
-          name: sp ? (sp.textContent || '').trim() : '',
-          userid: b.getAttribute('data-userid'),
-          x: Math.round(r.x + r.width / 2),
-          y: Math.round(r.y + r.height / 2),
-        };
-      }));
-      const open = await p.evaluate(() => document.body.innerText.includes('分享给朋友'));
+      const open = await openSharePanel(p);
       if (!open) {
         const file = path.join(SHOT_DIR, `sharefail-${TAG}-${Date.now()}.png`);
         await p.screenshot({ path: file });
         return res.end(JSON.stringify({ ok: false, error: 'share panel did not open', shot: file }));
       }
+      await visibleFriendButtons(p).first().waitFor({ state: 'visible', timeout: 4000 }).catch(() => {});
+      const rows = await shareRows(p);
       return res.end(JSON.stringify({ ok: true, panelOpen: true, count: rows.length, rows }));
     }
     if (u.pathname === '/friends') {
@@ -328,22 +347,8 @@ const server = http.createServer(async (req, res) => {
       const wantedUid = String(userid || '').trim();
       const wantedName = String(name || '').trim();
       const p = await cur();
-      let rows = [];
-      for (let attempt = 0; attempt < 12; attempt++) {
-        rows = await p.evaluate(() => [...document.querySelectorAll('[data-userid]')].map((b) => {
-        const row = b.parentElement;
-        const sp = row ? row.querySelector('span') : null;
-        const r = b.getBoundingClientRect();
-        return {
-          name: sp ? (sp.textContent || '').trim() : '',
-          userid: b.getAttribute('data-userid'),
-          x: Math.round(r.x + r.width / 2),
-          y: Math.round(r.y + r.height / 2),
-        };
-      }));
-        if (rows.length) break;
-        await p.waitForTimeout(900);
-      }
+      await visibleFriendButtons(p).first().waitFor({ state: 'visible', timeout: 10000 }).catch(() => {});
+      const rows = await shareRows(p);
       let target = null;
       let match = '';
       if (wantedUid) {
@@ -378,8 +383,14 @@ const server = http.createServer(async (req, res) => {
       if (!confirm) {
         return res.end(JSON.stringify({ ok: true, dryRun: true, target, match }));
       }
-      await p.mouse.click(target.x, target.y);
-      await p.waitForTimeout(2500);
+      const captureOnly = !!POC_CAPTURE_DIR && POC_ABORT_SEND;
+      const error = await clickShareTarget(p, target, captureOnly);
+      if (error) {
+        const file = path.join(SHOT_DIR, `sharefail-${TAG}-${Date.now()}.png`);
+        await p.screenshot({ path: file }).catch(() => {});
+        return res.end(JSON.stringify({ ok: false, error, shot: file }));
+      }
+      if (!captureOnly) await p.waitForTimeout(2500);
       const text = (await p.innerText('body').catch(() => '')).replace(/\s+/g, ' ');
       const toast = text.match(/(分享成功|已分享|发送成功|已发送)/);
       const file = path.join(SHOT_DIR, `sent-${TAG}-${Date.now()}.png`);
@@ -509,4 +520,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { shouldAbortSendUrl, SEND_ABORT_RE };
+module.exports = { shouldAbortSendUrl, SEND_ABORT_RE, openSharePanel, clickShareTarget };

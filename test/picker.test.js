@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { chromium } = require('playwright-core');
 const { EXTRACT, OPEN_STEP, parse } = require('../src/picker');
+const { openSharePanel, clickShareTarget } = require('../src/browser-server');
 
 const FIXTURE = `<!doctype html><html><body style="margin:0;font:14px sans-serif">
   <div style="display:flex;gap:20px;padding:20px">
@@ -82,4 +83,47 @@ test('OPEN_STEP locates a card by its title prefix', async () => {
 test('OPEN_STEP gives up on a title that is not on the page', async () => {
   const miss = await page.evaluate(OPEN_STEP('根本不存在的标题'));
   assert.equal(miss, null);
+});
+
+test('export waits for the share panel to load and captures the delayed send request', async () => {
+  const sharePage = await browser.newPage();
+  try {
+    const sendUrl = 'https://imapi.douyin.com/v1/message/send';
+    let capturedBody;
+    await sharePage.route(sendUrl, async (route) => {
+      capturedBody = route.request().postData();
+      await route.abort();
+    });
+    await sharePage.goto(base);
+    await sharePage.setContent(`
+      <button data-e2e="video-player-share" id="trigger">分享</button>
+      <div id="panel" hidden>
+        <div>复制链接</div>
+        <div id="friends" hidden>
+          <div>分享给朋友</div>
+          <button data-userid="123" hidden>隐藏的按钮</button>
+          <button data-userid="123" id="share">分享给测试好友</button>
+        </div>
+      </div>
+      <script>
+        trigger.addEventListener('mouseenter', () => {
+          panel.hidden = false;
+          setTimeout(() => { friends.hidden = false; }, 1800);
+        }, { once: true });
+        trigger.addEventListener('click', () => { panel.hidden = true; });
+        share.addEventListener('click', () => {
+          setTimeout(() => fetch('${sendUrl}', { method: 'POST', body: 'fixture' }).catch(() => {}), 2600);
+        });
+      </script>
+    `);
+    assert.equal(await openSharePanel(sharePage), true);
+    const [error] = await Promise.all([
+      clickShareTarget(sharePage, { userid: '123' }, true),
+      sharePage.waitForEvent('requestfailed', { predicate: (req) => req.url() === sendUrl, timeout: 10000 }),
+    ]);
+    assert.equal(error, null);
+    assert.equal(capturedBody, 'fixture');
+  } finally {
+    await sharePage.close();
+  }
 });

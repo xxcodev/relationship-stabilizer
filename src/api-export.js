@@ -185,32 +185,29 @@ async function driveShare({ port, friend, keyword, logger }) {
   if (!opened) throw new Error('视频详情没有打开');
 
   let share = null;
-  for (let i = 0; i < 5; i++) {
-    share = await postJson(base, '/openshare');
+  for (let i = 0; i < 3; i++) {
+    share = await postJson(base, '/openshare', {}, 24000);
     if (share.ok) break;
-    await sleep(2000);
   }
-  const rows = (share && Array.isArray(share.rows)) ? share.rows : [];
+  if (!share?.ok) throw new Error('没有等到抖音分享面板加载完成，请重试保存会话');
+  const rows = Array.isArray(share.rows) ? share.rows : [];
+  const first = rows.find((r) => r && (r.name || r.userid));
+  if (!first) throw new Error('分享面板里没有可选好友，请先确认抖音里有可分享的好友');
   let chosenFriend = String(friend || '').trim();
   let chosenUid = '';
   if (!chosenFriend) {
-    const first = rows.find((r) => r && (r.name || r.userid));
-    if (!first) throw new Error('分享面板里没有可选好友，无法捕获发送模板（请先在抖音里至少有一位可分享好友）');
     chosenFriend = first.name || '';
     chosenUid = first.userid ? String(first.userid) : '';
   }
+  const send = () => postJson(base, '/send', { name: chosenFriend, userid: chosenUid, confirm: true }, 26000);
   log(logger, `点击好友「${chosenFriend || chosenUid}」（发送请求会被捕获并中断）`);
-  let sent = await postJson(base, '/send', { name: chosenFriend, userid: chosenUid, confirm: true });
-  if (sent && !sent.ok && friend && !chosenUid) {
-    const fallback = rows.find((r) => r && (r.name || r.userid));
-    if (fallback) {
-      chosenFriend = fallback.name || '';
-      chosenUid = fallback.userid ? String(fallback.userid) : '';
-      log(logger, `未在最近分享列表找到「${friend}」，改用「${chosenFriend || chosenUid}」捕获模板…`);
-      sent = await postJson(base, '/send', { name: chosenFriend, userid: chosenUid, confirm: true });
-    }
+  let sent = await send();
+  if (!sent.ok && friend && !chosenUid && ['friend not found', 'ambiguous name'].includes(sent.error)) {
+    chosenFriend = first.name || '';
+    chosenUid = first.userid ? String(first.userid) : '';
+    log(logger, `未能匹配好友「${friend}」，改用「${chosenFriend || chosenUid}」捕获模板…`);
+    sent = await send();
   }
-  await sleep(1500);
   return { sent, friends: rows, targetFriend: chosenFriend || chosenUid };
 }
 
@@ -403,11 +400,24 @@ async function exportSession({
 
     const drive = await driveShare({ port, friend: targetFriend, keyword: chosen.keyword, logger });
     await identify();
+    if (!drive.sent?.ok) {
+      const details = {
+        'share button unavailable': '好友的分享按钮已不可点击，请重试保存会话',
+        'send request not captured': '点击好友后没有收到抖音发送请求，请重试保存会话',
+        'friend not found': '分享面板里找不到可用于保存会话的好友',
+        'friend uid not found': '分享面板里找不到可用于保存会话的好友',
+        'ambiguous name': '分享面板里有多个相同昵称的好友，无法确认分享对象',
+        'ambiguous uid': '分享面板里有多个相同好友条目，无法确认分享对象',
+      };
+      const detail = details[drive.sent?.error] || '没有完成抖音分享操作，请重试保存会话';
+      log(logger, detail + (drive.sent?.shot ? `（截图：${path.basename(drive.sent.shot)}）` : ''));
+      throw new Error(detail);
+    }
 
     const bundleRes = await fetch(base + '/poc/bundle', { signal: AbortSignal.timeout(10000) });
     const bundle = await bundleRes.json();
     if (!bundle || !bundle.lastSend || !bundle.lastSend.bodyB64) {
-      throw new Error('没有捕获到发送请求（分享面板可能没有打开，或好友昵称不匹配）');
+      throw new Error('已点击分享，但没有保存到发送请求模板，请重试保存会话');
     }
     if (!Array.isArray(bundle.cookies) || !bundle.cookies.length) {
       throw new Error('没有捕获到 cookies');
