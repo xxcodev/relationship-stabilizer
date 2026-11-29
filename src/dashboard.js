@@ -1277,6 +1277,11 @@ function startServer({ host = env.dashboard.host, port = env.dashboard.port } = 
           res.setHeader('Content-Type', 'image/png');
           return res.end(image);
         }
+        if (u.pathname === '/api/login-workspace/export-screen' && req.method === 'GET') {
+          const image = await loginWorkspace.exportScreen(u.searchParams.get('id'));
+          res.setHeader('Content-Type', 'image/jpeg');
+          return res.end(image);
+        }
         if (req.method === 'POST') {
           const input = await readLoginRequest(req);
           if (u.pathname === '/api/login-workspace/start') {

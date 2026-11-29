@@ -1843,6 +1843,7 @@ html[data-theme="light"] .slow-panel .slow-friend-note{background:rgba(255,255,2
   .login-qr-box{display:grid;place-content:center;place-items:center;gap:10px;padding:16px;border:1px solid var(--line);border-radius:12px;text-align:center}
   .login-qr-box img{display:block;width:min(256px,100%);height:auto;padding:10px;background:#fff;border-radius:8px}
   .login-remote-frame{display:block;width:100%;height:clamp(240px,55dvh,580px);border:1px solid var(--line2);border-radius:10px;background:#151821}
+  .login-export-frame{display:block;width:100%;max-height:55dvh;object-fit:contain;border:1px solid var(--line2);border-radius:10px;background:#151821}
   .login-dialog-actions{display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:8px;border-top:1px solid var(--line)}
   @media (max-width:520px){
     .login-dialog-head,.login-dialog-body,.login-dialog-actions{padding:12px}
@@ -2953,6 +2954,9 @@ html[data-theme="light"] .slow-panel .slow-friend-note{background:rgba(255,255,2
       <p class="field-note" id="dockerLoginQrHint">请用抖音 App 扫码，随后回到此页保存会话。</p>
     </div>
     <iframe id="dockerLoginRemote" class="login-remote-frame" title="抖音远程验证画面" referrerpolicy="no-referrer" hidden></iframe>
+    <p id="dockerLoginExportHint" class="field-note" hidden>正在等待浏览器画面…</p>
+    <img id="dockerLoginExportFrame" class="login-export-frame" alt="保存会话时的浏览器画面" hidden>
+    <p id="dockerLoginNotice" class="field-note warn" hidden></p>
     <p id="dockerLoginAccount" class="field-note" hidden></p>
     <p id="dockerLoginConfirm" class="field-note warn" hidden>该账户还没有已验证的抖音 UID。请核对上方账号信息，确认后将把这个 UID 绑定到当前账户。</p>
   </div>
@@ -4991,6 +4995,38 @@ async function loadWorkspaceQr(workspace) {
   }
 }
 
+function clearWorkspaceExportFrame(workspace) {
+  if (workspace.exportFrameUrl) URL.revokeObjectURL(workspace.exportFrameUrl);
+  workspace.exportFrameUrl = '';
+  const image = $('#dockerLoginExportFrame');
+  image.hidden = true;
+  image.removeAttribute('src');
+  $('#dockerLoginExportHint').hidden = true;
+}
+
+async function loadWorkspaceExportFrame(workspace) {
+  if (!workspace.screenAvailable || workspace.exportFrameLoading) return;
+  workspace.exportFrameLoading = true;
+  try {
+    const response = await fetch('/api/login-workspace/export-screen?id=' + encodeURIComponent(workspace.id), {
+      cache: 'no-store', signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok || !response.headers.get('content-type')?.startsWith('image/jpeg')) return;
+    const blob = await response.blob();
+    if (loginWorkspace !== workspace || workspace.state !== 'exporting') return;
+    if (workspace.exportFrameUrl) URL.revokeObjectURL(workspace.exportFrameUrl);
+    workspace.exportFrameUrl = URL.createObjectURL(blob);
+    const image = $('#dockerLoginExportFrame');
+    image.src = workspace.exportFrameUrl;
+    image.hidden = false;
+    $('#dockerLoginExportHint').hidden = true;
+  } catch (e) {
+    // A navigation or browser shutdown can interrupt a frame. Keep the last image.
+  } finally {
+    workspace.exportFrameLoading = false;
+  }
+}
+
 function renderLoginWorkspace(workspace) {
   const messages = {
     starting: '正在启动抖音浏览器…',
@@ -4998,7 +5034,7 @@ function renderLoginWorkspace(workspace) {
     challenge: '请打开验证画面，完成抖音要求的验证。',
     'logged-in': '扫码成功，请核对账号并保存会话。',
     exporting: '已登录，正在准备发送会话…',
-    ready: '登录完成，发送会话已就绪。',
+    ready: '登录完成，发送会话已保存。',
     error: '登录工作区未完成。',
     cancelled: '登录工作区已关闭。',
   };
@@ -5009,14 +5045,24 @@ function renderLoginWorkspace(workspace) {
   const errorText = workspace.error || workspace.actionError || '';
   if (error.textContent !== errorText) error.textContent = errorText;
   error.hidden = !errorText;
+  const notice = $('#dockerLoginNotice');
+  notice.textContent = workspace.notice || '';
+  notice.hidden = !workspace.notice;
 
   const waiting = workspace.state === 'waiting';
   if (!waiting) clearWorkspaceQr(workspace);
   if (!workspace.qrUrl) $('#dockerLoginQrHint').textContent = '正在等待二维码。二维码未出现或已过期时，可打开验证画面。';
   const desktopUrl = workspaceDesktopUrl(workspace);
   const remoteShown = !!desktopUrl && workspace.showRemote;
+  const exporting = workspace.state === 'exporting';
+  const keepExportFrame = exporting || (workspace.state === 'error' && !!workspace.exportFrameUrl);
+  if (!keepExportFrame) clearWorkspaceExportFrame(workspace);
+  if (exporting) {
+    $('#dockerLoginExportHint').hidden = !!workspace.exportFrameUrl;
+    loadWorkspaceExportFrame(workspace);
+  }
   $('#dockerLoginQrBox').hidden = !waiting || remoteShown;
-  $('#dockerLoginDialog').dataset.remote = String(remoteShown);
+  $('#dockerLoginDialog').dataset.remote = String(remoteShown || keepExportFrame);
   const remote = $('#dockerLoginRemote');
   remote.hidden = !remoteShown;
   if (remoteShown && remote.getAttribute('src') !== desktopUrl) remote.src = desktopUrl;
@@ -5141,6 +5187,7 @@ async function closeLoginWorkspace() {
   }
   clearTimeout(workspace.timer);
   clearWorkspaceQr(workspace);
+  clearWorkspaceExportFrame(workspace);
   $('#dockerLoginRemote').removeAttribute('src');
   loginWorkspace = null;
   $('#dockerLoginDialog').close();
@@ -6482,10 +6529,10 @@ async function loadApiSession(account = apiSessionAccount()) {
       }
       : () => refreshApiSession(d);
     const hint = $('#apiLoginHint');
-    hint.hidden = !needsLogin;
+    hint.hidden = !needsLogin && !d.sourceWarning;
     hint.textContent = needsLogin
       ? (d.loginError ? d.loginError + '。' : '') + '请重新登录这个抖音账号，扫码后保存会话。'
-      : '';
+      : d.sourceWarning || '';
     const badge = $('#apiBadge');
     const savedLabel = d.dockerLogin ? '会话已保存' : '会话可用';
     badge.textContent = needsLogin ? '需要登录' : (valid ? savedLabel : (d.present ? '会话不可用' : '未导出'));

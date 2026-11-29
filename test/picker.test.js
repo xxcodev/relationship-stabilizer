@@ -96,6 +96,7 @@ test('export waits for the share panel to load and captures the delayed send req
     });
     await sharePage.goto(base);
     await sharePage.setContent(`
+      <button data-e2e="video-player-share" style="position:absolute;top:3000px">其他视频的分享按钮</button>
       <button data-e2e="video-player-share" id="trigger">分享</button>
       <div id="panel" hidden>
         <div>复制链接</div>

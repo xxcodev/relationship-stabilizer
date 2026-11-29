@@ -4,7 +4,7 @@ const os = require('os');
 const path = require('path');
 const test = require('node:test');
 const assert = require('node:assert');
-const { findFeedUrl, findSearchUrl, findFeedRequest, feedPathHints, isFeedRequestUrl, pickFeedHeaders, chooseExportFriend, normalizeSeedCookies } = require('../src/api-export');
+const { findFeedUrl, findSearchUrl, findFeedRequest, feedPathHints, isFeedRequestUrl, pickFeedHeaders, chooseExportFriend, normalizeSeedCookies, driveShare } = require('../src/api-export');
 
 test('findFeedUrl returns the last tab/feed request and ignores other endpoints', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dyf-capture-'));
@@ -101,4 +101,35 @@ test('shouldAbortSendUrl matches /v1/message/send with or without query params',
   assert.equal(shouldAbortSendUrl('https://imapi.douyin.com/v1/message/send?msToken=abc&a_bogus=xyz'), true);
   assert.equal(shouldAbortSendUrl('https://imapi.douyin.com/v2/conversation/create'), false);
   assert.equal(shouldAbortSendUrl('https://imapi.douyin.com/v1/message/send_receipt?x=1'), false);
+});
+
+test('Docker export rechecks login and uses recommendation for the template when search has no cards', async (t) => {
+  const setTimer = globalThis.setTimeout;
+  t.mock.method(globalThis, 'setTimeout', (fn, delay, ...args) => setTimer(fn, Math.min(delay, 5), ...args));
+  const navigations = [];
+  let checked = false;
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    const { pathname } = new URL(url);
+    const input = JSON.parse(options.body);
+    let result = { ok: true };
+    if (pathname === '/goto') navigations.push(input.url);
+    if (pathname === '/eval') {
+      result.out = navigations.at(-1).includes('/search/') ? [] : { x: 80, y: 120 };
+    }
+    if (pathname === '/openshare') {
+      assert.equal(checked, true);
+      assert.equal(navigations.at(-1), 'https://www.douyin.com/');
+      result.rows = [{ name: '测试好友', userid: '123' }];
+    }
+    if (pathname === '/send') assert.equal(input.userid, '123');
+    return { json: async () => result };
+  });
+  await assert.rejects(driveShare({ port: 4000, keyword: 'test', logger() {}, verifyIdentity() {
+    throw new Error('需要人工验证');
+  } }), /需要人工验证/);
+  navigations.length = 0;
+  const result = await driveShare({ port: 4000, keyword: 'test', logger() {}, verifyIdentity() { checked = true; } });
+  assert.deepEqual(navigations, ['https://www.douyin.com/', 'https://www.douyin.com/search/test', 'https://www.douyin.com/']);
+  assert.equal(result.hasSearchCards, false);
+  assert.equal(result.sent.ok, true);
 });

@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const http = require('node:http');
 const { setTimeout: delay } = require('node:timers/promises');
 const { test, before, after } = require('node:test');
 
@@ -146,6 +147,47 @@ test('an incomplete recommendation export keeps the prior saved bundle', async (
   assert.match(state.error, /推荐选片会话/);
   assert.equal(apiSession.load(acc.label).marker, 'old');
   assert.equal(fs.existsSync(path.join(dataDir, 'browser-profiles', workspace.id)), false);
+});
+
+test('login exposes export frames while saving and can save a recommendation-only session', async () => {
+  const frame = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
+  const server = http.createServer((req, res) => {
+    assert.equal(req.url, '/screen?format=jpeg');
+    res.writeHead(200, { 'Content-Type': 'image/jpeg' }).end(frame);
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const acc = makeAccount('recommend-only-export', 9340);
+  const uid = '9988';
+  repos.setAccountSetting(acc.id, boundKey, JSON.stringify(uid));
+  let resumeExport;
+  const pending = new Promise((resolve) => { resumeExport = resolve; });
+  const coordinator = makeCoordinator({ identityUid: uid, async exportSession({ onBrowserReady }) {
+    onBrowserReady(server.address().port);
+    await pending;
+    const session = makeSession(uid, acc.label, 'recommend-only');
+    session.searchUrl = null;
+    session.feedUrl = 'https://www.douyin.com/aweme/v1/web/tab/feed/?count=10';
+    return { session };
+  } });
+  try {
+    const workspace = coordinator.start({ label: acc.label });
+    await until(() => coordinator.status(workspace.id), (status) => status.state === 'logged-in');
+    await assert.rejects(coordinator.exportScreen(workspace.id), { statusCode: 404 });
+    await coordinator.finish(workspace.id);
+    await until(() => coordinator.status(workspace.id), (status) => status.screenAvailable);
+    assert.equal(coordinator.canView(workspace.id), false);
+    assert.deepEqual(await coordinator.exportScreen(workspace.id), frame);
+    resumeExport();
+    const state = await until(() => coordinator.status(workspace.id), (status) => status.state === 'ready');
+    assert.equal(state.screenAvailable, false);
+    assert.match(state.notice, /默认推荐/);
+    assert.equal(apiSession.load(acc.label).marker, 'recommend-only');
+    assert.match(coordinator.accountStatus(acc).sourceWarning, /默认推荐/);
+    await assert.rejects(coordinator.exportScreen(workspace.id), { statusCode: 404 });
+  } finally {
+    resumeExport();
+    server.close();
+  }
 });
 
 test('JSON import verifies the account, ignores untrusted profile pointers and preserves credentials on rejection', async () => {

@@ -69,6 +69,17 @@ function validUrl(value, validate) {
   }
 }
 
+function videoSource(acc) {
+  return acc.id != null
+    ? repos.getAccountSetting(acc.id, 'videoSource', 'pool')
+    : repos.getSetting('videoSource', 'pool');
+}
+
+function sourceWarning(acc, session) {
+  if (!session?.feedUrl || session.searchUrl || videoSource(acc) === 'recommend') return null;
+  return '本次没有取得视频池搜索会话。在「配置 → 视频来源」切换到「抖音默认推荐（纯 API）」即可使用推荐选片。';
+}
+
 function validateBundle(acc, session) {
   const status = apiSession.status(session, null);
   if (!status.valid || status.ageHours === null) throw problem('会话不完整或已过期，请重新导出', 400);
@@ -82,13 +93,8 @@ function validateBundle(acc, session) {
     || (session.feedUrl && !validUrl(session.feedUrl, (u) => webApi(u, /\/feed\/?$|recommend/i)))) {
     throw problem('会话包含无法识别的接口地址，请重新导出', 400);
   }
-  const source = acc.id != null
-    ? repos.getAccountSetting(acc.id, 'videoSource', 'pool')
-    : repos.getSetting('videoSource', 'pool');
-  const recommend = source === 'recommend';
-  if (recommend ? !session.feedUrl : !session.searchUrl) {
-    throw problem(recommend ? '未获得推荐选片会话，请重新导出' : '未获得搜索选片会话，请重新导出', 400);
-  }
+  if (!session.feedUrl && videoSource(acc) === 'recommend') throw problem('未获得推荐选片会话，请重新导出', 400);
+  if (!session.searchUrl && !session.feedUrl) throw problem('未获得搜索或推荐选片会话，请重新导出', 400);
   return status;
 }
 
@@ -187,10 +193,11 @@ function createDockerLogin({
   }
 
   function view(workspace) {
-    const { id, label, state, expiresAt, uid, nickname, requiresConfirmation, error } = workspace;
+    const { id, label, state, expiresAt, uid, nickname, requiresConfirmation, error, notice } = workspace;
     return {
-      ok: true, id, label, state, expiresAt, uid, nickname, requiresConfirmation, error,
+      ok: true, id, label, state, expiresAt, uid, nickname, requiresConfirmation, error, notice,
       qrAvailable: state === 'waiting',
+      screenAvailable: state === 'exporting' && !!workspace.exportPort,
       novncUrl: canView(id)
         ? '/login-desktop/' + id + '/vnc.html?autoconnect=1&resize=scale&path=login-desktop%2F' + id + '%2Fwebsockify'
         : null,
@@ -299,6 +306,20 @@ function createDockerLogin({
     return Buffer.from(await response.arrayBuffer());
   }
 
+  async function exportScreen(id) {
+    const workspace = lookup(id);
+    const port = workspace.exportPort;
+    if (workspace.state !== 'exporting' || !port) throw problem('保存会话的浏览器画面尚未就绪', 404);
+    const frame = await fetch(`http://127.0.0.1:${port}/screen?format=jpeg`, {
+      signal: AbortSignal.timeout(4500),
+    }).then((res) => res.ok && res.headers.get('content-type') === 'image/jpeg' ? res.arrayBuffer() : null)
+      .catch(() => null);
+    if (!frame || workspace.state !== 'exporting' || workspace.exportPort !== port) {
+      throw problem('保存会话的浏览器画面暂不可用', 404);
+    }
+    return Buffer.from(frame);
+  }
+
   async function finish(id, confirmUid) {
     const workspace = lookup(id);
     if (workspace.state === 'exporting' || workspace.state === 'ready') return view(workspace);
@@ -334,14 +355,19 @@ function createDockerLogin({
         const { session } = await exportSession({
           account: acc, profileDir: workspace.staging, friend: workspace.newAccount?.friend,
           expectedUid: uid, commit: false, seedExisting: false,
+          videoSource: videoSource(acc),
+          onBrowserReady: (port) => { workspace.exportPort = port; },
         });
+        workspace.exportPort = null;
         validateBundle(acc, session);
         if (closed) throw problem('登录服务正在停止');
         const currentUid = boundUid(acc);
         validateUid(acc, uid, currentUid || expectedUid, confirmUid);
+        const notice = sourceWarning(acc, session);
         fs.renameSync(workspace.staging, profile);
         if (workspace.newAccount) workspace.newAccount.nickname = identity.nickname;
         persist(acc, session, { uid, profileRef: workspace.id, newAccount: workspace.newAccount });
+        workspace.notice = notice;
         refreshJobs.delete(acc.label);
         workspace.state = 'ready';
         if (validProfileRef(old?.profileRef) && old.profileRef !== workspace.id) {
@@ -355,6 +381,7 @@ function createDockerLogin({
           if (apiSession.load(acc.label)?.profileRef !== workspace.id) fs.rmSync(profile, { recursive: true, force: true });
         }
       } finally {
+        workspace.exportPort = null;
         retire(workspace);
       }
     })().catch(() => {});
@@ -407,6 +434,7 @@ function createDockerLogin({
         if (!uid) throw Object.assign(new Error('无法确认原账号身份，请重新扫码并确认账号'), { code: 'NEEDS_LOGIN' });
         const { session } = await exportSession({
           account: acc, expectedUid: uid, profileDir: profileFor(acc, old), commit: false,
+          videoSource: videoSource(acc),
         });
         validateBundle(acc, session);
         if (closed) throw problem('登录服务正在停止');
@@ -438,6 +466,7 @@ function createDockerLogin({
     return {
       loginState: updating ? 'refreshing' : valid && !job?.needsLogin ? 'ready' : 'needs-login',
       loginError: job?.error || null,
+      sourceWarning: valid ? sourceWarning(acc, session) : null,
     };
   }
 
@@ -477,7 +506,7 @@ function createDockerLogin({
   }
 
   return {
-    start, status, qr, finish, cancel, canView, assertIdle, startRefresh, importSession, accountStatus,
+    start, status, qr, exportScreen, finish, cancel, canView, assertIdle, startRefresh, importSession, accountStatus,
     getRefreshJob: (label) => refreshJobs.get(label) || null,
     startTimer, stop, tick,
   };

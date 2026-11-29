@@ -128,8 +128,7 @@ const RECOMMEND_TAB_JS = `(() => {
   return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + Math.min(r.height / 2, 20)), text: norm(el.textContent) };
 })()`;
 
-async function driveShare({ port, friend, keyword, logger }) {
-  const base = `http://127.0.0.1:${port}`;
+async function openRecommendation(base, logger) {
   // Give the recommendation feed time to fire before navigating to search. The feed request
   // is captured into POC_CAPTURE_DIR and replayed later by the pure-HTTP recommendation source.
   log(logger, '预热推荐标签（等待 feed 请求）…');
@@ -151,6 +150,9 @@ async function driveShare({ port, friend, keyword, logger }) {
     await sleep(3000);
     await postJson(base, '/eval', { js: 'window.scrollBy(0, 600); true' }).catch(() => ({}));
   }
+}
+
+async function openSearchVideo(base, keyword, logger) {
   log(logger, `打开搜索页（关键词：${keyword}）`);
   await postJson(base, '/goto', { url: `https://www.douyin.com/search/${encodeURIComponent(keyword)}` });
 
@@ -159,9 +161,9 @@ async function driveShare({ port, friend, keyword, logger }) {
     await sleep(1600);
     const out = await postJson(base, '/eval', { js: EXTRACT });
     cards = out.out || [];
-    if (cards.length >= 3) break;
+    if (cards.length) break;
   }
-  if (!cards.length) throw new Error('搜索页没有加载出视频卡片（可能需要登录或触发了验证码）');
+  if (!cards.length) return { hasCards: false, opened: false };
   log(logger, `找到 ${cards.length} 个视频，打开第一个`);
   const title = (cards[0].txt || '').replace(/\s+/g, ' ').trim();
 
@@ -174,7 +176,7 @@ async function driveShare({ port, friend, keyword, logger }) {
       await postJson(base, '/click', { x: hit.out.x, y: hit.out.y });
       await sleep(3000);
       const state = await stateOf(base);
-      if (state && /modal_id=\d+/.test(state.url)) {
+      if (state && /(?:[?&]modal_id=|\/video\/)\d+/.test(state.url)) {
         opened = true;
         break;
       }
@@ -182,12 +184,25 @@ async function driveShare({ port, friend, keyword, logger }) {
       await postJson(base, '/eval', { js: 'window.scrollBy(0, 600); true' });
     }
   }
-  if (!opened) throw new Error('视频详情没有打开');
+  return { hasCards: true, opened };
+}
+
+async function driveShare({ port, friend, keyword, logger, verifyIdentity }) {
+  const base = `http://127.0.0.1:${port}`;
+  await openRecommendation(base, logger);
+  const search = keyword ? await openSearchVideo(base, keyword, logger) : { hasCards: false, opened: false };
+  if (!search.opened && keyword) {
+    const message = search.hasCards ? '搜索视频详情没有打开' : '抖音搜索页没有加载出视频';
+    if (!verifyIdentity) throw new Error(message);
+    await verifyIdentity();
+    log(logger, `${message}，改用首页推荐视频采集发送模板…`);
+    await openRecommendation(base, logger);
+  }
 
   let share = null;
   for (let i = 0; i < 3; i++) {
     share = await postJson(base, '/openshare', {}, 24000);
-    if (share.ok) break;
+    if (share?.ok) break;
   }
   if (!share?.ok) throw new Error('没有等到抖音分享面板加载完成，请重试保存会话');
   const rows = Array.isArray(share.rows) ? share.rows : [];
@@ -208,7 +223,7 @@ async function driveShare({ port, friend, keyword, logger }) {
     log(logger, `未能匹配好友「${friend}」，改用「${chosenFriend || chosenUid}」捕获模板…`);
     sent = await send();
   }
-  return { sent, friends: rows, targetFriend: chosenFriend || chosenUid };
+  return { sent, friends: rows, targetFriend: chosenFriend || chosenUid, hasSearchCards: search.hasCards };
 }
 
 function captureLines(captureDir) {
@@ -290,9 +305,10 @@ function pickFeedHeaders(headers = {}) {
   return out;
 }
 
-function pickKeyword(acc, keyword) {
+function pickKeyword(keyword, { allowNoPool = false } = {}) {
   if (keyword) return { keyword, pool: '' };
   const pool = repos.listPools().find((p) => p.enabled);
+  if (!pool && allowNoPool) return { keyword: '', pool: '' };
   if (!pool) throw new Error('没有启用的视频池');
   return { keyword: pool.keyword, pool: pool.name };
 }
@@ -341,7 +357,7 @@ function normalizeSeedCookies(cookies = []) {
  */
 async function exportSession({
   accountLabel = process.env.ACCOUNT || null, account, keyword, friend, logger, profileDir,
-  expectedUid, commit = true, seedExisting = true,
+  expectedUid, commit = true, seedExisting = true, onBrowserReady, videoSource = 'pool',
 } = {}) {
   if (process.env.DF_DOCKER === '1' && commit) {
     throw new Error('Docker 部署请通过 Web 面板刷新会话，以校验登录账号并协调浏览器使用');
@@ -366,7 +382,9 @@ async function exportSession({
     }
   }
 
-  const chosen = pickKeyword(acc, keyword);
+  const chosen = videoSource === 'recommend' && !commit && !keyword
+    ? { keyword: '', pool: '' }
+    : pickKeyword(keyword, { allowNoPool: !commit && !!expectedUid });
   const captureRoot = commit ? env.DATA_DIR : env.RUN_DIR;
   fs.mkdirSync(captureRoot, { recursive: true });
   const captureDir = fs.mkdtempSync(path.join(captureRoot, 'api-capture-'));
@@ -382,6 +400,7 @@ async function exportSession({
     log(logger, '启动临时浏览器…');
     browser = launchBrowser(profile, { port: commit ? acc.port : 0, browserEnv });
     const port = await browser.ready;
+    onBrowserReady?.(port);
     const base = `http://127.0.0.1:${port}`;
     const identify = async () => {
       if (!expectedUid) return;
@@ -398,7 +417,10 @@ async function exportSession({
     };
     await identify();
 
-    const drive = await driveShare({ port, friend: targetFriend, keyword: chosen.keyword, logger });
+    const drive = await driveShare({
+      port, friend: targetFriend, keyword: chosen.keyword, logger,
+      verifyIdentity: !commit && expectedUid ? identify : null,
+    });
     await identify();
     if (!drive.sent?.ok) {
       const details = {
@@ -422,11 +444,13 @@ async function exportSession({
     if (!Array.isArray(bundle.cookies) || !bundle.cookies.length) {
       throw new Error('没有捕获到 cookies');
     }
-    const searchUrl = findSearchUrl(captureDir);
-    if (!searchUrl) throw new Error('没有捕获到搜索请求（只读 API 将不可用）');
+    const searchUrl = drive.hasSearchCards ? findSearchUrl(captureDir) : null;
     const feedRequest = findFeedRequest(captureDir);
     const oldFeed = commit ? prevSession : null;
     const feedUrl = (feedRequest && feedRequest.url) || oldFeed?.feedUrl || null;
+    if (!searchUrl && (commit || !feedUrl)) {
+      throw new Error('没有取得可用的搜索或推荐选片会话，请重试保存会话');
+    }
     const feedHeaders = feedRequest
       ? pickFeedHeaders(feedRequest.headers)
       : (oldFeed?.feedHeaders || {});

@@ -437,6 +437,11 @@ async function apiAttempt(cfg, { dryRun = false } = {}) {
   const enabledPools = apiOnly ? [] : cfg.pools.filter((p) => p.enabled);
   const canFeedFallback = !!(session && session.feedUrl);
   if (!apiOnly && !enabledPools.length && !canFeedFallback) return null;
+  if (!apiOnly && enabledPools.length && !session.searchUrl) {
+    return fail(canFeedFallback
+      ? '当前会话只有推荐选片，请在「配置 → 视频来源」切换到「抖音默认推荐（纯 API）」'
+      : '当前会话缺少视频池搜索，请重新登录并保存会话', 'session-search-unavailable');
+  }
   let pool = enabledPools.length ? enabledPools[Math.floor(Math.random() * enabledPools.length)] : null;
   try {
     const history = recentVideoHistory(cfg.accountId);

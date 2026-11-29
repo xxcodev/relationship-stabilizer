@@ -216,7 +216,14 @@ async function openSharePanel(p) {
   const heading = p.getByText('分享给朋友', { exact: true }).filter({ visible: true }).first();
   const panel = p.getByText(/^(分享给朋友|复制链接)$/).filter({ visible: true }).first();
   if (!(await panel.isVisible())) {
-    const trigger = p.locator('[data-e2e="video-player-share"]:visible').first();
+    const buttons = p.locator('[data-e2e="video-player-share"]:visible');
+    const inViewport = await buttons.evaluateAll((items) => items.findIndex((item) => {
+      const { x, y, width, height } = item.getBoundingClientRect();
+      const centerX = x + width / 2;
+      const centerY = y + height / 2;
+      return centerX >= 0 && centerX < window.innerWidth && centerY >= 0 && centerY < window.innerHeight;
+    }));
+    const trigger = buttons.nth(Math.max(0, inViewport));
     await trigger.hover({ timeout: 2500 }).catch(() => {});
     const openedOnHover = await panel.waitFor({ state: 'visible', timeout: 700 }).then(() => true, () => false);
     if (!openedOnHover) await trigger.click({ timeout: 2500 }).catch(() => {});
@@ -399,8 +406,9 @@ const server = http.createServer(async (req, res) => {
     }
     if (u.pathname === '/screen') {
       const p = await cur();
-      const buf = await p.screenshot({ type: 'png' });
-      res.setHeader('Content-Type', 'image/png');
+      const jpeg = u.searchParams.get('format') === 'jpeg';
+      const buf = await p.screenshot(jpeg ? { type: 'jpeg', quality: 65, timeout: 3500 } : { type: 'png' });
+      res.setHeader('Content-Type', jpeg ? 'image/jpeg' : 'image/png');
       res.setHeader('Cache-Control', 'no-store');
       return res.end(buf);
     }
