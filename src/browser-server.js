@@ -98,7 +98,7 @@ async function cur() {
 const DOUYIN_HOME = 'https://www.douyin.com/';
 const SELF_PROFILE = '/aweme/v1/web/user/profile/self/?device_platform=webapp&aid=6383&channel=channel_pc_web&publish_video_strategy_type=2&source=channel_pc_web';
 const AUTH_COOKIE = /^(sessionid|sessionid_ss|uid_tt|sid_tt)$/;
-const CHALLENGE_TEXT = /点击两个形状相同的物体|请完成下列验证|完成验证后继续|请完成安全验证|拖动滑块/;
+const CHALLENGE_TEXT = /验证码中间页|点击两个形状相同的物体|请完成下列验证|完成验证后继续|请完成安全验证|拖动滑块/;
 
 function onDouyin(page) {
   return new URL(page.url()).origin === new URL(DOUYIN_HOME).origin;
@@ -110,7 +110,7 @@ async function hasAuthCookies() {
 
 async function accountIdentity(p) {
   const body = await p.locator('body').innerText({ timeout: 2000 }).catch(() => '');
-  const challenge = CHALLENGE_TEXT.test(body);
+  const challenge = CHALLENGE_TEXT.test(body) || CHALLENGE_TEXT.test(await p.title().catch(() => ''));
   if (!onDouyin(p) || challenge || !(await hasAuthCookies())) {
     return { ok: true, loggedIn: false, challenge };
   }
@@ -136,7 +136,8 @@ async function accountIdentity(p) {
 async function openLoginPrompt(p) {
   if (!onDouyin(p) || await hasAuthCookies()) return;
   const body = await p.locator('body').innerText({ timeout: 2000 }).catch(() => '');
-  if (CHALLENGE_TEXT.test(body) || /抖音App扫码|抖音 App 扫码|扫码登录/.test(body)) return;
+  if (CHALLENGE_TEXT.test(body) || CHALLENGE_TEXT.test(await p.title().catch(() => '')) ||
+      /抖音\s*App\s*扫码|扫码登录/.test(body)) return;
   const buttons = p.getByRole('button', { name: /^(登录|登录\/注册)$/ });
   const clicked = await buttons.first().click({ timeout: 3000 }).then(() => true, () => false);
   if (!clicked) await p.getByText(/^(登录|登录\/注册)$/).first().click({ timeout: 3000 }).catch(() => {});
@@ -152,7 +153,7 @@ async function loginQrImage(p) {
       if (/qrcode|二维码/i.test([element.className, element.alt].join(' '))) return true;
       let parent = element.parentElement;
       for (let i = 0; parent && i < 5; i++, parent = parent.parentElement) {
-        if (/扫码登录|抖音\s*App\s*扫码|二维码已/.test(parent.innerText)) return true;
+        if (/扫码登录|抖音\s*App\s*扫码|二维码已|如何扫码/.test(parent.innerText)) return true;
       }
       return false;
     }).catch(() => false);
