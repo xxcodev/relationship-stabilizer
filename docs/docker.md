@@ -42,6 +42,8 @@ docker compose ps
 
 指定分支的 GitHub Actions 会分别构建和验证 Linux AMD64、ARM64 镜像，将两者发布到同一个 GHCR 标签。默认标签为 `docker-20261129`，`sha-<完整提交 SHA>` 用于固定版本。
 
+Docker Hub 同步了已验证的双架构镜像。要使用 Docker Hub，在 `.env` 将 `DOCKER_IMAGE` 设置为 `<Docker Hub 用户名>/douyin-forwarder:docker-20261129`，再用 Compose 拉取并启动。用户名与仓库的 `DOCKERHUB_USERNAME` 发布配置一致。
+
 ```bash
 docker compose logs --tail=100 app
 docker compose exec app ls /data/logs
