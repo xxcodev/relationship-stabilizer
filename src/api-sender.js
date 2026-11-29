@@ -9,6 +9,7 @@ const crypto = require('crypto');
 const apiProto = require('./api-proto');
 const apiSession = require('./api-session');
 const videoPicker = require('./video-picker');
+const { isLoginRequired } = require('./session-refresh');
 
 const UA =
   process.env.API_UA ||
@@ -125,7 +126,9 @@ async function collectSearchCandidates(session, { keyword, banWords = [], maxAge
   if (!keyword) throw new Error('missing pool keyword');
   const json = await readJson(buildSearchUrl(session, keyword, { maxAgeDays }), session);
   if (json.status_code != null && json.status_code !== 0) {
-    throw new Error(json.status_msg || `search status_code ${json.status_code}`);
+    const error = new Error(json.status_msg || `search status_code ${json.status_code}`);
+    if (isLoginRequired(json.status_msg)) error.code = 'session-login-required';
+    throw error;
   }
   const ban = banWords.length
     ? new RegExp('(' + banWords.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')')

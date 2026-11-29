@@ -1,4 +1,4 @@
-name: Docker image
+name: Docker Hub image
 
 on:
   push:
@@ -8,6 +8,10 @@ on:
 
 permissions:
   contents: read
+
+env:
+  DOCKER_IMAGE: docker.io/alonemanxiao/douyin-forwarder
+  DOCKER_BUILD_RECORD_UPLOAD: 'false'
 
 concurrency:
   group: docker-image-${{ github.ref }}
@@ -19,9 +23,6 @@ jobs:
     if: github.ref == 'refs/heads/feature/20261129-docker部署适配'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
-    permissions:
-      contents: read
-      packages: write
     strategy:
       fail-fast: false
       matrix:
@@ -30,30 +31,39 @@ jobs:
             runner: ubuntu-24.04
           - arch: arm64
             runner: ubuntu-24.04-arm
-    env:
-      SMOKE_IMAGE: relationship-stabilizer:linux-${{ matrix.arch }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - name: Sign in to Docker Hub
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        id: image
         with:
           context: .
           platforms: linux/${{ matrix.arch }}
-          tags: ${{ env.SMOKE_IMAGE }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
-          load: true
+          outputs: type=image,name=${{ env.DOCKER_IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          provenance: false
           cache-from: type=gha,scope=linux-${{ matrix.arch }}
           cache-to: type=gha,scope=linux-${{ matrix.arch }},mode=max
       - name: Smoke-test the dashboard and Chromium offline
+        env:
+          IMAGE_DIGEST: ${{ steps.image.outputs.digest }}
         run: |
           set -euo pipefail
+          [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          smoke_image="$DOCKER_IMAGE@$IMAGE_DIGEST"
+          docker pull "$smoke_image"
           volume="$(docker volume create)"
           container="$(docker run --detach --network none --shm-size=512m --volume "$volume:/data" \
-            --env DASH_PASSWORD=smoke-password-only "$SMOKE_IMAGE")"
+            --env DASH_PASSWORD=smoke-password-only "$smoke_image")"
           cleanup() {
             docker logs "$container"
             docker rm -f "$container"
@@ -104,62 +114,48 @@ jobs:
           docker restart "$container"
           wait_for_dashboard
           docker exec "$container" node -e "const db = new (require('node:sqlite').DatabaseSync)('/data/app.db', {readOnly: true}); require('node:assert/strict').equal(db.prepare('SELECT verified FROM docker_smoke').get().verified, 1); db.close()"
-      - name: Save the tested image
-        continue-on-error: true
+      - name: Record the tested image digest
         env:
           DOCKER_ARCH: ${{ matrix.arch }}
-        shell: bash
-        run: docker save "$SMOKE_IMAGE" | gzip -1 > "relationship-stabilizer-linux-${DOCKER_ARCH}.tar.gz"
+          IMAGE_DIGEST: ${{ steps.image.outputs.digest }}
+        run: printf '%s\n' "$IMAGE_DIGEST" > "$RUNNER_TEMP/$DOCKER_ARCH.digest"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        continue-on-error: true
         with:
-          name: relationship-stabilizer-linux-${{ matrix.arch }}
-          path: relationship-stabilizer-linux-${{ matrix.arch }}.tar.gz
+          name: digest-${{ matrix.arch }}
+          path: ${{ runner.temp }}/${{ matrix.arch }}.digest
           if-no-files-found: error
-          compression-level: 0
-          retention-days: 14
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Push the tested image
-        env:
-          DOCKER_ARCH: ${{ matrix.arch }}
-        run: |
-          set -euo pipefail
-          tag="ghcr.io/${GITHUB_REPOSITORY,,}:sha-$GITHUB_SHA-$DOCKER_ARCH"
-          docker tag "$SMOKE_IMAGE" "$tag"
-          docker push "$tag"
+          retention-days: 1
 
   publish:
-    name: Publish the multi-architecture image to GHCR
+    name: Publish the versioned image to Docker Hub
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    permissions:
-      packages: write
     steps:
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          pattern: digest-*
+          path: ${{ runner.temp }}/image-digests
+          merge-multiple: true
+      - name: Sign in to Docker Hub
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Push and verify the image manifest
         run: |
           set -euo pipefail
-          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          version="$(node -p 'require("./package.json").version')"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          release_image="$DOCKER_IMAGE:$version"
           docker buildx imagetools create \
-            --tag "$image:docker-20261129" \
-            --tag "$image:sha-$GITHUB_SHA" \
-            "$image:sha-$GITHUB_SHA-amd64" \
-            "$image:sha-$GITHUB_SHA-arm64"
-          docker buildx imagetools inspect "$image:sha-$GITHUB_SHA"
-          docker buildx imagetools inspect --raw "$image:sha-$GITHUB_SHA" \
+            --tag "$release_image" \
+            "$DOCKER_IMAGE@$(cat "$RUNNER_TEMP/image-digests/amd64.digest")" \
+            "$DOCKER_IMAGE@$(cat "$RUNNER_TEMP/image-digests/arm64.digest")"
+          docker buildx imagetools inspect "$release_image"
+          docker buildx imagetools inspect --raw "$release_image" \
             | jq --exit-status '[.manifests[] | select(.platform.os == "linux") | .platform.architecture] | sort == ["amd64", "arm64"]'
-          {
-            printf '### Docker image\n\n'
-            printf -- '- `%s` tracks the Docker branch\n' "$image:docker-20261129"
-            printf -- '- `%s` identifies this commit\n' "$image:sha-$GITHUB_SHA"
-            printf -- '- Built and tested on `linux/amd64` and `linux/arm64`\n'
-          } >> "$GITHUB_STEP_SUMMARY"
+          printf 'Published `%s` for `linux/amd64` and `linux/arm64`.\n' "$release_image" >> "$GITHUB_STEP_SUMMARY"

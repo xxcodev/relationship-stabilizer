@@ -8,6 +8,7 @@ const path = require('path');
 const { chromium } = require('playwright-core');
 
 const env = require('./env');
+const { SELF_PROFILE_URL, readSelfIdentity } = require('./session-refresh');
 const argOf = (name, fallback) => {
   const i = process.argv.indexOf(name);
   return i > 0 ? process.argv[i + 1] : fallback;
@@ -96,7 +97,6 @@ async function cur() {
 }
 
 const DOUYIN_HOME = 'https://www.douyin.com/';
-const SELF_PROFILE = '/aweme/v1/web/user/profile/self/?device_platform=webapp&aid=6383&channel=channel_pc_web&publish_video_strategy_type=2&source=channel_pc_web';
 const AUTH_COOKIE = /^(sessionid|sessionid_ss|uid_tt|sid_tt)$/;
 const CHALLENGE_TEXT = /验证码中间页|点击两个形状相同的物体|请完成下列验证|完成验证后继续|请完成安全验证|拖动滑块/;
 
@@ -122,13 +122,9 @@ async function accountIdentity(p) {
         redirect: 'error',
         signal: AbortSignal.timeout(5000),
       });
-      return response.ok ? response.json() : null;
-    }, new URL(SELF_PROFILE, DOUYIN_HOME).href);
-    const user = result?.user;
-    const uid = typeof user?.uid === 'string' || Number.isSafeInteger(user?.uid) ? String(user.uid).trim() : '';
-    if (result?.status_code === 0 && /^\d+$/.test(uid)) {
-      return { ok: true, loggedIn: true, uid, nickname: String(user.nickname || ''), challenge: false };
-    }
+      return { status: response.status, body: await response.text() };
+    }, SELF_PROFILE_URL);
+    if (result) return { ...readSelfIdentity(result.status, result.body), challenge: false };
   } catch (e) {}
   return { ok: false, loggedIn: false, challenge: false, reason: 'identity-unavailable' };
 }

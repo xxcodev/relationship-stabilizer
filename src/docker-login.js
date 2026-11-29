@@ -14,7 +14,6 @@ const REFRESH_INTERVAL_MS = 5 * 60 * 1000;
 const PROFILE_ROOT = path.join(env.DATA_DIR, 'browser-profiles');
 const BOUND_UID = 'dockerLoginUid';
 const validProfileRef = (ref) => typeof ref === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(ref);
-const SELF_URL = 'https://www.douyin.com/aweme/v1/web/user/profile/self/?device_platform=webapp&aid=6383&channel=channel_pc_web&publish_video_strategy_type=2&source=channel_pc_web';
 
 function problem(message, statusCode = 409, detail) {
   return Object.assign(new Error(message), { statusCode, detail });
@@ -44,7 +43,7 @@ async function readSessionIdentity(session) {
   if (!cookies) throw problem('会话缺少可用于验证身份的 Cookie');
   let response;
   try {
-    response = await fetch(SELF_URL, {
+    response = await fetch(sessionRefresh.SELF_PROFILE_URL, {
       headers: {
         cookie: cookies, accept: 'application/json', referer: 'https://www.douyin.com/',
         'user-agent': 'Mozilla/5.0 AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36',
@@ -55,13 +54,10 @@ async function readSessionIdentity(session) {
   } catch {
     throw problem('暂时无法连接抖音验证身份，请稍后重试', 502);
   }
-  if (!response.ok && response.status !== 401 && response.status !== 403) {
-    throw problem('抖音暂时无法验证身份，请稍后重试', 502);
-  }
-  const body = await response.json().catch(() => null);
-  const uid = uidValue(body?.user?.uid);
-  if (body?.status_code !== 0 || !uid) throw problem('登录会话无法确认身份，请重新扫码');
-  return { uid, nickname: String(body.user.nickname || '') };
+  const identity = sessionRefresh.readSelfIdentity(response.status, await response.text().catch(() => ''));
+  if (!identity.ok) throw problem('抖音暂时无法验证身份，请稍后重试', 502);
+  if (!identity.loggedIn) throw problem('抖音登录会话已失效，请重新扫码');
+  return { uid: identity.uid, nickname: identity.nickname };
 }
 
 function validUrl(value, validate) {
@@ -434,8 +430,7 @@ function createDockerLogin({
     return { ok: true, started: true, account: acc.label };
   }
 
-  function accountStatus(acc) {
-    const session = apiSession.load(acc.label);
+  function accountStatus(acc, session = apiSession.load(acc.label)) {
     const job = refreshJobs.get(acc.label);
     const updating = operations.has(acc.label);
     let valid = false;

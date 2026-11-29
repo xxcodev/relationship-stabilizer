@@ -40,9 +40,7 @@ docker compose ps
 
 ## 构建与排查
 
-指定分支的 GitHub Actions 会分别构建和验证 Linux AMD64、ARM64 镜像，将两者发布到同一个 GHCR 标签。默认标签为 `docker-20261129`，`sha-<完整提交 SHA>` 用于固定版本。
-
-Docker Hub 同步了已验证的双架构镜像。要使用 Docker Hub，在 `.env` 设置 `DOCKER_IMAGE=alonemanxiao/douyin-forwarder:0.32.22`，再用 Compose 拉取并启动。
+指定分支的 GitHub Actions 会分别构建和验证 Linux AMD64、ARM64 镜像，然后以 `package.json` 中的版本号发布到 Docker Hub。Compose 默认使用 `alonemanxiao/douyin-forwarder:0.32.23`，也可在 `.env` 中用 `DOCKER_IMAGE` 指定其他版本。
 
 ```bash
 docker compose logs --tail=100 app

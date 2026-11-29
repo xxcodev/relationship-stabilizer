@@ -379,6 +379,12 @@ test('pure API mode rejects browser mode and supports direct session JSON import
   assert.equal(imported.ok, true);
   assert.equal(imported.valid, true);
   assert.equal(imported.cookies, 1);
+  const saved = await get('/api/api-session?account=A');
+  const missing = await get('/api/api-session?account=B');
+  assert.equal(saved.account, 'A');
+  assert.equal(saved.present, true);
+  assert.equal(missing.account, 'B');
+  assert.equal(missing.present, false);
 });
 
 test('POST and DELETE /api/pools manage all categories and guard the last remaining pool', async () => {

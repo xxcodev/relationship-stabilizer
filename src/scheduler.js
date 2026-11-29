@@ -520,11 +520,23 @@ async function apiAttempt(cfg, { dryRun = false } = {}) {
         durationMs: Number(video.durationMs) || 0,
       };
     }
-    repos.logEvent('api-send-rejected', { source, statusCode: res.statusCode, statusMessage: res.statusMessage, title: video.title, friend });
-    return fail(res.statusMessage || `发送被拒绝（${res.statusCode || res.httpStatus || 'unknown'}）`, 'rejected');
+    const error = res.statusMessage || res.error || `发送失败（${res.statusCode ?? res.httpStatus ?? '原因未知'}）`;
+    repos.logEvent('api-send-rejected', {
+      account: cfg.accountLabel,
+      source: effectiveSource,
+      friend,
+      title: video.title,
+      error,
+      httpStatus: res.httpStatus,
+      statusCode: res.statusCode,
+      statusMessage: res.statusMessage,
+    });
+    return fail(error, 'rejected');
   } catch (e) {
-    const message = (e.message || '').split('\n')[0];
-    repos.logEvent('api-send-error', { source, error: message, friend });
+    const message = e.code === 'session-login-required'
+      ? `抖音拒绝了「${cfg.accountName || cfg.accountLabel}」的搜索会话，请重新登录并保存会话`
+      : (e.message || '').split('\n')[0];
+    repos.logEvent('api-send-error', { account: cfg.accountLabel, source, error: message, friend });
     if (e && e.code === 'no-fresh-candidate') {
       repos.logEvent('dedup-exhausted', {
         account: cfg.accountLabel, source, pool: pool && pool.name, friend, error: message,

@@ -716,13 +716,13 @@ function manualSendBlocked(acc, dry = false) {
 
 async function runSendJob({ dry = false, accountLabel = null } = {}) {
   const scheduler = require('./scheduler');
-  const cfg = scheduler.runtimeConfig();
+  const cfg = accountLabel ? scheduler.runtimeConfig(accountLabel) : scheduler.runtimeConfig();
   sendJob.id = `job-${Date.now()}`;
   sendJob.startedAt = new Date().toISOString();
   sendJob.status = 'running';
   sendJob.result = null;
   sendJob.dry = dry;
-  sendJob.account = accountLabel || (cfg && cfg.account && cfg.account.label) || null;
+  sendJob.account = cfg.accountLabel;
   try {
     // "立即发送一次" means exactly one video. Natural-share batches remain for the daily plan
     // and slow-mail; turning it off here prevents one manual click from producing two records.
@@ -734,7 +734,7 @@ async function runSendJob({ dry = false, accountLabel = null } = {}) {
     sendJob.result = { ok: false, error: e.message.split('\n')[0] };
     sendJob.status = 'failed';
   }
-  repos.logEvent('manual-send', { dry, status: sendJob.status, result: sendJob.result });
+  repos.logEvent('manual-send', { account: sendJob.account, dry, status: sendJob.status, result: sendJob.result });
   return sendJob;
 }
 
@@ -1568,7 +1568,7 @@ function startServer({ host = env.dashboard.host, port = env.dashboard.port } = 
         }
       }
       if (u.pathname === '/api/api-session') {
-        const acc = currentAccount();
+        const acc = accountFromInput({ account: u.searchParams.get('account') });
         const session = apiSession.load(acc.label);
         const state = apiSession.status(session, null);
         const accountFriendEntries = repos
@@ -1576,12 +1576,14 @@ function startServer({ host = env.dashboard.host, port = env.dashboard.port } = 
           .filter((f) => f.enabled)
           .map((f) => ({ name: f.name, userid: f.userid || '', apiCapable: !!f.userid || apiSession.canSendTo(session, f.name) }));
         return send(res, 200, {
+          dockerLogin: !!loginWorkspace,
+          ...(loginWorkspace?.accountStatus(acc, session) || {}),
           present: !!session,
           valid: state.valid,
           reason: state.reason || null,
           ageHours: state.ageHours,
           createdAt: (session && session.createdAt) || null,
-          account: (session && session.account) || acc.label,
+          account: acc.label,
           accountName: (session && session.accountName) || acc.display_name || acc.label,
           friend: (session && session.friend) || null,
           defaultFriend: (session && session.friend) || repos.listEnabledFriendNames(acc.id)[0] || acc.friend,

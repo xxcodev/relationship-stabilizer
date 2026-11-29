@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.32.23 — 2026-11-29
+
+- 修复 Docker 会话刷新时的大整数抖音 UID 精度问题，并按所选账号刷新会话和更新提示。
+- 账户与排查页面显示实际发送错误、发送账号、收件人和可用的 HTTP 状态码。
+- GitHub Actions 验证 AMD64 和 ARM64 后，用版本号标签发布到 Docker Hub。
+
 ## 0.32.22 — 2026-11-28
 - **排班执行时间点提前预览与局部放大拖拽微调**（[burst.js](file:///Users/xcodev/Code/JavaProject/xcodev/relationship-stabilizer/src/burst.js)、[scheduler.js](file:///Users/xcodev/Code/JavaProject/xcodev/relationship-stabilizer/src/scheduler.js)、[dashboard.js](file:///Users/xcodev/Code/JavaProject/xcodev/relationship-stabilizer/src/dashboard.js)、[page.html](file:///Users/xcodev/Code/JavaProject/xcodev/relationship-stabilizer/src/page.html)）：
   - 保存排班配置或打开「01 发送计划」时自动提前生成当日具体执行时间点（含随机时段、周末随机集中与单条预估明细），新增 `/api/today/plan` 支持重随（保留手动微调点）、临时加点、拆分为独立时刻、手动跳过/恢复与锁定应用；跨天后自动恢复长期排班规则。

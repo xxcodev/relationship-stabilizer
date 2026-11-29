@@ -196,6 +196,32 @@ test('AI moderate mode filters pool-search candidates too', async () => {
   }
 });
 
+test('send failures preserve the actual reason and available status in diagnostic events', async (t) => {
+  const cfg = scheduler.runtimeConfig('A');
+  cfg.videoSource = 'recommend';
+  cfg.friendRows = [{ name: '新好友', userid: '2' }];
+  t.mock.method(apiSender, 'collectFeedCandidates', async () => ({
+    candidates: [{ awemeId: 'diagnostic-video', title: '待诊断视频' }],
+  }));
+  const fetch = t.mock.method(global, 'fetch', async () => assert.fail('unexpected network request'));
+
+  const missingTemplate = await scheduler.apiAttempt(cfg);
+  const error = '会话缺少 conversation/create 模板，无法给新好友建会话';
+  assert.equal(missingTemplate.ok, false);
+  assert.equal(missingTemplate.error, error);
+  const event = repos.listEvents().find(({ event }) => event === 'api-send-rejected');
+  assert.deepEqual(JSON.parse(event.payload), {
+    account: 'A', source: 'recommend', friend: '新好友', title: '待诊断视频', error,
+  });
+  assert.equal(fetch.mock.callCount(), 0);
+
+  t.mock.method(apiSender, 'sendVideo', async () => ({ ok: false, httpStatus: 403, error: 'HTTP 403' }));
+  const httpFailure = await scheduler.apiAttempt(cfg);
+  assert.equal(httpFailure.error, 'HTTP 403');
+  const httpEvent = repos.listEvents().find(({ event }) => event === 'api-send-rejected');
+  assert.equal(JSON.parse(httpEvent.payload).httpStatus, 403);
+});
+
 test('recommend source never falls back to the browser when the API session is unusable', async () => {
   apiSession.clearAccount('A');
   const cfg = scheduler.runtimeConfig('A');

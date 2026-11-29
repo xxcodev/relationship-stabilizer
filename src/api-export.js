@@ -389,7 +389,11 @@ async function exportSession({
     const identify = async () => {
       if (!expectedUid) return;
       const identity = await browserIdentity(port);
-      if (!identity.ok) throw new Error('暂时无法验证浏览器登录身份，请稍后重试');
+      if (!identity.ok) {
+        const httpStatus = /^http-(\d{3})$/.exec(identity.reason)?.[1];
+        const detail = httpStatus ? `（HTTP ${httpStatus}）` : identity.reason === 'invalid-response' ? '（抖音返回格式异常）' : '';
+        throw new Error(`暂时无法验证浏览器登录身份${detail}，请稍后重试`);
+      }
       if (identity.challenge || !identity.loggedIn) {
         throw Object.assign(new Error('浏览器需要重新登录或完成人工验证'), { code: 'NEEDS_LOGIN' });
       }

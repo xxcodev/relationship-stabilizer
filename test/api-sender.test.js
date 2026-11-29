@@ -82,6 +82,19 @@ test('collectSearchCandidates returns the filtered pool candidates before random
   } finally { global.fetch = original; }
 });
 
+test('collectSearchCandidates distinguishes a login denial from an unavailable search', async (t) => {
+  const url = 'https://www.douyin.com/aweme/v1/web/general/search/single/?keyword=old';
+  const fetchMock = t.mock.method(global, 'fetch');
+  for (const status_msg of ['请先登录，再继续搜索吧', '服务暂不可用']) {
+    fetchMock.mock.mockImplementation(async () => new Response(JSON.stringify({ status_code: 1, status_msg })));
+    await assert.rejects(apiSender.collectSearchCandidates({ searchUrl: url }, { keyword: '测试' }), (error) => {
+      assert.equal(error.message, status_msg);
+      assert.equal(error.code, status_msg.startsWith('请先登录') ? 'session-login-required' : undefined);
+      return true;
+    });
+  }
+});
+
 test('collectSearchCandidates applies interaction filters', async () => {
   const now = Math.floor(Date.now() / 1000);
   const original = global.fetch;

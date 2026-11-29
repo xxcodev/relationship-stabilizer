@@ -3,6 +3,19 @@ const test = require('node:test');
 const assert = require('node:assert');
 const refresh = require('../src/session-refresh');
 
+test('self profile preserves large numeric UIDs and distinguishes login denial from an unavailable identity', () => {
+  const profile = '{"status_code":0,"user":{"uid":90071992547409931234,"nickname":"测试用户"}}';
+  assert.deepEqual(refresh.readSelfIdentity(200, profile), {
+    ok: true, loggedIn: true, uid: '90071992547409931234', nickname: '测试用户',
+  });
+  assert.deepEqual(refresh.readSelfIdentity(200, '{"status_code":1,"status_msg":"请先登录"}'), {
+    ok: true, loggedIn: false, reason: 'login-required',
+  });
+  assert.deepEqual(refresh.readSelfIdentity(401, ''), { ok: true, loggedIn: false, reason: 'login-required' });
+  assert.deepEqual(refresh.readSelfIdentity(403, 'blocked'), { ok: false, loggedIn: false, reason: 'http-403' });
+  assert.deepEqual(refresh.readSelfIdentity(200, ''), { ok: false, loggedIn: false, reason: 'invalid-response' });
+});
+
 test('needsRefresh covers missing, invalid and near-expiry sessions', () => {
   assert.equal(refresh.needsRefresh(null), true);
   assert.equal(refresh.needsRefresh({ valid: false, ageHours: 1 }), true);

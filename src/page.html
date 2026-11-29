@@ -2623,8 +2623,9 @@ html[data-theme="light"] .slow-panel .slow-friend-note{background:rgba(255,255,2
                   </div>
                 </div>
                 <div class="card-actions">
-                  <button class="btn soft sm" id="btnApiRefresh" type="button">刷新会话</button>
+                  <button class="btn soft sm" id="btnApiRefresh" type="button" disabled>刷新会话</button>
                 </div>
+                <div class="field-note" id="apiLoginHint" hidden></div>
                 <div class="field-note" id="apiMsg" style="margin-top:8px"></div>
                 <details style="margin-top:12px">
                   <summary>手动导入会话 JSON（零浏览器）</summary>
@@ -4172,6 +4173,7 @@ const DIAG_TITLES = {
   'api-send-error': 'API 发送失败',
   'api-send-rejected': 'API 发送被拒',
   'api-session-invalid': '会话已失效',
+  'docker-session-refresh': '抖音会话刷新',
   'captcha-blocked': '验证码/风控拦截',
   'send-failed': '发送失败',
   'slot-missed': '错过计划',
@@ -4255,7 +4257,9 @@ function diagInfo(e) {
   const event = String((e && e.event) || 'unknown');
   let data = {};
   try { data = typeof e.payload === 'string' ? JSON.parse(e.payload) : (e.payload || {}); } catch (err) { data = {}; }
-  const tone = diagTone(event);
+  const tone = event === 'docker-session-refresh' && typeof data.ok === 'boolean'
+    ? (data.ok ? 'ok' : 'error')
+    : diagTone(event);
   const category = diagCategory(event, tone);
   let title = DIAG_TITLES[event] || event.replace(/[-_]+/g, ' ');
   let summary = '';
@@ -4271,7 +4275,18 @@ function diagInfo(e) {
   } else if (event === 'manual-send') {
     summary = (data.dry ? '只试选片' : '立即发送') + (data.friend ? ' · ' + data.friend : '') + (data.title ? ' · ' + String(data.title).slice(0, 80) : '');
   } else if (event === 'api-send-error' || event === 'api-send-rejected' || event === 'send-failed') {
-    summary = (data.friend ? data.friend + ' · ' : '') + (data.error || data.reason || '发送失败，查看原始数据');
+    summary = [
+      data.account ? '发送账号 ' + accountDisplay(data.account) : '',
+      data.friend ? '收件人 ' + data.friend : '',
+      data.error || data.reason || data.statusMessage || '发送失败，查看原始数据',
+    ].filter(Boolean).join(' · ');
+  } else if (event === 'docker-session-refresh') {
+    if (typeof data.ok === 'boolean') title += data.ok ? '成功' : '失败';
+    summary = [
+      data.account ? '账户 ' + accountDisplay(data.account) : '',
+      data.automatic ? '自动刷新' : '手动刷新',
+      data.error,
+    ].filter(Boolean).join(' · ');
   } else if (event === 'api-session-invalid') {
     summary = data.message || '会话失效，需要重新导出或刷新纯 API 会话。';
   } else if (event === 'feed-captured') {
@@ -4528,7 +4543,7 @@ function renderAccounts() {
     const isActive = a.label === acc.active;
     const displayName = a.name || a.label;
     const loginBadge = dockerLogin && {
-      'ready': ['会话可用', 'ok'],
+      'ready': ['会话已保存', 'ok'],
       'needs-login': ['需要登录', 'warn'],
       'refreshing': ['正在刷新会话', 'blue'],
     }[a.loginState];
@@ -5041,6 +5056,7 @@ function scheduleWorkspacePoll(workspace) {
         const msg = $('#newAcctMsg');
         if (!workspace.relogin) msg.textContent = '已添加「' + (workspace.nickname || workspace.label) + '」并保存会话。';
         await Promise.all([loadAccounts(), loadHome()]);
+        if (state.view === 'config') await loadApiSession();
       }
     } catch (e) {
       if (loginWorkspace !== workspace || revision !== workspace.revision) return;
@@ -6368,10 +6384,12 @@ async function copyConfigFromAccount() {
 }
 async function loadConfigPage() {
   try {
+    const selectedAccount = state.accounts?.active;
     const [cfg, accData] = await Promise.all([
       getJSON('/api/config'),
       state.accounts ? Promise.resolve(state.accounts) : getJSON('/api/accounts').catch(() => null),
     ]);
+    if (state.view !== 'config' || (selectedAccount && selectedAccount !== state.accounts?.active)) return;
     if (accData) state.accounts = accData;
     state.config = cfg; state.cfgLoaded = true;
     $('#configAccount').textContent = cfg.accountName || cfg.account || '-';
@@ -6432,20 +6450,54 @@ async function loadFriends() {
   renderUnifiedFriends();
 }
 
-async function loadApiSession() {
+function apiSessionAccount() {
+  return state.config?.account || state.accounts?.active || '';
+}
+
+function canRenderApiSession(account) {
+  return state.view === 'config' && account === apiSessionAccount();
+}
+
+let apiRefreshPoll = null;
+
+async function loadApiSession(account = apiSessionAccount()) {
   try {
-    const d = await getJSON('/api/api-session');
+    const dockerLogin = state.accounts?.dockerLogin || state.api?.dockerLogin;
+    const query = account && dockerLogin ? '?account=' + encodeURIComponent(account) : '';
+    const d = await getJSON('/api/api-session' + query);
+    if (!canRenderApiSession(account) || (d.dockerLogin && account && d.account !== account)) return null;
     state.api = d;
+    const needsLogin = d.dockerLogin && (!d.present || d.loginState === 'needs-login');
+    const valid = d.valid && !needsLogin;
+    const pending = d.refreshJob?.running;
+    const button = $('#btnApiRefresh');
+    if (button.dataset.account && button.dataset.account !== d.account) $('#apiMsg').textContent = '';
+    button.dataset.account = d.account || '';
+    button.textContent = needsLogin ? '重新登录' : '刷新会话';
+    button.disabled = !!pending || (needsLogin && !d.account);
+    if (pending) pollApiSessionRefresh(account, d.dockerLogin);
+    button.onclick = needsLogin
+      ? () => {
+        if (canRenderApiSession(account)) return openLoginWorkspace({ label: d.account }, d.accountName || d.account);
+      }
+      : () => refreshApiSession(d);
+    const hint = $('#apiLoginHint');
+    hint.hidden = !needsLogin;
+    hint.textContent = needsLogin
+      ? (d.loginError ? d.loginError + '。' : '') + '请重新登录这个抖音账号，扫码后保存会话。'
+      : '';
     const badge = $('#apiBadge');
-    badge.textContent = d.valid ? '会话可用' : (d.present ? '会话不可用' : '未导出');
-    badge.className = 'pill ' + (d.valid ? 'ok' : (d.present ? 'bad' : 'warn'));
+    const savedLabel = d.dockerLogin ? '会话已保存' : '会话可用';
+    badge.textContent = needsLogin ? '需要登录' : (valid ? savedLabel : (d.present ? '会话不可用' : '未导出'));
+    badge.className = 'pill ' + (valid ? 'ok' : (needsLogin || !d.present ? 'warn' : 'bad'));
     $('#apiAutoText').textContent = d.autoRefresh ? '开' : '关';
     $('#apiAutoSwitch').classList.toggle('on', !!d.autoRefresh);
     $('#apiAutoSwitch').setAttribute('aria-checked', String(!!d.autoRefresh));
-    const modeText = '纯 API 模式（已移除浏览器）';
+    const modeText = d.dockerLogin ? '纯 API 发送' : '纯 API 模式（已移除浏览器）';
     const lines = ['发送模式：' + modeText, '自动刷新：' + (d.autoRefresh ? '开' : '关')];
     if (d.present) {
-      lines.push('状态：' + (d.valid ? '可用' : '不可用（' + (d.reason || '') + '）'));
+      const readyText = d.dockerLogin ? savedLabel : '可用';
+      lines.push('状态：' + (needsLogin ? '需要重新登录' : (valid ? readyText : '不可用（' + (d.reason || '') + '）')));
       lines.push('账户：' + (d.accountName || d.account || '-') + ' · 当前好友 ' + (d.defaultFriend || '-') + ' · 账户好友 ' + ((d.accountFriends || []).length) + ' 人');
       lines.push('抓取于：' + dateTimeOf(d.createdAt) + '（' + (d.ageHours != null ? d.ageHours + 'h 前' : '-') + '，有效期 ' + d.maxAgeHours + 'h）');
       lines.push('模板 ' + d.templateBytes + ' 字符 · cookies ' + d.cookies + ' 条 · 好友 ' + d.friendCount + ' 人' + (d.hasCreateTemplate ? '（支持任意好友）' : ''));
@@ -6453,7 +6505,7 @@ async function loadApiSession() {
       if (!d.hasFeedUrl && Array.isArray(d.feedPaths) && d.feedPaths.length) {
         lines.push('最近捕获到的相关请求：' + d.feedPaths.slice(-6).join(' , '));
       }
-    } else {
+    } else if (!d.dockerLogin) {
       lines.push('还没有导出会话。点「导出 / 刷新会话」会短暂启动一个最小化浏览器（不会发送消息）。');
     }
     $('#apiLine').innerHTML = lines.map(esc).join('<br>');
@@ -6465,7 +6517,80 @@ async function loadApiSession() {
       $('#cfgHeroFeed').className = d.hasFeedUrl ? 'ok' : 'warn';
     }
     updateSourceUI();
-  } catch (e) { $('#apiLine').textContent = '读取失败：' + e.message; }
+    return d;
+  } catch (e) {
+    if (canRenderApiSession(account)) $('#apiLine').textContent = '读取失败：' + e.message;
+    return null;
+  }
+}
+
+async function refreshApiSession(d) {
+  const btn = $('#btnApiRefresh');
+  const msg = $('#apiMsg');
+  const account = d.account || apiSessionAccount();
+  const stillSelected = () => canRenderApiSession(account);
+  if (!stillSelected()) return;
+  btn.disabled = true;
+  msg.className = 'field-note';
+  msg.textContent = d.dockerLogin ? '正在后台刷新当前账号的抖音会话…'
+    : '导出已启动：会先关闭抖音画面，再后台运行临时浏览器捕获模板（约 15–30 秒）…';
+  try {
+    await postJSON('/api/api-session/refresh', d.dockerLogin ? { account } : {});
+    if (!stillSelected()) return;
+    toast(d.dockerLogin ? '会话刷新已启动，请稍候…' : '会话导出已启动，请稍候…', 'ok');
+    pollApiSessionRefresh(account, d.dockerLogin);
+  } catch (e) {
+    if (!stillSelected()) return;
+    btn.disabled = false;
+    msg.className = 'field-note bad';
+    msg.textContent = '启动失败：' + e.message;
+    toast('刷新失败：' + e.message, 'bad');
+  }
+}
+
+function pollApiSessionRefresh(account, dockerLogin) {
+  if (apiRefreshPoll?.account === account) return;
+  const watch = { account, deadline: Date.now() + 120000 };
+  apiRefreshPoll = watch;
+  const stillSelected = () => watch === apiRefreshPoll && canRenderApiSession(account);
+  const stop = () => {
+    if (watch === apiRefreshPoll) apiRefreshPoll = null;
+  };
+  const poll = async () => {
+    if (!stillSelected()) { stop(); return; }
+    const session = await loadApiSession(account);
+    if (!stillSelected()) { stop(); return; }
+    const btn = $('#btnApiRefresh');
+    const msg = $('#apiMsg');
+    const job = session?.refreshJob;
+    const timedOut = Date.now() >= watch.deadline;
+    if ((!session || job?.running) && !timedOut) {
+      btn.disabled = true;
+      setTimeout(poll, 2000);
+      return;
+    }
+    if (timedOut && (!session || job?.running)) {
+      msg.className = 'field-note warn';
+      msg.textContent = (dockerLogin ? '刷新' : '导出') + '仍在进行或超时，请稍后查看状态';
+      if (job?.running) {
+        setTimeout(poll, 10000);
+        return;
+      }
+    }
+    stop();
+    if (!session) btn.disabled = false;
+    if (job?.ok === false) {
+      const error = job.error || '未知错误';
+      msg.className = 'field-note bad';
+      msg.textContent = '刷新失败：' + error;
+      toast('刷新会话失败：' + error, 'bad');
+    } else if ((!dockerLogin || job?.ok) && session?.valid && session.loginState !== 'needs-login') {
+      msg.className = 'field-note ok';
+      msg.textContent = dockerLogin ? '会话已刷新并保存' : '会话已刷新，当前可用';
+      toast(dockerLogin ? msg.textContent : '纯 API 会话已就绪', 'ok');
+    }
+  };
+  setTimeout(poll, 2000);
 }
 async function loadAIStatus() {
   try {
@@ -9819,40 +9944,6 @@ function bindConfigActions() {
       if (row) row.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }, 120);
   });
-  $('#btnApiRefresh').onclick = async () => {
-    const btn = $('#btnApiRefresh');
-    const msg = $('#apiMsg');
-    try {
-      if (btn) btn.disabled = true;
-      if (msg) { msg.className = 'field-note'; msg.textContent = '导出已启动：会先关闭抖音画面，再后台运行临时浏览器捕获模板（约 15–30 秒）…'; }
-      await postJSON('/api/api-session/refresh');
-      toast('会话导出已启动，请稍候…', 'ok');
-      const deadline = Date.now() + 120000;
-      const poll = async () => {
-        await loadApiSession();
-        const job = state.api && state.api.refreshJob;
-        if (job && job.running && Date.now() < deadline) {
-          setTimeout(poll, 2000);
-          return;
-        }
-        if (btn) btn.disabled = false;
-        if (job && job.ok === false) {
-          if (msg) { msg.className = 'field-note bad'; msg.textContent = '刷新失败：' + (job.error || '未知错误'); }
-          toast('刷新会话失败：' + (job.error || '未知错误'), 'bad');
-        } else if (state.api && state.api.valid) {
-          if (msg) { msg.className = 'field-note ok'; msg.textContent = '会话已刷新，当前可用'; }
-          toast('纯 API 会话已就绪', 'ok');
-        } else if (Date.now() >= deadline) {
-          if (msg) { msg.className = 'field-note warn'; msg.textContent = '导出仍在进行或超时，请稍后刷新查看状态'; }
-        }
-      };
-      setTimeout(poll, 2000);
-    } catch (e) {
-      if (btn) btn.disabled = false;
-      if (msg) { msg.className = 'field-note bad'; msg.textContent = '启动失败：' + e.message; }
-      toast('刷新失败：' + e.message, 'bad');
-    }
-  };
   const toggleApiAuto = async () => {
     const d = await getJSON('/api/api-session').catch(() => ({}));
     try { await postJSON('/api/api-session/auto-refresh', { enabled: !d.autoRefresh }); await loadApiSession(); } catch (e) { toast(e.message, 'bad'); }
