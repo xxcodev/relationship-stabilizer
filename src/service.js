@@ -9,7 +9,7 @@ const path = require('path');
 const env = require('./env');
 
 const LABEL = process.env.SERVICE_LABEL || 'com.dsh.douyin-forwarder';
-const RUN_DIR = path.join(env.DATA_DIR, 'run');
+const { RUN_DIR } = env;
 
 // When the Electron shell owns the children it writes
 // data/run/host.pid; the dashboard talks to it through marker files instead of launchd.

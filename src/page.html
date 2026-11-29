@@ -1831,6 +1831,24 @@ html[data-theme="light"] .slow-panel .slow-friend-note{background:rgba(255,255,2
 }
 </style>
 
+<style>
+  .login-dialog{width:min(480px,calc(100vw - 24px));max-height:calc(100dvh - 24px);padding:0;background:var(--card);color:var(--txt);border:1px solid var(--line2);border-radius:16px;box-shadow:var(--shadow);overflow:auto}
+  .login-dialog::backdrop{background:rgba(6,9,15,.62)}
+  .login-dialog[data-remote="true"]{width:min(1000px,calc(100vw - 24px))}
+  .login-dialog-head,.login-dialog-body,.login-dialog-actions{padding:16px 20px}
+  .login-dialog-head{border-bottom:1px solid var(--line)}
+  .login-dialog-head h2{margin:0;font-size:19px}
+  .login-dialog-body{display:grid;gap:12px}
+  .login-dialog-body p{margin:0;overflow-wrap:anywhere}
+  .login-qr-box{display:grid;place-content:center;place-items:center;gap:10px;padding:16px;border:1px solid var(--line);border-radius:12px;text-align:center}
+  .login-qr-box img{display:block;width:min(256px,100%);height:auto;padding:10px;background:#fff;border-radius:8px}
+  .login-remote-frame{display:block;width:100%;height:clamp(240px,55dvh,580px);border:1px solid var(--line2);border-radius:10px;background:#151821}
+  .login-dialog-actions{display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:8px;border-top:1px solid var(--line)}
+  @media (max-width:520px){
+    .login-dialog-head,.login-dialog-body,.login-dialog-actions{padding:12px}
+    .login-dialog-actions .btn{min-height:40px}
+  }
+</style>
 
 </head>
 <body>
@@ -2121,6 +2139,7 @@ html[data-theme="light"] .slow-panel .slow-friend-note{background:rgba(255,255,2
             <div class="kv"><span>累计发送</span><b id="acctSends">-</b></div>
           </div>
           <div class="account-actions">
+            <button class="btn primary sm" id="acctReconnect" type="button" hidden>重新登录</button>
             <button class="btn soft sm" id="acctDetectName">纯 API 识别昵称</button>
             <button class="btn ghost sm" data-goto="config" data-config-tab="advanced">管理纯 API 会话</button>
           </div>
@@ -2143,11 +2162,11 @@ html[data-theme="light"] .slow-panel .slow-friend-note{background:rgba(255,255,2
 
         <div class="card add-account-card">
           <div class="card-head">
-            <div><div class="eyebrow">添加账户</div><div class="add-account-sub">应用内扫码登录，不依赖外部浏览器</div></div>
+            <div><div class="eyebrow">添加账户</div><div class="add-account-sub" id="newAcctLoginHint">应用内扫码登录，不依赖外部浏览器</div></div>
           </div>
-          <button class="btn primary add-account-cta" id="newAcctQr">扫码添加账户</button>
+          <button class="btn primary add-account-cta" id="newAcctQr" type="button" disabled>扫码添加账户</button>
           <div class="field-note add-account-msg" id="newAcctMsg"></div>
-          <div class="field-note">新账户默认暂停，扫码登录后自动识别昵称并保存会话。</div>
+          <div class="field-note" id="newAcctLoginNote">新账户默认暂停，扫码登录后自动识别昵称并保存会话。</div>
           <details class="advanced-add">
             <summary>高级选项：手动创建</summary>
             <div class="form">
@@ -2923,6 +2942,26 @@ html[data-theme="light"] .slow-panel .slow-friend-note{background:rgba(255,255,2
   </footer>
 </div>
 
+<dialog class="login-dialog" id="dockerLoginDialog" aria-labelledby="dockerLoginTitle">
+  <header class="login-dialog-head"><h2 id="dockerLoginTitle">登录抖音账号</h2></header>
+  <div class="login-dialog-body">
+    <p id="dockerLoginStatus" role="status" aria-live="polite"></p>
+    <p id="dockerLoginError" class="field-note bad" role="alert" hidden></p>
+    <div id="dockerLoginQrBox" class="login-qr-box" hidden>
+      <img id="dockerLoginQr" alt="抖音登录二维码" hidden>
+      <p class="field-note" id="dockerLoginQrHint">请用抖音 App 扫码，随后回到此页保存会话。</p>
+    </div>
+    <iframe id="dockerLoginRemote" class="login-remote-frame" title="抖音远程验证画面" referrerpolicy="no-referrer" hidden></iframe>
+    <p id="dockerLoginAccount" class="field-note" hidden></p>
+    <p id="dockerLoginConfirm" class="field-note warn" hidden>该账户还没有已验证的抖音 UID。请核对上方账号信息，确认后将把这个 UID 绑定到当前账户。</p>
+  </div>
+  <footer class="login-dialog-actions">
+    <button class="btn ghost" id="dockerLoginToggleRemote" type="button" aria-controls="dockerLoginRemote" aria-expanded="false" hidden>打开验证画面</button>
+    <button class="btn ghost" id="dockerLoginClose" type="button">取消</button>
+    <button class="btn primary" id="dockerLoginFinish" type="button" hidden>保存会话</button>
+  </footer>
+</dialog>
+
 <script>
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -3024,7 +3063,7 @@ function toast(msg, type = 'ok', ms = 4200) {
 async function getJSON(url, opts) {
   const r = await fetch(url, { cache: 'no-store', ...(opts || {}) });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+  if (!r.ok) throw Object.assign(new Error(j.error || ('HTTP ' + r.status)), { status: r.status, result: j });
   return j;
 }
 async function postJSON(url, body, method = 'POST') {
@@ -4465,6 +4504,13 @@ async function loadAccounts() {
 function renderAccounts() {
   const acc = state.accounts || { accounts: [], active: null };
   const active = acc.accounts.find((a) => a.label === acc.active) || acc.accounts[0];
+  const dockerLogin = acc.dockerLogin === true;
+  const reconnect = $('#acctReconnect');
+  reconnect.hidden = !dockerLogin || !active;
+  reconnect.onclick = active ? () => openLoginWorkspace({ label: active.label }, active.name || active.label) : null;
+  $('#newAcctQr').disabled = false;
+  $('#newAcctLoginHint').textContent = dockerLogin ? '在网页里用抖音 App 扫码登录' : '应用内扫码登录，不依赖外部浏览器';
+  $('#newAcctLoginNote').textContent = dockerLogin ? '确认账号并保存会话后，新账户会以暂停状态添加。' : '新账户默认暂停，扫码登录后自动识别昵称并保存会话。';
   if (active) {
     $('#acctTitle').textContent = active.name || active.label;
     $('#acctLabelSub').textContent = (active.friends || []).length + ' 位好友 · ' + active.port + ' 端口 · ' + (active.enabled ? '运行中' : '已暂停');
@@ -4481,18 +4527,29 @@ function renderAccounts() {
   const rows = list.map((a) => {
     const isActive = a.label === acc.active;
     const displayName = a.name || a.label;
+    const loginBadge = dockerLogin && {
+      'ready': ['会话可用', 'ok'],
+      'needs-login': ['需要登录', 'warn'],
+      'refreshing': ['正在刷新会话', 'blue'],
+    }[a.loginState];
     return '<div class="account-row' + (isActive ? ' active' : '') + '">'
       + '<div class="avatar">' + esc(String(displayName).slice(0, 1).toUpperCase()) + '</div>'
       + '<div class="account-main"><div class="account-name">' + esc(displayName) + (isActive ? ' <span class="pill blue" style="margin-left:6px">面板当前</span>' : '')
-      + (a.enabled ? ' <span class="pill ok" style="margin-left:6px">运行中</span>' : ' <span class="pill warn" style="margin-left:6px">已暂停</span>') + '</div>'
+      + (a.enabled ? ' <span class="pill ok" style="margin-left:6px">运行中</span>' : ' <span class="pill warn" style="margin-left:6px">已暂停</span>')
+      + (loginBadge ? ' <span class="pill ' + loginBadge[1] + '" title="' + esc(a.loginError || loginBadge[0]) + '">' + loginBadge[0] + '</span>' : '') + '</div>'
       + '<div class="account-meta">好友 ' + esc((a.friends || []).join('、') || '-') + ' · 端口 ' + a.port + ' · ' + (a.points ?? 0) + ' 个触发点 · ' + a.sends + ' 条</div></div>'
       + '<div class="account-actions">'
+      + (dockerLogin && !isActive ? '<button class="btn soft sm" type="button" data-account-relogin="' + esc(a.label) + '">重新登录</button>' : '')
       + (isActive ? '<button class="btn ghost sm" disabled>面板已选</button>' : '<button class="btn sm" data-switch="' + esc(a.label) + '">切到面板</button>')
       + '<button class="btn ghost sm" data-acc-enable="' + esc(a.label) + '" data-value="' + (a.enabled ? '0' : '1') + '">' + (a.enabled ? '暂停' : '继续') + '</button>'
       + '<button class="btn danger sm" data-acc-del="' + esc(a.label) + '" data-acc-name="' + esc(displayName) + '"' + (canDelete ? '' : ' disabled title="至少保留一个账户"') + '>删除</button>'
       + '</div></div>';
   }).join('');
   $('#acctList').innerHTML = rows || '<div class="empty">还没有账户</div>';
+  $$('[data-account-relogin]', $('#acctList')).forEach((button) => button.onclick = () => {
+    const label = button.dataset.accountRelogin;
+    openLoginWorkspace({ label }, list.find((account) => account.label === label)?.name || label);
+  });
   $$('[data-switch]').forEach((b) => b.addEventListener('click', () => switchAccount(b.dataset.switch)));
   $$('[data-acc-enable]').forEach((b) => b.addEventListener('click', () => setAccountEnabled(b.dataset.accEnable, b.dataset.value === '1')));
   $$('[data-acc-del]').forEach((b) => b.addEventListener('click', () => deleteAccount(b.dataset.accDel, b.dataset.accName)));
@@ -4868,6 +4925,211 @@ async function deleteUnifiedFriend(id) {
 }
 
 let loginPollTimer = null;
+let loginWorkspace = null;
+
+async function requestLoginWorkspace(action, { id, body, keepalive = false } = {}) {
+  const query = id ? '?id=' + encodeURIComponent(id) : '';
+  const options = body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), keepalive } : {};
+  return getJSON('/api/login-workspace/' + action + query, options);
+}
+
+function workspaceTerminal(workspace) {
+  return ['ready', 'error', 'cancelled'].includes(workspace.state);
+}
+
+function workspaceDesktopUrl(workspace) {
+  if (!workspace.novncUrl || !['waiting', 'challenge'].includes(workspace.state)) return '';
+  try {
+    const url = new URL(workspace.novncUrl, location.origin);
+    const path = '/login-desktop/' + encodeURIComponent(workspace.id) + '/';
+    return url.origin === location.origin && url.pathname.startsWith(path) ? url.href : '';
+  } catch (e) { return ''; }
+}
+
+function clearWorkspaceQr(workspace) {
+  if (workspace.qrUrl) URL.revokeObjectURL(workspace.qrUrl);
+  workspace.qrUrl = '';
+  const qr = $('#dockerLoginQr');
+  qr.hidden = true;
+  qr.removeAttribute('src');
+}
+
+async function loadWorkspaceQr(workspace) {
+  if (!workspace.id || workspace.qrLoading || Date.now() < (workspace.nextQrAt || 0)) return;
+  workspace.qrLoading = true;
+  workspace.nextQrAt = Date.now() + 3500;
+  try {
+    const response = await fetch('/api/login-workspace/qr?id=' + encodeURIComponent(workspace.id), { cache: 'no-store' });
+    if (!response.ok || !response.headers.get('content-type')?.startsWith('image/png')) return;
+    const blob = await response.blob();
+    if (loginWorkspace !== workspace || workspace.state !== 'waiting') return;
+    clearWorkspaceQr(workspace);
+    workspace.qrUrl = URL.createObjectURL(blob);
+    const qr = $('#dockerLoginQr');
+    qr.src = workspace.qrUrl;
+    qr.hidden = false;
+    $('#dockerLoginQrHint').textContent = '请用抖音 App 扫码，随后回到此页保存会话。';
+  } catch (e) {
+    // The browser can return a QR on the next poll once it has finished loading.
+  } finally {
+    workspace.qrLoading = false;
+  }
+}
+
+function renderLoginWorkspace(workspace) {
+  const messages = {
+    starting: '正在启动抖音浏览器…',
+    waiting: '等待扫码登录',
+    challenge: '请打开验证画面，完成抖音要求的验证。',
+    'logged-in': '扫码成功，请核对账号并保存会话。',
+    exporting: '已登录，正在准备发送会话…',
+    ready: '登录完成，发送会话已就绪。',
+    error: '登录工作区未完成。',
+    cancelled: '登录工作区已关闭。',
+  };
+  const nextStatus = messages[workspace.state] || messages.starting;
+  const status = $('#dockerLoginStatus');
+  if (status.textContent !== nextStatus) status.textContent = nextStatus;
+  const error = $('#dockerLoginError');
+  const errorText = workspace.error || workspace.actionError || '';
+  if (error.textContent !== errorText) error.textContent = errorText;
+  error.hidden = !errorText;
+
+  const waiting = workspace.state === 'waiting';
+  if (!waiting) clearWorkspaceQr(workspace);
+  if (!workspace.qrUrl) $('#dockerLoginQrHint').textContent = '正在等待二维码。二维码未出现或已过期时，可打开验证画面。';
+  const desktopUrl = workspaceDesktopUrl(workspace);
+  const remoteShown = !!desktopUrl && workspace.showRemote;
+  $('#dockerLoginQrBox').hidden = !waiting || remoteShown;
+  $('#dockerLoginDialog').dataset.remote = String(remoteShown);
+  const remote = $('#dockerLoginRemote');
+  remote.hidden = !remoteShown;
+  if (remoteShown && remote.getAttribute('src') !== desktopUrl) remote.src = desktopUrl;
+  if (!remoteShown && remote.hasAttribute('src')) remote.removeAttribute('src');
+  const toggleRemote = $('#dockerLoginToggleRemote');
+  toggleRemote.hidden = !desktopUrl;
+  toggleRemote.textContent = remoteShown ? '关闭验证画面' : '打开验证画面';
+  toggleRemote.setAttribute('aria-expanded', String(remoteShown));
+  if (waiting && !remoteShown && workspace.qrAvailable !== false) loadWorkspaceQr(workspace);
+
+  const account = $('#dockerLoginAccount');
+  account.hidden = !workspace.uid || !['logged-in', 'exporting', 'ready'].includes(workspace.state);
+  account.textContent = workspace.uid ? (workspace.nickname || '已登录的抖音账号') + ' · UID ' + workspace.uid : '';
+  const confirm = workspace.state === 'logged-in' && workspace.requiresConfirmation;
+  $('#dockerLoginConfirm').hidden = !confirm;
+  const finish = $('#dockerLoginFinish');
+  finish.hidden = workspace.state !== 'logged-in';
+  finish.disabled = !!workspace.pending || !workspace.uid;
+  finish.textContent = confirm ? '确认绑定此 UID' : '保存会话';
+  const close = $('#dockerLoginClose');
+  close.textContent = workspace.state === 'ready' ? '完成' : workspaceTerminal(workspace) ? '关闭' : '取消';
+  close.disabled = !!workspace.closing || !!workspace.pending || workspace.state === 'exporting';
+}
+
+function scheduleWorkspacePoll(workspace) {
+  clearTimeout(workspace.timer);
+  if (loginWorkspace !== workspace || workspaceTerminal(workspace)) return;
+  workspace.timer = setTimeout(async () => {
+    const revision = workspace.revision;
+    try {
+      const status = await requestLoginWorkspace('status', { id: workspace.id });
+      if (loginWorkspace !== workspace || revision !== workspace.revision) return;
+      if (status.state !== workspace.state || status.uid !== workspace.uid) workspace.actionError = '';
+      Object.assign(workspace, { error: '', uid: undefined, nickname: undefined, requiresConfirmation: false, novncUrl: '' }, status);
+      renderLoginWorkspace(workspace);
+      if (workspace.state === 'ready') {
+        const msg = $('#newAcctMsg');
+        if (!workspace.relogin) msg.textContent = '已添加「' + (workspace.nickname || workspace.label) + '」并保存会话。';
+        await Promise.all([loadAccounts(), loadHome()]);
+      }
+    } catch (e) {
+      if (loginWorkspace !== workspace || revision !== workspace.revision) return;
+      if (e.status === 404 || e.status === 410) workspace.state = 'cancelled';
+      workspace.error = e.message;
+      renderLoginWorkspace(workspace);
+    } finally {
+      if (revision === workspace.revision) scheduleWorkspacePoll(workspace);
+    }
+  }, 1600);
+}
+
+async function openLoginWorkspace(input, accountName) {
+  if (loginWorkspace) return;
+  const workspace = { state: 'starting', revision: 0, closing: false, pending: false, relogin: !!input.label };
+  loginWorkspace = workspace;
+  const dialog = $('#dockerLoginDialog');
+  $('#dockerLoginTitle').textContent = accountName ? '重新登录「' + accountName + '」' : '扫码添加账户';
+  renderLoginWorkspace(workspace);
+  dialog.showModal();
+  try {
+    const status = await requestLoginWorkspace('start', { body: input });
+    if (loginWorkspace !== workspace) {
+      if (status.id) await requestLoginWorkspace('cancel', { body: { id: status.id }, keepalive: true });
+      return;
+    }
+    Object.assign(workspace, status);
+    renderLoginWorkspace(workspace);
+    scheduleWorkspacePoll(workspace);
+  } catch (e) {
+    if (loginWorkspace !== workspace) return;
+    Object.assign(workspace, { state: 'error', error: e.message });
+    renderLoginWorkspace(workspace);
+  }
+}
+
+async function finishLoginWorkspace() {
+  const workspace = loginWorkspace;
+  if (!workspace || workspace.pending || workspace.state !== 'logged-in' || !workspace.uid) return;
+  workspace.pending = true;
+  workspace.actionError = '';
+  workspace.revision++;
+  clearTimeout(workspace.timer);
+  renderLoginWorkspace(workspace);
+  try {
+    const body = { id: workspace.id };
+    if (workspace.requiresConfirmation) body.confirmUid = workspace.uid;
+    const status = await requestLoginWorkspace('finish', { body });
+    if (loginWorkspace !== workspace) return;
+    Object.assign(workspace, { error: '' }, status);
+  } catch (e) {
+    if (loginWorkspace !== workspace) return;
+    if (e.result?.requiresConfirmation) Object.assign(workspace, e.result);
+    else workspace.actionError = e.message;
+  } finally {
+    if (loginWorkspace === workspace) {
+      workspace.pending = false;
+      renderLoginWorkspace(workspace);
+      scheduleWorkspacePoll(workspace);
+    }
+  }
+}
+
+async function closeLoginWorkspace() {
+  const workspace = loginWorkspace;
+  if (!workspace || workspace.closing || workspace.pending || workspace.state === 'exporting') return;
+  if (workspace.id && !workspaceTerminal(workspace)) {
+    workspace.closing = true;
+    workspace.revision++;
+    clearTimeout(workspace.timer);
+    renderLoginWorkspace(workspace);
+    try {
+      await requestLoginWorkspace('cancel', { body: { id: workspace.id } });
+    } catch (e) {
+      if (e.status !== 404 && e.status !== 410) {
+        Object.assign(workspace, { closing: false, error: e.message });
+        renderLoginWorkspace(workspace);
+        scheduleWorkspacePoll(workspace);
+        return;
+      }
+    }
+  }
+  clearTimeout(workspace.timer);
+  clearWorkspaceQr(workspace);
+  $('#dockerLoginRemote').removeAttribute('src');
+  loginWorkspace = null;
+  $('#dockerLoginDialog').close();
+}
+
 async function detectAccountName(label) {
   try {
     const r = await postJSON('/api/accounts/detect-name', { label });
@@ -4954,9 +5216,15 @@ async function qrAddAccount() {
   const msg = document.getElementById('newAcctMsg');
   const name = document.getElementById('newAcctName').value.trim();
   const friend = document.getElementById('newAcctFriend').value.trim();
+  const port = Number(document.getElementById('newAcctPort').value) || undefined;
+  if (state.accounts?.dockerLogin === true) {
+    msg.textContent = '';
+    await openLoginWorkspace({ name, friend, port });
+    return;
+  }
   msg.textContent = '正在创建账户并打开扫码窗口…';
   try {
-    const r = await postJSON('/api/accounts/add-qr', { name, friend, port: Number(document.getElementById('newAcctPort').value) || undefined });
+    const r = await postJSON('/api/accounts/add-qr', { name, friend, port });
     if (!r.ok) throw new Error(r.error || '创建失败');
     await Promise.all([loadAccounts(), loadHome()]);
     if (r.mode === 'electron') {
@@ -9592,18 +9860,35 @@ function bindConfigActions() {
   $('#apiAutoSwitch').onclick = toggleApiAuto;
   $('#apiAutoSwitch').onkeydown = (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); toggleApiAuto(); } };
   if ($('#btnApiImport')) $('#btnApiImport').onclick = async () => {
-    const raw = $('#apiImportJson') ? $('#apiImportJson').value.trim() : '';
+    const button = $('#btnApiImport');
+    const raw = $('#apiImportJson')?.value.trim();
     const msg = $('#apiImportMsg');
     if (!raw) { toast('请先粘贴会话 JSON', 'warn'); return; }
+    const body = { raw, account: state.config?.account || state.api?.account };
+    button.disabled = true;
     if (msg) msg.textContent = '导入中…';
     try {
-      const res = await postJSON('/api/api-session/import', { raw, account: state.config && state.config.account });
+      let res;
+      try {
+        res = await postJSON('/api/api-session/import', body);
+      } catch (e) {
+        if (!e.result?.requiresConfirmation || !e.result.uid) throw e;
+        const { nickname, uid } = e.result;
+        const target = state.accounts?.accounts.find((account) => account.label === body.account)?.name || body.account || '当前账户';
+        if (!window.confirm('确认将「' + target + '」绑定到抖音账号「' + (nickname || '未知昵称') + '」\nUID ' + uid + '？')) {
+          if (msg) msg.textContent = '已取消绑定。';
+          return;
+        }
+        res = await postJSON('/api/api-session/import', { ...body, confirmUid: uid });
+      }
       if (msg) msg.textContent = res.valid ? ('导入成功（' + res.cookies + ' 条 cookies）') : ('已导入，但会话尚不完整：' + (res.reason || ''));
       toast('纯 API 会话已导入', res.valid ? 'ok' : 'warn');
       await Promise.all([loadApiSession(), loadHome()]);
     } catch (e) {
       if (msg) msg.textContent = '导入失败：' + e.message;
       toast('导入失败：' + e.message, 'bad');
+    } finally {
+      button.disabled = false;
     }
   };
   if ($('#ai_save')) $('#ai_save').onclick = () => persistAIConfig().catch((e) => { $('#aiMsg').textContent = '保存失败：' + e.message; toast('保存失败：' + e.message, 'bad'); });
@@ -9858,6 +10143,23 @@ function bindHomeActions() {
     renderUnifiedFriends();
   });
   $('#newAcctQr').onclick = qrAddAccount;
+  $('#dockerLoginFinish').onclick = finishLoginWorkspace;
+  $('#dockerLoginClose').onclick = closeLoginWorkspace;
+  $('#dockerLoginToggleRemote').onclick = () => {
+    if (!loginWorkspace) return;
+    loginWorkspace.showRemote = !loginWorkspace.showRemote;
+    renderLoginWorkspace(loginWorkspace);
+  };
+  $('#dockerLoginDialog').addEventListener('cancel', (e) => {
+    e.preventDefault();
+    closeLoginWorkspace();
+  });
+  window.addEventListener('pagehide', () => {
+    const workspace = loginWorkspace;
+    if (workspace?.id && workspace.state !== 'exporting' && !workspaceTerminal(workspace)) {
+      requestLoginWorkspace('cancel', { body: { id: workspace.id }, keepalive: true }).catch(() => {});
+    }
+  });
   $('#acctDetectName').onclick = async () => {
     const active = state.accounts && state.accounts.active;
     if (active) await detectAccountName(active);
@@ -9874,7 +10176,7 @@ function bindHomeActions() {
         friend: $('#newAcctFriend').value.trim(),
       });
       msg.textContent = '已添加 ' + (r.account && r.account.name || name) + '，正在重启调度…';
-      toast('账户已添加，请切换后扫码登录', 'ok');
+      toast(state.accounts?.dockerLogin ? '账户已添加，请点击该账户的「重新登录」' : '账户已添加，请切换后扫码登录', 'ok');
       await loadAccounts(); await loadHome();
     } catch (e) { msg.textContent = '添加失败：' + e.message; }
   };
@@ -9962,7 +10264,7 @@ async function init() {
   let lastAutoRefreshAt = Date.now();
   const refreshActiveView = () => {
     if (document.hidden || tpState.draggingId || state.slowPanelOpen) return;
-    if (($('#poolPanel') && !$('#poolPanel').hidden) || ($('#qrModal') && !$('#qrModal').hidden)) return;
+    if (!$('#poolPanel').hidden || $('#dockerLoginDialog').open) return;
     lastAutoRefreshAt = Date.now();
     if (state.view === 'home') loadHome();
     else if (state.view === 'records') loadRecords();

@@ -1,0 +1,12 @@
+**
+!Dockerfile
+!LICENSE
+!README.md
+!package.json
+!package-lock.json
+!app/
+!app/viewer.html
+!schema/
+!schema/**
+!src/
+!src/**

@@ -1,0 +1,165 @@
+name: Docker image
+
+on:
+  push:
+    branches:
+      - 'feature/20261129-docker部署适配'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-image-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and smoke-test linux/${{ matrix.arch }}
+    if: github.ref == 'refs/heads/feature/20261129-docker部署适配'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    env:
+      SMOKE_IMAGE: relationship-stabilizer:linux-${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          platforms: linux/${{ matrix.arch }}
+          tags: ${{ env.SMOKE_IMAGE }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          load: true
+          cache-from: type=gha,scope=linux-${{ matrix.arch }}
+          cache-to: type=gha,scope=linux-${{ matrix.arch }},mode=max
+      - name: Smoke-test the dashboard and Chromium offline
+        run: |
+          set -euo pipefail
+          volume="$(docker volume create)"
+          container="$(docker run --detach --network none --shm-size=512m --volume "$volume:/data" \
+            --env DASH_PASSWORD=smoke-password-only "$SMOKE_IMAGE")"
+          cleanup() {
+            docker logs "$container"
+            docker rm -f "$container"
+            docker volume rm "$volume"
+          }
+          trap cleanup EXIT
+
+          wait_for_dashboard() {
+            for attempt in $(seq 1 30); do
+              if docker exec "$container" node -e "fetch('http://127.0.0.1:9400/healthz', {signal: AbortSignal.timeout(1000)}).then(response => process.exit(response.ok ? 0 : 1), () => process.exit(1))"; then
+                return 0
+              fi
+              sleep 1
+            done
+            return 1
+          }
+
+          wait_for_dashboard
+          docker exec -i "$container" node <<'NODE'
+          const assert = require('node:assert/strict');
+          const { DatabaseSync } = require('node:sqlite');
+          const { chromium } = require('playwright-core');
+          (async () => {
+            const base = 'http://127.0.0.1:9400';
+            const headers = { Authorization: 'Basic ' + Buffer.from('admin:smoke-password-only').toString('base64') };
+            assert.equal((await fetch(base + '/api/status')).status, 401);
+            const status = await fetch(base + '/api/status', { headers });
+            assert.equal(status.status, 200);
+            assert.equal((await status.json()).scheduler.running, true);
+            assert.equal(process.getuid(), 1000);
+            const db = new DatabaseSync('/data/app.db');
+            db.exec('CREATE TABLE docker_smoke (verified INTEGER); INSERT INTO docker_smoke VALUES (1)');
+            db.close();
+            const browser = await chromium.launch({ channel: 'chromium', headless: false });
+            try {
+              const page = await browser.newPage();
+              await page.setContent('<title>Container smoke test</title>');
+              assert.equal(await page.title(), 'Container smoke test');
+            } finally {
+              await browser.close();
+            }
+          })().catch(error => {
+            console.error(error);
+            process.exitCode = 1;
+          });
+          NODE
+          docker exec "$container" test -r /usr/share/novnc/vnc.html
+          docker restart "$container"
+          wait_for_dashboard
+          docker exec "$container" node -e "const db = new (require('node:sqlite').DatabaseSync)('/data/app.db', {readOnly: true}); require('node:assert/strict').equal(db.prepare('SELECT verified FROM docker_smoke').get().verified, 1); db.close()"
+      - name: Save the tested image
+        continue-on-error: true
+        env:
+          DOCKER_ARCH: ${{ matrix.arch }}
+        shell: bash
+        run: docker save "$SMOKE_IMAGE" | gzip -1 > "relationship-stabilizer-linux-${DOCKER_ARCH}.tar.gz"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        continue-on-error: true
+        with:
+          name: relationship-stabilizer-linux-${{ matrix.arch }}
+          path: relationship-stabilizer-linux-${{ matrix.arch }}.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push the tested image
+        env:
+          DOCKER_ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          tag="ghcr.io/${GITHUB_REPOSITORY,,}:sha-$GITHUB_SHA-$DOCKER_ARCH"
+          docker tag "$SMOKE_IMAGE" "$tag"
+          docker push "$tag"
+
+  publish:
+    name: Publish the multi-architecture image to GHCR
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      packages: write
+    steps:
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push and verify the image manifest
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          docker buildx imagetools create \
+            --tag "$image:docker-20261129" \
+            --tag "$image:sha-$GITHUB_SHA" \
+            "$image:sha-$GITHUB_SHA-amd64" \
+            "$image:sha-$GITHUB_SHA-arm64"
+          docker buildx imagetools inspect "$image:sha-$GITHUB_SHA"
+          docker buildx imagetools inspect --raw "$image:sha-$GITHUB_SHA" \
+            | jq --exit-status '[.manifests[] | select(.platform.os == "linux") | .platform.architecture] | sort == ["amd64", "arm64"]'
+          {
+            printf '### Docker image\n\n'
+            printf -- '- `%s` tracks the Docker branch\n' "$image:docker-20261129"
+            printf -- '- `%s` identifies this commit\n' "$image:sha-$GITHUB_SHA"
+            printf -- '- Built and tested on `linux/amd64` and `linux/arm64`\n'
+          } >> "$GITHUB_STEP_SUMMARY"

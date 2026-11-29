@@ -19,6 +19,76 @@ const { EXTRACT, OPEN_STEP } = require('./picker');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+function exited(child, timeout) {
+  if (!child.pid || child.exitCode !== null || child.signalCode !== null) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const done = (closed) => {
+      clearTimeout(timer);
+      child.off('exit', onExit);
+      resolve(closed);
+    };
+    const onExit = () => done(true);
+    const timer = setTimeout(() => done(false), timeout);
+    child.once('exit', onExit);
+  });
+}
+
+// The login workspace and exporter each own the specific child they launch. The ephemeral
+// loopback port is chosen by the kernel and communicated over the private IPC channel.
+function launchBrowser(profile, { port = 0, login = false, browserEnv = {} } = {}) {
+  const args = [path.join(__dirname, 'browser-server.js'), '--profile', profile, '--port', String(port)];
+  if (login) args.push('--login-workspace');
+  const child = spawn(process.execPath, args, {
+    cwd: env.ROOT,
+    env: { ...process.env, ...browserEnv },
+    stdio: ['ignore', 'ignore', 'inherit', 'ipc'],
+    windowsHide: true,
+  });
+  let actualPort = null;
+  const ready = new Promise((resolve, reject) => {
+    const settle = (error) => {
+      clearTimeout(timer);
+      child.off('message', onMessage);
+      if (error) reject(error);
+      else resolve(actualPort);
+    };
+    const onMessage = (message) => {
+      if (message?.type !== 'browser-ready' || !Number.isInteger(message.port) || message.port < 1) return;
+      actualPort = message.port;
+      settle();
+    };
+    const timer = setTimeout(() => settle(new Error('浏览器启动超时，请查看容器日志')), 120000);
+    child.on('message', onMessage);
+    child.once('error', settle);
+    child.once('exit', () => settle(new Error('浏览器已退出，请查看容器日志')));
+  });
+  let stopping;
+  return {
+    ready,
+    child,
+    get port() { return actualPort; },
+    stop() {
+      stopping ||= (async () => {
+        if (actualPort && child.exitCode === null && child.signalCode === null) {
+          await fetch(`http://127.0.0.1:${actualPort}/quit`, { method: 'POST', signal: AbortSignal.timeout(2000) }).catch(() => {});
+          if (await exited(child, 3500)) return;
+        }
+        child.kill('SIGTERM');
+        if (await exited(child, 2000)) return;
+        child.kill('SIGKILL');
+        if (!(await exited(child, 2000))) throw new Error('浏览器未退出，请稍后重试');
+      })();
+      return stopping;
+    },
+  };
+}
+
+async function browserIdentity(port) {
+  const res = await fetch(`http://127.0.0.1:${port}/identity`, { signal: AbortSignal.timeout(12000) });
+  if (!res.ok) throw new Error('无法读取浏览器登录状态，请稍后重试');
+  return res.json();
+}
+
 function log(logger, message) {
   if (logger) logger(message);
   else console.log(message);
@@ -270,14 +340,20 @@ function normalizeSeedCookies(cookies = []) {
 }
 
 /**
- * @param {{accountLabel?:string, keyword?:string, friend?:string, logger?:Function}} opts
+ * With commit=false, the Docker coordinator validates and publishes the captured bundle.
  */
-async function exportSession({ accountLabel = process.env.ACCOUNT || null, keyword, friend, logger } = {}) {
-  const acc = repos.getAccount(accountLabel || repos.getSetting('activeAccount', null));
+async function exportSession({
+  accountLabel = process.env.ACCOUNT || null, account, keyword, friend, logger, profileDir,
+  expectedUid, commit = true, seedExisting = true,
+} = {}) {
+  if (process.env.DF_DOCKER === '1' && commit) {
+    throw new Error('Docker 部署请通过 Web 面板刷新会话，以校验登录账号并协调浏览器使用');
+  }
+  const acc = account || repos.getAccount(accountLabel || repos.getSetting('activeAccount', null));
   if (!acc) throw new Error('没有账号，请先 init 或导入数据');
-  const prevSession = apiSession.load(acc.label);
-  const enabledFriends = repos.listEnabledFriendNames(acc.id);
-  const allFriends = repos.listFriends(acc.id);
+  const prevSession = seedExisting ? apiSession.load(acc.label) : null;
+  const enabledFriends = acc.id == null ? [] : repos.listEnabledFriendNames(acc.id);
+  const allFriends = acc.id == null ? [] : repos.listFriends(acc.id);
   const targetFriend = chooseExportFriend({
     requested: friend,
     accountFriend: acc.friend,
@@ -285,55 +361,44 @@ async function exportSession({ accountLabel = process.env.ACCOUNT || null, keywo
     all: allFriends,
   });
 
-  const base = `http://127.0.0.1:${acc.port}`;
-  if (await stateOf(base)) {
+  if (commit && await stateOf(`http://127.0.0.1:${acc.port}`)) {
     log(logger, '浏览器正在运行，先关闭它再导出会话…');
     const closed = await sessionRefresh.closeBrowser(acc.port);
-    if (!closed || (await stateOf(base))) {
+    if (!closed) {
       throw new Error('浏览器仍在运行，无法导出会话；请关闭抖音画面后重试');
     }
   }
 
   const chosen = pickKeyword(acc, keyword);
-  const captureDir = path.join(env.DATA_DIR, 'api-capture-tmp');
-  fs.rmSync(captureDir, { recursive: true, force: true });
-  fs.mkdirSync(captureDir, { recursive: true });
-  const seedCookies = normalizeSeedCookies(prevSession && prevSession.cookies);
-  let seedFile = '';
-  if (seedCookies.length) {
-    seedFile = path.join(captureDir, 'seed-cookies.json');
-    fs.writeFileSync(seedFile, JSON.stringify(seedCookies), { mode: 0o600 });
-  }
-  const profile = env.browserProfileDir(acc.profile_dir);
-
-  log(logger, `启动临时浏览器（最小化）… profile=${profile}`);
-  const child = spawn(
-    process.execPath,
-    [path.join(__dirname, 'browser-server.js'), '--profile', profile, '--port', String(acc.port)],
-    {
-      cwd: env.ROOT,
-      env: {
-        ...process.env,
-        POC_CAPTURE_DIR: captureDir,
-        POC_ABORT_SEND: '1',
-        ...(seedFile ? { POC_SEED_COOKIES_FILE: seedFile } : {}),
-      },
-      stdio: 'ignore',
-    }
-  );
-
+  const captureRoot = commit ? env.DATA_DIR : env.RUN_DIR;
+  fs.mkdirSync(captureRoot, { recursive: true });
+  const captureDir = fs.mkdtempSync(path.join(captureRoot, 'api-capture-'));
+  let browser;
   try {
-    let state = null;
-    for (let i = 0; i < 120; i++) {
-      await sleep(1000);
-      state = await stateOf(base);
-      if (state) break;
-      if (child.exitCode !== null) break;
+    const seedCookies = normalizeSeedCookies(prevSession?.cookies);
+    const browserEnv = { POC_CAPTURE_DIR: captureDir, POC_ABORT_SEND: '1', POC_SEED_COOKIES_FILE: '' };
+    if (seedCookies.length) {
+      browserEnv.POC_SEED_COOKIES_FILE = path.join(captureDir, 'seed-cookies.json');
+      fs.writeFileSync(browserEnv.POC_SEED_COOKIES_FILE, JSON.stringify(seedCookies), { mode: 0o600 });
     }
-    if (!state) throw new Error('浏览器启动失败（profile 可能被占用，或需要先扫码登录）');
-    if (!state.loggedIn) log(logger, '提示：当前浏览器看起来未登录，如果流程失败请先在应用里扫码登录');
+    const profile = profileDir || env.browserProfileDir(acc.profile_dir);
+    log(logger, '启动临时浏览器…');
+    browser = launchBrowser(profile, { port: commit ? acc.port : 0, browserEnv });
+    const port = await browser.ready;
+    const base = `http://127.0.0.1:${port}`;
+    const identify = async () => {
+      if (!expectedUid) return;
+      const identity = await browserIdentity(port);
+      if (!identity.ok) throw new Error('暂时无法验证浏览器登录身份，请稍后重试');
+      if (identity.challenge || !identity.loggedIn) {
+        throw Object.assign(new Error('浏览器需要重新登录或完成人工验证'), { code: 'NEEDS_LOGIN' });
+      }
+      if (identity.uid !== expectedUid) throw Object.assign(new Error('浏览器登录的抖音账号与绑定账号不一致'), { code: 'UID_MISMATCH' });
+    };
+    await identify();
 
-    const drive = await driveShare({ port: acc.port, friend: targetFriend, keyword: chosen.keyword, logger });
+    const drive = await driveShare({ port, friend: targetFriend, keyword: chosen.keyword, logger });
+    await identify();
 
     const bundleRes = await fetch(base + '/poc/bundle', { signal: AbortSignal.timeout(10000) });
     const bundle = await bundleRes.json();
@@ -346,10 +411,11 @@ async function exportSession({ accountLabel = process.env.ACCOUNT || null, keywo
     const searchUrl = findSearchUrl(captureDir);
     if (!searchUrl) throw new Error('没有捕获到搜索请求（只读 API 将不可用）');
     const feedRequest = findFeedRequest(captureDir);
-    const feedUrl = (feedRequest && feedRequest.url) || (prevSession && prevSession.feedUrl) || null;
+    const oldFeed = commit ? prevSession : null;
+    const feedUrl = (feedRequest && feedRequest.url) || oldFeed?.feedUrl || null;
     const feedHeaders = feedRequest
       ? pickFeedHeaders(feedRequest.headers)
-      : ((prevSession && prevSession.feedHeaders) || {});
+      : (oldFeed?.feedHeaders || {});
     const feedPaths = feedPathHints(captureDir);
     if (!feedUrl) {
       log(logger, '提示：没有捕获到首页推荐 feed 请求；推荐视频源将不可用（重新导出或确认首页能加载推荐流）');
@@ -375,8 +441,8 @@ async function exportSession({ accountLabel = process.env.ACCOUNT || null, keywo
       searchUrl,
       feedUrl,
       feedHeaders,
-      feedMethod: feedRequest ? (feedRequest.method || 'GET') : ((prevSession && prevSession.feedMethod) || 'GET'),
-      feedBodyB64: (feedRequest && feedRequest.bodyB64) || (prevSession && prevSession.feedBodyB64) || null,
+      feedMethod: feedRequest ? (feedRequest.method || 'GET') : (oldFeed?.feedMethod || 'GET'),
+      feedBodyB64: (feedRequest && feedRequest.bodyB64) || oldFeed?.feedBodyB64 || null,
       feedPaths,
       template: {
         url: bundle.lastSend.url,
@@ -402,12 +468,12 @@ async function exportSession({ accountLabel = process.env.ACCOUNT || null, keywo
       }
     } catch (e) {}
     session.accountName = accountName || acc.display_name || acc.label;
-    const file = apiSession.save(session, acc.label);
-    if (!acc.display_name && accountName) {
+    const file = commit ? apiSession.save(session, acc.label) : null;
+    if (commit && !acc.display_name && accountName) {
       repos.updateAccountDisplayName(acc.id, accountName);
       log(logger, `账户显示名已更新为「${accountName}」`);
     }
-    log(logger, `会话已保存：${file}`);
+    if (file) log(logger, `会话已保存：${file}`);
     log(logger, `账号 ${acc.label} → 模板捕获好友 ${effectiveFriend || '-'}，模板 ${bundle.lastSend.bodyB64.length} base64 字符，cookies ${bundle.cookies.length} 条`);
     return {
       ok: true,
@@ -423,13 +489,12 @@ async function exportSession({ accountLabel = process.env.ACCOUNT || null, keywo
       session,
     };
   } finally {
-    await fetch(base + '/quit', { method: 'POST', signal: AbortSignal.timeout(3000) }).catch(() => {});
-    await sleep(500);
     try {
-      if (child.exitCode === null) child.kill('SIGTERM');
-    } catch (e) {}
-    fs.rmSync(captureDir, { recursive: true, force: true });
+      await browser?.stop();
+    } finally {
+      fs.rmSync(captureDir, { recursive: true, force: true });
+    }
   }
 }
 
-module.exports = { exportSession, chooseExportFriend, normalizeSeedCookies, driveShare, findSearchUrl, findFeedRequest, findFeedUrl, feedPathHints, isFeedRequestUrl, pickFeedHeaders, captureLines };
+module.exports = { exportSession, launchBrowser, browserIdentity, chooseExportFriend, normalizeSeedCookies, driveShare, findSearchUrl, findFeedRequest, findFeedUrl, feedPathHints, isFeedRequestUrl, pickFeedHeaders, captureLines };

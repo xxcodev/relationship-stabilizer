@@ -4,6 +4,7 @@
 // Environment + path resolution. No external deps: reads .env if present.
 const fs = require('fs');
 const path = require('path');
+const crypto = require('node:crypto');
 
 const ROOT = path.resolve(__dirname, '..');
 
@@ -25,6 +26,15 @@ const num = (v, d) => (v === undefined || v === '' || Number.isNaN(Number(v)) ? 
 const bool = (v, d) => (v === undefined ? d : /^(1|true|yes|on)$/i.test(String(v)));
 
 const DATA_DIR = path.resolve(ROOT, process.env.DATA_DIR || 'data');
+const RUN_DIR = path.resolve(process.env.DF_RUN_DIR || path.join(DATA_DIR, 'run'));
+
+function schedulerLockFile(label) {
+  const account = String(label || 'default');
+  const safe = process.env.DF_DOCKER === '1'
+    ? crypto.createHash('sha256').update(account).digest('hex').slice(0, 24)
+    : account.replace(/[^a-zA-Z0-9._-]+/g, '_') || 'default';
+  return path.join(RUN_DIR, `schedule-${safe}.lock`);
+}
 
 // A bundled Chromium build must not open the system Chrome profile (cookies are bound to the
 // "Chrome Safe Storage" keychain item), so it gets its own persistent directory.
@@ -35,6 +45,8 @@ function browserProfileDir(base) {
 module.exports = {
   ROOT,
   DATA_DIR,
+  RUN_DIR,
+  schedulerLockFile,
   browserProfileDir,
   DB_FILE: path.resolve(ROOT, process.env.DB_FILE || path.join(DATA_DIR, 'app.db')),
 

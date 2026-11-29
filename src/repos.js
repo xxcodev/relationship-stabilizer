@@ -384,6 +384,7 @@ const RUNTIME_SETTING_KEYS = new Set([
   'slowMailFriendUid',
   'autoReadFriends',
   'autoReadEnabled',
+  'dockerLoginUid',
 ]);
 
 function copyAccountConfig(fromAccountId, toAccountId) {

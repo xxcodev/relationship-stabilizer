@@ -202,6 +202,8 @@ npm run verify  # 环境 + 表结构 + HTTP 接口冒烟
 
 ## 部署
 
+Docker 部署支持网页扫码、人工验证和会话自动刷新，可复用现有 MySQL。镜像构建、Compose 配置和数据迁移见 [Docker 部署](docs/docker.md)。
+
 macOS(launchd)与 Linux(systemd --user)的示例配置见 `docs/daemon.md`;
 从旧版脚本切换与回滚见 `docs/cutover.md`。
 

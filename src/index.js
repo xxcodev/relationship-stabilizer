@@ -21,10 +21,8 @@ async function acquireSchedulerLock() {
   const env = require('./env');
   const repos = require('./repos');
   const label = process.env.ACCOUNT || repos.getSetting('activeAccount', 'default') || 'default';
-  const safe = String(label).replace(/[^a-zA-Z0-9._-]+/g, '_') || 'default';
-  const dir = path.join(env.DATA_DIR, 'run');
-  fs.mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, `schedule-${safe}.lock`);
+  fs.mkdirSync(env.RUN_DIR, { recursive: true });
+  const file = env.schedulerLockFile(label);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const parse = () => {
     try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { return {}; }
@@ -446,7 +444,13 @@ async function main() {
       const { startServer } = require('./dashboard');
       const env = require('./env');
       const port = args.includes('--port') ? Number(args[args.indexOf('--port') + 1]) : env.dashboard.port;
-      const { url } = await startServer({ port });
+      const { server, url } = await startServer({ port });
+      if (process.env.DF_DOCKER === '1') {
+        for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => {
+          server.close();
+          server.closeAllConnections();
+        });
+      }
       console.log(`dashboard ${url}`);
       break;
     }

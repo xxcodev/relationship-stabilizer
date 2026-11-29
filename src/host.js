@@ -48,16 +48,18 @@ async function ping(url, timeout = 1500) {
 
 class Host {
   /**
-   * @param {{dataDir?: string, port?: number, env?: object, onLog?: Function}} opts
+   * @param {{dataDir?: string, port?: number, runDir?: string, readyPath?: string, shutdownGraceMs?: number, env?: object, onLog?: Function}} opts
    */
-  constructor({ dataDir, port = 9400, env = {}, onLog } = {}) {
+  constructor({ dataDir, port = 9400, runDir, readyPath = '/api/status', shutdownGraceMs = 1500, env = {}, onLog } = {}) {
     this.dataDir = path.resolve(dataDir || path.join(ROOT, 'data'));
     // The DB helpers read DATA_DIR / DB_FILE from the environment; set them before any open().
     process.env.DATA_DIR = this.dataDir;
     process.env.DB_FILE = path.join(this.dataDir, 'app.db');
     this.port = Number(port);
     this.logDir = path.join(this.dataDir, 'logs');
-    this.runDir = path.join(this.dataDir, 'run');
+    this.runDir = runDir || path.join(this.dataDir, 'run');
+    this.readyPath = readyPath;
+    this.shutdownGraceMs = shutdownGraceMs;
     this.children = {};
     this.timers = [];
     this.stopping = false;
@@ -69,6 +71,7 @@ class Host {
       ...process.env,
       ...env,
       DATA_DIR: this.dataDir,
+      DF_RUN_DIR: this.runDir,
       // absolute paths keep a packaged app out of its read-only .app bundle
       DB_FILE: path.join(this.dataDir, 'app.db'),
       SHOTS_DIR: path.join(this.dataDir, 'shots'),
@@ -108,6 +111,7 @@ class Host {
       }
       this.log(`${name} exited code=${code} signal=${signal || '-'}; restarting in 2s`);
       const t = setTimeout(() => {
+        delete this.restartTimers[name];
         if (!this.stopping) this.spawnChild(name, args, extraEnv);
       }, 2000);
       if (t.unref) t.unref();
@@ -129,9 +133,11 @@ class Host {
         stdio: ['ignore', out, out],
       });
       child.on('error', reject);
-      child.on('exit', (code) =>
-        code === 0 ? resolve() : reject(new Error(`${args.join(' ')} exited ${code}; see ${path.join(this.logDir, 'init.log')}`))
-      );
+      child.on('close', (code) => {
+        fs.closeSync(out);
+        if (code === 0) resolve();
+        else reject(new Error(`${args.join(' ')} exited ${code}; see ${path.join(this.logDir, 'init.log')}`));
+      });
     });
   }
 
@@ -161,6 +167,7 @@ class Host {
       await this.runOnce(['src/index.js', 'init']);
       this.log('init ok');
     }
+    if (this.stopping) return;
 
     // A detached browser-server can outlive the previous app instance and hold the Chrome
     // profile. Close it before starting new children so session exports and sends can proceed.
@@ -168,6 +175,7 @@ class Host {
       if (!acc.port) continue;
       const closed = await sessionRefresh.closeBrowser(acc.port);
       if (!closed) this.log(`stale browser on :${acc.port} did not close`);
+      if (this.stopping) return;
     }
 
     this.spawnChild('dashboard', ['src/index.js', 'dashboard', '--port', String(this.port)]);
@@ -178,7 +186,8 @@ class Host {
   }
 
   scheduleNames() {
-    return Object.keys(this.children).filter((n) => n === 'schedule' || n.startsWith('schedule:'));
+    return [...new Set([...Object.keys(this.children), ...Object.keys(this.restartTimers)])]
+      .filter((n) => n === 'schedule' || n.startsWith('schedule:'));
   }
 
   // one scheduler child per account: each child has its own profile, port, plan and API session
@@ -208,10 +217,11 @@ class Host {
 
   async waitReady(ms) {
     const deadline = Date.now() + ms;
-    while (Date.now() < deadline) {
-      if (await ping(`http://127.0.0.1:${this.port}/api/status`)) return;
+    while (!this.stopping && Date.now() < deadline) {
+      if (await ping(`http://127.0.0.1:${this.port}${this.readyPath}`)) return;
       await sleep(500);
     }
+    if (this.stopping) return;
     throw new Error(`dashboard did not answer on :${this.port} within ${ms}ms; see ${this.logDir}`);
   }
 
@@ -255,6 +265,8 @@ class Host {
     this.intentional.clear();
     this.timers.forEach(clearInterval);
     this.timers = [];
+    Object.values(this.restartTimers).forEach(clearTimeout);
+    this.restartTimers = {};
     this.releaseFiles();
     const kids = Object.values(this.children);
     for (const child of kids) {
@@ -262,7 +274,7 @@ class Host {
         child.kill('SIGTERM');
       } catch (e) {}
     }
-    await sleep(1500);
+    await sleep(this.shutdownGraceMs);
     for (const child of kids) {
       try {
         child.kill('SIGKILL');

@@ -303,8 +303,7 @@ function slowError(status, message) {
 
 function schedulerLockUp(label) {
   try {
-    const safe = String(label || 'default').replace(/[^a-zA-Z0-9._-]+/g, '_') || 'default';
-    const info = JSON.parse(fs.readFileSync(path.join(env.DATA_DIR, 'run', `schedule-${safe}.lock`), 'utf8'));
+    const info = JSON.parse(fs.readFileSync(env.schedulerLockFile(label), 'utf8'));
     const pid = Number(info.pid);
     if (!Number.isInteger(pid) || pid <= 0) return false;
     process.kill(pid, 0);
@@ -1245,11 +1244,57 @@ function send(res, code, obj) {
   res.end(JSON.stringify(obj));
 }
 
+async function readLoginRequest(req, limit = 16384) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size <= limit) chunks.push(chunk);
+  }
+  if (size > limit) throw Object.assign(new Error('请求内容过大'), { statusCode: 413 });
+  try { return JSON.parse(size ? Buffer.concat(chunks).toString('utf8') : '{}') || {}; }
+  catch { throw Object.assign(new Error('请求格式不正确'), { statusCode: 400 }); }
+}
+
 function startServer({ host = env.dashboard.host, port = env.dashboard.port } = {}) {
+  const dockerWeb = process.env.DF_DOCKER === '1' ? require('./docker-web') : null;
+  const loginWorkspace = dockerWeb ? require('./docker-login').createDockerLogin({
+    onUpdated: (acc) => ensureMutualAutoSync(acc, { reason: 'session-update', force: true }),
+  }) : null;
+  const loginAccess = loginWorkspace && { canView: loginWorkspace.canView };
+  dockerWeb?.loadCredentials();
   const server = http.createServer(async (req, res) => {
     const u = new URL(req.url, `http://${host}`);
     res.setHeader('Cache-Control', 'no-store');
     try {
+      if (dockerWeb && (!dockerWeb.authorize(req, res) || dockerWeb.handle(req, res, loginAccess))) return;
+      if (loginWorkspace && u.pathname.startsWith('/api/login-workspace/')) {
+        if (u.pathname === '/api/login-workspace/status' && req.method === 'GET') {
+          return send(res, 200, await loginWorkspace.status(u.searchParams.get('id')));
+        }
+        if (u.pathname === '/api/login-workspace/qr' && req.method === 'GET') {
+          const image = await loginWorkspace.qr(u.searchParams.get('id'));
+          res.setHeader('Content-Type', 'image/png');
+          return res.end(image);
+        }
+        if (req.method === 'POST') {
+          const input = await readLoginRequest(req);
+          if (u.pathname === '/api/login-workspace/start') {
+            if (databaseRestartRequired()) return send(res, 409, { ok: false, error: '数据库后端配置已变更，请先重启应用' });
+            return send(res, 202, loginWorkspace.start(input));
+          }
+          if (u.pathname === '/api/login-workspace/finish') {
+            return send(res, 202, await loginWorkspace.finish(input.id, input.confirmUid));
+          }
+          if (u.pathname === '/api/login-workspace/cancel') {
+            return send(res, 200, await loginWorkspace.cancel(input.id));
+          }
+        }
+        return send(res, 404, { ok: false, error: '登录工作区接口不存在' });
+      }
+      if (loginWorkspace && ['/api/browser/start', '/api/screen', '/api/click', '/api/window', '/api/accounts/add-qr'].includes(u.pathname)) {
+        return send(res, 409, { ok: false, error: 'Docker 部署请通过账户页的登录工作区打开浏览器' });
+      }
       if (u.pathname.startsWith('/assets/dsh-pet/')) {
         const map = {
           'idle.webm': ['video/webm', 'idle.webm'],
@@ -1542,7 +1587,7 @@ function startServer({ host = env.dashboard.host, port = env.dashboard.port } = 
           defaultFriend: (session && session.friend) || repos.listEnabledFriendNames(acc.id)[0] || acc.friend,
           accountFriends: repos.listEnabledFriendNames(acc.id),
           accountFriendEntries,
-          templateBytes: session && session.template ? session.template.bodyB64.length : 0,
+          templateBytes: session?.template?.bodyB64?.length || 0,
           cookies: session ? (session.cookies || []).length : 0,
           friends: session ? (session.friends || []) : [],
           friendCount: session ? (session.friends || []).length : 0,
@@ -1553,10 +1598,14 @@ function startServer({ host = env.dashboard.host, port = env.dashboard.port } = 
           videoSource: repos.getAccountSetting(acc.id, 'videoSource', 'pool'),
           autoRefresh: settingOn('apiAutoRefresh'),
           maxAgeHours: apiSession.DEFAULT_MAX_AGE_HOURS,
-          refreshJob: apiRefreshJobs.get(acc.label) || null,
+          refreshJob: loginWorkspace ? loginWorkspace.getRefreshJob(acc.label) : apiRefreshJobs.get(acc.label) || null,
         });
       }
       if (u.pathname === '/api/api-session/refresh' && req.method === 'POST') {
+        if (loginWorkspace) {
+          const input = await readLoginRequest(req);
+          return send(res, 202, loginWorkspace.startRefresh(accountFromInput(input)));
+        }
         try {
           const label = currentAccount().label;
           const prevJob = apiRefreshJobs.get(label);
@@ -1691,9 +1740,14 @@ function startServer({ host = env.dashboard.host, port = env.dashboard.port } = 
         return send(res, 200, { ...autoReadView(acc), ok: !!result.ok, error: result.error, result });
       }
       if (u.pathname === '/api/api-session/import' && req.method === 'POST') {
-        let body = '';
-        for await (const c of req) body += c;
-        const input = JSON.parse(body || '{}') || {};
+        let input;
+        if (loginWorkspace) {
+          input = await readLoginRequest(req, 2 * 1024 * 1024);
+        } else {
+          let body = '';
+          for await (const c of req) body += c;
+          input = JSON.parse(body || '{}') || {};
+        }
         const acc = accountFromInput(input);
         let payload = input.session && typeof input.session === 'object' ? input.session : input;
         if (typeof input.raw === 'string' && input.raw.trim()) {
@@ -1708,10 +1762,12 @@ function startServer({ host = env.dashboard.host, port = env.dashboard.port } = 
           accountName: acc.display_name || payload.accountName || acc.label,
           createdAt: payload.createdAt || new Date().toISOString(),
         };
-        apiSession.save(session, acc.label);
+        const st = loginWorkspace
+          ? await loginWorkspace.importSession(acc, session, input.confirmUid)
+          : apiSession.status(session, null);
+        if (!loginWorkspace) apiSession.save(session, acc.label);
         repos.logEvent('api-session-import', { account: acc.label, cookies: session.cookies.length, hasTemplate: !!(session.template && session.template.bodyB64) });
-        const st = apiSession.status(session, null);
-        ensureMutualAutoSync(acc, { reason: 'session-import', force: true });
+        if (!loginWorkspace) ensureMutualAutoSync(acc, { reason: 'session-import', force: true });
         return send(res, 200, { ok: true, valid: st.valid, reason: st.reason || null, cookies: session.cookies.length });
       }
       if (u.pathname === '/api/api-session/mode' && req.method === 'POST') {
@@ -1891,6 +1947,10 @@ function startServer({ host = env.dashboard.host, port = env.dashboard.port } = 
             break;
           }
           case 'refresh_session': {
+            if (loginWorkspace) {
+              result = loginWorkspace.startRefresh(acc);
+              break;
+            }
             const child = spawn(process.execPath, [path.join(env.ROOT, 'src', 'index.js'), 'api:export', '--account', acc.label], {
               cwd: env.ROOT,
               env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
@@ -2229,6 +2289,7 @@ function startServer({ host = env.dashboard.host, port = env.dashboard.port } = 
         const input = body ? JSON.parse(body) : {};
         const label = String(input.label || u.searchParams.get('label') || '').trim();
         if (!label) return send(res, 400, { ok: false, error: '缺少账户标识' });
+        loginWorkspace?.assertIdle(label);
         let out;
         try {
           out = repos.deleteAccount(label);
@@ -2373,9 +2434,10 @@ function startServer({ host = env.dashboard.host, port = env.dashboard.port } = 
             points: sched.pointCount,
             dailyTotal: sched.totalCount,
             sends: sendCounts[a.id] || 0,
+            ...loginWorkspace?.accountStatus(a),
           };
         });
-        return send(res, 200, { accounts, active: currentAccount().label });
+        return send(res, 200, { accounts, active: currentAccount().label, dockerLogin: Boolean(loginWorkspace) });
       }
       if (u.pathname === '/api/events') {
         const limit = Math.min(200, Number(u.searchParams.get('limit')) || 40);
@@ -2590,13 +2652,18 @@ function startServer({ host = env.dashboard.host, port = env.dashboard.port } = 
       }
       return send(res, 404, { error: 'not found' });
     } catch (e) {
-      return send(res, e && e.statusCode ? e.statusCode : 500, { ok: false, error: e.message.split('\n')[0] });
+      return send(res, e && e.statusCode ? e.statusCode : 500, { ok: false, error: e.message.split('\n')[0], ...e.detail });
     }
   });
+  if (dockerWeb) {
+    dockerWeb.attach(server, loginAccess);
+    server.on('close', () => loginWorkspace.stop());
+  }
   return new Promise((resolve) => {
     server.listen(port, host, () => {
       const actual = server.address().port;
       startMutualSync();
+      loginWorkspace?.startTimer();
       resolve({ server, url: `http://${host}:${actual}`, port: actual });
     });
   });

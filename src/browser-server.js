@@ -14,13 +14,25 @@ const argOf = (name, fallback) => {
 };
 const PROFILE = argOf('--profile', 'profile-b');
 const PORT = Number(argOf('--port', '9334'));
-const POS = argOf('--pos', env.browser.windowPosition);
+const LOGIN_WORKSPACE = process.argv.includes('--login-workspace');
+const POS = argOf('--pos', LOGIN_WORKSPACE ? env.browser.visiblePosition : env.browser.windowPosition);
 const fs = require('fs');
 const TAG = path.basename(PROFILE);
 const SHOT_DIR = path.resolve(env.ROOT, process.env.SHOTS_DIR || path.join('data', 'shots'));
 fs.mkdirSync(SHOT_DIR, { recursive: true });
 
-let ctx, page;
+let ctx, page, launching;
+let closing = false;
+
+async function closeBrowser() {
+  if (closing) return;
+  closing = true;
+  try {
+    const context = ctx || await launching;
+    await context?.close();
+  } catch (e) {}
+  process.exit(0);
+}
 
 const SEND_ABORT_RE = /\/v1\/message\/send(\?|$)/;
 
@@ -81,6 +93,72 @@ async function cur() {
   page = pages.find((p) => /douyin/.test(p.url())) || pages[0];
   if (!page) page = await ctx.newPage();
   return page;
+}
+
+const DOUYIN_HOME = 'https://www.douyin.com/';
+const SELF_PROFILE = '/aweme/v1/web/user/profile/self/?device_platform=webapp&aid=6383&channel=channel_pc_web&publish_video_strategy_type=2&source=channel_pc_web';
+const AUTH_COOKIE = /^(sessionid|sessionid_ss|uid_tt|sid_tt)$/;
+const CHALLENGE_TEXT = /点击两个形状相同的物体|请完成下列验证|完成验证后继续|请完成安全验证|拖动滑块/;
+
+function onDouyin(page) {
+  return new URL(page.url()).origin === new URL(DOUYIN_HOME).origin;
+}
+
+async function hasAuthCookies() {
+  return (await ctx.cookies(DOUYIN_HOME)).some(({ name, value }) => AUTH_COOKIE.test(name) && value);
+}
+
+async function accountIdentity(p) {
+  const body = await p.locator('body').innerText({ timeout: 2000 }).catch(() => '');
+  const challenge = CHALLENGE_TEXT.test(body);
+  if (!onDouyin(p) || challenge || !(await hasAuthCookies())) {
+    return { ok: true, loggedIn: false, challenge };
+  }
+  try {
+    const result = await p.evaluate(async (profileUrl) => {
+      if (location.origin !== new URL(profileUrl).origin) return null;
+      const response = await fetch(profileUrl, {
+        credentials: 'same-origin',
+        redirect: 'error',
+        signal: AbortSignal.timeout(5000),
+      });
+      return response.ok ? response.json() : null;
+    }, new URL(SELF_PROFILE, DOUYIN_HOME).href);
+    const user = result?.user;
+    const uid = typeof user?.uid === 'string' || Number.isSafeInteger(user?.uid) ? String(user.uid).trim() : '';
+    if (result?.status_code === 0 && /^\d+$/.test(uid)) {
+      return { ok: true, loggedIn: true, uid, nickname: String(user.nickname || ''), challenge: false };
+    }
+  } catch (e) {}
+  return { ok: false, loggedIn: false, challenge: false, reason: 'identity-unavailable' };
+}
+
+async function openLoginPrompt(p) {
+  if (!onDouyin(p) || await hasAuthCookies()) return;
+  const body = await p.locator('body').innerText({ timeout: 2000 }).catch(() => '');
+  if (CHALLENGE_TEXT.test(body) || /抖音App扫码|抖音 App 扫码|扫码登录/.test(body)) return;
+  const buttons = p.getByRole('button', { name: /^(登录|登录\/注册)$/ });
+  const clicked = await buttons.first().click({ timeout: 3000 }).then(() => true, () => false);
+  if (!clicked) await p.getByText(/^(登录|登录\/注册)$/).first().click({ timeout: 3000 }).catch(() => {});
+}
+
+async function loginQrImage(p) {
+  if (!onDouyin(p) || await hasAuthCookies()) return null;
+  const candidates = p.locator('img[src^="data:image/"], canvas, img[class*="qrcode"], img[alt*="二维码"]');
+  for (const candidate of await candidates.all()) {
+    const box = await candidate.boundingBox({ timeout: 500 }).catch(() => null);
+    if (!box || box.width < 100 || box.width > 400 || Math.abs(box.width - box.height) > 12) continue;
+    const isLoginQr = await candidate.evaluate((element) => {
+      if (/qrcode|二维码/i.test([element.className, element.alt].join(' '))) return true;
+      let parent = element.parentElement;
+      for (let i = 0; parent && i < 5; i++, parent = parent.parentElement) {
+        if (/扫码登录|抖音\s*App\s*扫码|二维码已/.test(parent.innerText)) return true;
+      }
+      return false;
+    }).catch(() => false);
+    if (isLoginQr) return candidate.screenshot({ type: 'png', timeout: 2000 }).catch(() => null);
+  }
+  return null;
 }
 
 function readBody(req) {
@@ -146,6 +224,20 @@ const server = http.createServer(async (req, res) => {
         pages: ctx.pages().length,
         text: text.slice(0, 200),
       }));
+    }
+    if (u.pathname === '/identity' && req.method === 'GET') {
+      res.setHeader('Cache-Control', 'no-store');
+      return res.end(JSON.stringify(await accountIdentity(await cur())));
+    }
+    if (LOGIN_WORKSPACE && u.pathname === '/login-qr' && req.method === 'GET') {
+      res.setHeader('Cache-Control', 'no-store');
+      const image = await loginQrImage(await cur());
+      if (!image) {
+        res.statusCode = 404;
+        return res.end(JSON.stringify({ ok: false, error: '二维码尚未就绪' }));
+      }
+      res.setHeader('Content-Type', 'image/png');
+      return res.end(image);
     }
     if (u.pathname === '/shot') {
       const p = await cur();
@@ -337,10 +429,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (u.pathname === '/quit') {
       res.end(JSON.stringify({ ok: true, closing: true }));
-      setTimeout(async () => {
-        try { await ctx.close(); } catch (e) {}
-        process.exit(0);
-      }, 150);
+      setTimeout(closeBrowser, 150);
       return;
     }
     res.statusCode = 404;
@@ -352,16 +441,22 @@ const server = http.createServer(async (req, res) => {
 });
 
 if (require.main === module) {
+  for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, closeBrowser);
+  if (process.send) process.once('disconnect', closeBrowser);
   (async () => {
     const launch = {
-    headless: env.browser.headless,
-    viewport: { width: env.browser.viewportWidth, height: env.browser.viewportHeight },
-    locale: env.browser.locale,
-    args: [`--window-position=${POS}`],
-  };
+      headless: LOGIN_WORKSPACE ? false : env.browser.headless,
+      viewport: { width: env.browser.viewportWidth, height: env.browser.viewportHeight },
+      locale: env.browser.locale,
+      args: [`--window-position=${POS}`],
+      handleSIGINT: false,
+      handleSIGTERM: false,
+    };
   if (env.browser.executablePath) launch.executablePath = env.browser.executablePath;
   else launch.channel = env.browser.channel;
-  ctx = await chromium.launchPersistentContext(PROFILE, launch);
+  launching = chromium.launchPersistentContext(PROFILE, launch);
+  ctx = await launching;
+  if (closing) return;
   const seedCookiesFile = process.env.POC_SEED_COOKIES_FILE;
   if (seedCookiesFile && fs.existsSync(seedCookiesFile)) {
     try {
@@ -392,7 +487,7 @@ if (require.main === module) {
   }
   // hidden mode: an off-screen x/y is clamped by macOS/AppKit to the nearest display edge and can
   // leave a sliver visible on multi-monitor setups, so minimize before navigating instead.
-  if (!env.browser.headless) {
+  if (!LOGIN_WORKSPACE && !env.browser.headless) {
     try {
       const cdp = await ctx.newCDPSession(page);
       const { windowId } = await cdp.send('Browser.getWindowForTarget');
@@ -402,11 +497,16 @@ if (require.main === module) {
       console.error('minimize failed:', e.message.split('\n')[0]);
     }
   }
-  await page.goto('https://www.douyin.com/', { waitUntil: 'domcontentloaded', timeout: 60000 });
-  await page.waitForTimeout(5000);
-  console.log(`READY profile=${PROFILE} port=${PORT} url=${page.url()}`);
-  server.listen(PORT, '127.0.0.1', () => console.log(`control listening ${PORT}`));
+  await page.goto(DOUYIN_HOME, { waitUntil: 'domcontentloaded', timeout: 60000 });
+  if (LOGIN_WORKSPACE) await openLoginPrompt(page);
+  else await page.waitForTimeout(5000);
+  server.listen(PORT, '127.0.0.1', () => {
+    const port = server.address().port;
+    console.log(`READY profile=${PROFILE} port=${port} url=${page.url()}`);
+    process.send?.({ type: 'browser-ready', port });
+  });
   })().catch((e) => {
+    if (closing) return;
     console.error('FAILED:', e.message.split('\n')[0]);
     process.exit(1);
   });

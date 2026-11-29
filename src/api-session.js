@@ -53,26 +53,35 @@ function load(target) {
   if (target && !looksLikePath(target)) {
     const legacy = read(FILE);
     if (legacy && (!legacy.account || legacy.account === String(target))) {
-      delete legacy._file;
       try {
-        fs.mkdirSync(path.dirname(file), { recursive: true });
-        fs.copyFileSync(FILE, file);
-        try { fs.chmodSync(file, 0o600); } catch (e) {}
+        writeSession(file, legacy, false);
         return { ...legacy, _file: file };
-      } catch (e) {}
+      } catch (e) {
+        if (e.code === 'EEXIST') return read(file);
+      }
     }
   }
   return null;
 }
 
-function save(session, target) {
-  const file = resolveFile(target || (session && session.account));
-  fs.mkdirSync(path.dirname(file), { recursive: true });
+function writeSession(file, session, replace = true) {
+  const dir = path.dirname(file);
+  fs.mkdirSync(dir, { recursive: true });
   const data = { ...session };
   delete data._file;
-  fs.writeFileSync(file, JSON.stringify(data, null, 2), { mode: 0o600 });
-  try { fs.chmodSync(file, 0o600); } catch (e) {}
+  const temp = path.join(dir, `.session-${crypto.randomUUID()}.tmp`);
+  try {
+    fs.writeFileSync(temp, JSON.stringify(data, null, 2), { mode: 0o600, flag: 'wx', flush: true });
+    if (replace) fs.renameSync(temp, file);
+    else fs.linkSync(temp, file);
+  } finally {
+    fs.rmSync(temp, { force: true });
+  }
   return file;
+}
+
+function save(session, target) {
+  return writeSession(resolveFile(target || (session && session.account)), session);
 }
 
 function clear(target) {
