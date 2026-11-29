@@ -17,7 +17,7 @@ jobs:
     env:
       SOURCE_REVISION: 6dbb4534bd069cfe07e3394af533aeed9841392b
       SOURCE_DIGEST: sha256:d700ef921e2c0268f2ca0650fda0b2b45b00fca8e2e878c46dbf6efe3e778a2b
-      RELEASE_TAG: docker-20261129
+      RELEASE_TAG: '0.32.22'
     steps:
       - name: Install Skopeo
         run: |
