@@ -38,6 +38,7 @@ COPY src ./src
 COPY schema ./schema
 COPY app/viewer.html ./app/viewer.html
 COPY LICENSE README.md ./
+RUN install -d -m 1777 /tmp/.X11-unix
 
 USER node
 EXPOSE 9400

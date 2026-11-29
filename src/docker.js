@@ -24,6 +24,11 @@ async function main() {
   const display = process.env.DISPLAY || ':99';
   const number = /^:(\d+)$/.exec(display)?.[1];
   if (!number) throw new Error('DISPLAY must be a local X display, for example :99');
+  const displaySocket = `/tmp/.X11-unix/X${number}`;
+  if (await displayReady(displaySocket)) throw new Error(`X display ${display} is already in use`);
+  // Docker can preserve /tmp across restarts after killing PID 1. An inactive display's
+  // previous PID can also be assigned to a different process in the new namespace.
+  for (const file of [displaySocket, `/tmp/.X${number}-lock`]) fs.rmSync(file, { force: true });
 
   const runDir = fs.mkdtempSync(path.join(os.tmpdir(), 'heartbeat-run-'));
   const children = [];
@@ -61,7 +66,6 @@ async function main() {
   for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => void stop(0));
   try {
     start('Xvfb', [display, '-screen', '0', '1440x1000x24', '-nolisten', 'tcp']);
-    const displaySocket = `/tmp/.X11-unix/X${number}`;
     const deadline = Date.now() + 8000;
     while (!(await displayReady(displaySocket))) {
       if (shutdown) return;
