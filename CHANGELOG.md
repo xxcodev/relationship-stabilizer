@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.32.24 — 2026-11-30
+
+- **账户可以全部删除**（[repos.js](file:///Users/xcodev/Code/JavaProject/xcodev/relationship-stabilizer/src/repos.js)、[dashboard.js](file:///Users/xcodev/Code/JavaProject/xcodev/relationship-stabilizer/src/dashboard.js)、[page.html](file:///Users/xcodev/Code/JavaProject/xcodev/relationship-stabilizer/src/page.html)、[scheduler.js](file:///Users/xcodev/Code/JavaProject/xcodev/relationship-stabilizer/src/scheduler.js)、[docker-login.js](file:///Users/xcodev/Code/JavaProject/xcodev/relationship-stabilizer/src/docker-login.js)）：
+  - 去掉「至少保留一个账户」限制：最后一个账户也可以删除，仍会清理该账户的排班、好友、纯 API 会话与登录分区；删光后清空当前账户指针，不再留下悬空引用。
+  - 删到 0 个账户时面板自动停在「账户」页空状态：「当前账户」卡片显示「还没有账户」，其余页面跳转回账户页并提示先添加账户。
+  - 无账户期间的接口行为：`/api/accounts`、`/api/status`、账户管理与登录工作区接口正常响应（账户列表为空、`noAccount: true`），其他账户级接口统一返回 `409 no-account`，不再抛 500。
+  - 从空状态重新扫码/手动添加的第一个账户会自动成为当前账户；已有当前账户时新增账户不会抢占面板。
+  - 后台调度在没有任何账户时保持存活并每 5 秒重试，而不是启动即崩溃；Docker 登录工作区新增账户时同样会在无当前账户的情况下自动接管面板。
+  - `npm run init` / 应用重启不再在「账户被主动删光」后自动重建 `A` 占位账户，空状态可以跨重启保留（全新数据库仍会自动建默认账户）。
+  - [dashboard.test.js](file:///Users/xcodev/Code/JavaProject/xcodev/relationship-stabilizer/test/dashboard.test.js) 新增「删到 0 个账户 → 空状态 → 重新添加后恢复」回归测试，[init.test.js](file:///Users/xcodev/Code/JavaProject/xcodev/relationship-stabilizer/test/init.test.js) 覆盖初始化不再重建账户。
+
+- **界面上方固定头毛玻璃效果修复**（[page.html](file:///Users/xcodev/Code/JavaProject/xcodev/relationship-stabilizer/src/page.html)）：
+  - 顶部 sticky 头改用半透明背景 + `backdrop-filter: blur(20px) saturate(1.35)`，滚动时内容在头部下方呈现真实毛玻璃模糊，而不是原来的接近不透明的实色条。
+  - 深色/浅色主题分别使用 0.72 / 0.58 的背景透明度；不支持 `backdrop-filter` 的旧内核通过 `@supports` 回退为不透明背景，避免文字叠字。
+- **配置项保存提速**（[repos.js](file:///Users/xcodev/Code/JavaProject/xcodev/relationship-stabilizer/src/repos.js)、[dashboard.js](file:///Users/xcodev/Code/JavaProject/xcodev/relationship-stabilizer/src/dashboard.js)、[schedule.js](file:///Users/xcodev/Code/JavaProject/xcodev/relationship-stabilizer/src/schedule.js)、[page.html](file:///Users/xcodev/Code/JavaProject/xcodev/relationship-stabilizer/src/page.html)）：
+  - 新增 `setAccountSettings()` / `setAccountPoolsEnabled()` 批量 upsert：保存配置由逐条写 20+ 个设置项和每个视频池 2 条 SQL，改为各 1 条多行语句。
+  - 新增 `listEffectiveAccountSettings()`：配置页、首页、账户列表一次读取全部账户设置（含全局默认回退），不再逐个 key 查询。
+  - 保存接口直接复用刚写入的值生成响应、今日计划与返回配置，不再重复读配置；保存成功后前端复用接口返回的配置，省掉一次 `GET /api/config`。
+  - 实测远程 MySQL（xcodev.cn）下 `GET /api/config` 的 SQL 语句从 29 条降到 8 条，`POST /api/config` 从约 100 条降到 13–14 条，配置保存的等待时间显著下降。
+- **视频池子分类删除免确认 + 批量删除**（[page.html](file:///Users/xcodev/Code/JavaProject/xcodev/relationship-stabilizer/src/page.html)、[dashboard.js](file:///Users/xcodev/Code/JavaProject/xcodev/relationship-stabilizer/src/dashboard.js)、[repos.js](file:///Users/xcodev/Code/JavaProject/xcodev/relationship-stabilizer/src/repos.js)）：
+  - 子分类（无下属分类）点 × 直接删除，不再弹确认框；删除带子分类的父分类仍保留一次级联确认。
+  - 视频分类选择面板新增「批量删除」：开启后每项出现删除勾选框，底部工具条显示已选数量，「删除选中」一次请求批量删除，纯子分类批量删除同样不弹确认。
+  - `DELETE /api/pools` 支持 `names` 数组：父分类与其子分类同时选中时按级联只删一次，仍保留「至少保留一个视频分类」的最后分类保护。
+  - 新增 [pool-delete.test.js](file:///Users/xcodev/Code/JavaProject/xcodev/relationship-stabilizer/test/pool-delete.test.js)（批量、级联、最后分类保护），[dashboard.test.js](file:///Users/xcodev/Code/JavaProject/xcodev/relationship-stabilizer/test/dashboard.test.js) 新增配置读写 SQL 往返数量回归断言。
+
 ## 0.32.23 — 2026-11-29
 
 - 修复 Docker 会话刷新时的大整数抖音 UID 精度问题，并按所选账号刷新会话和更新提示。

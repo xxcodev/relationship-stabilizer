@@ -468,7 +468,7 @@ test('POST and DELETE /api/pools manage all categories and guard the last remain
   assert.equal(lastDel.status, 400);
 });
 
-test('accounts support in-app QR bridge and deletion with last-account guard', async () => {
+test('accounts support in-app QR bridge and per-account deletion', async () => {
   const http = require('node:http');
   const calls = [];
   const bridge = http.createServer(async (req, res) => {
@@ -493,20 +493,13 @@ test('accounts support in-app QR bridge and deletion with last-account guard', a
   process.env.DF_APP_BRIDGE_TOKEN = 'test-bridge-token';
 
   try {
-    // Delete 'B' first so 'A' is the only remaining account, then verify deleting the last account fails (400)
+    // Delete 'B' so 'A' stays the only remaining account; only 'A' may be deleted on purpose.
     const delB = await fetch(url + '/api/accounts', {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ label: 'B' }),
     });
     assert.equal(delB.status, 200);
-
-    const delLast = await fetch(url + '/api/accounts', {
-      method: 'DELETE',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ label: 'A' }),
-    });
-    assert.equal(delLast.status, 400);
 
     // Add account via in-app QR bridge — must keep current activeAccount ('A') unchanged
     const qrRes = await post('/api/accounts/add-qr', { name: '小号测试', friend: '小美' });
@@ -808,4 +801,81 @@ test('PATCH /api/friends toggles or creates synced friend by userid in one step'
   const disabled = resOff.friends.find((f) => String(f.userid) === '99887766');
   assert.ok(disabled);
   assert.equal(disabled.enabled, 0);
+});
+
+test('every account can be deleted: panel falls back to a recoverable empty state', async () => {
+  const remaining = repos.listAccounts().map((a) => a.label);
+  assert.ok(remaining.length >= 1);
+  for (const label of remaining) {
+    const res = await fetch(url + '/api/accounts', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ label }),
+    });
+    assert.equal(res.status, 200, `delete ${label}`);
+    const json = await res.json();
+    assert.equal(json.ok, true);
+    assert.equal(json.deleted, label);
+  }
+  assert.equal(repos.listAccounts().length, 0);
+  assert.equal(repos.getSetting('activeAccount', null), null);
+
+  // Bootstrap endpoints keep answering while account-scoped endpoints answer 409 (not 500).
+  const accounts = await get('/api/accounts');
+  assert.deepEqual(accounts.accounts, []);
+  assert.equal(accounts.active, null);
+  assert.equal(accounts.noAccount, true);
+
+  const status = await get('/api/status');
+  assert.equal(status.account, null);
+  assert.equal(status.enabled, false);
+  assert.equal(status.noAccount, true);
+
+  const dataRes = await fetch(url + '/api/data');
+  assert.equal(dataRes.status, 409);
+  const dataJson = await dataRes.json();
+  assert.equal(dataJson.code, 'no-account');
+  assert.match(dataJson.error, /还没有账户/);
+  assert.equal((await fetch(url + '/api/config')).status, 409);
+
+  // The first account added again adopts the empty panel without any manual switch.
+  const added = await post('/api/accounts/add', { name: '恢复账户' });
+  assert.equal(added.ok, true);
+  assert.equal(repos.getSetting('activeAccount'), '恢复账户');
+
+  const recovered = await get('/api/data');
+  assert.equal(recovered.account, '恢复账户');
+  const accountsAgain = await get('/api/accounts');
+  assert.equal(accountsAgain.active, '恢复账户');
+  assert.equal(accountsAgain.noAccount, false);
+});
+
+test('config read/save stay within a small number of database round trips', async () => {
+  // Remote MySQL charges one network round trip per statement; batching must keep this bounded.
+  const realOpen = db.open;
+  let count = 0;
+  db.open = () => new Proxy(realOpen(), {
+    get(target, prop) {
+      if (prop === 'prepare') {
+        return (...args) => { count += 1; return target.prepare(...args); };
+      }
+      const value = Reflect.get(target, prop, target);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+  try {
+    count = 0;
+    const cfg = await get('/api/config');
+    const getCount = count;
+
+    count = 0;
+    const saved = await post('/api/config', { account: cfg.account });
+    const saveCount = count;
+
+    assert.equal(saved.ok, true);
+    assert.ok(getCount <= 9, `config GET used ${getCount} statements (expected <= 9)`);
+    assert.ok(saveCount <= 18, `config POST used ${saveCount} statements (expected <= 18)`);
+  } finally {
+    db.open = realOpen;
+  }
 });

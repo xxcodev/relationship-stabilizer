@@ -4,37 +4,47 @@
  * The new source of truth is `account_settings.schedulePoints`. Databases written by 0.27 and
  * earlier have no such key, so their config (burst points, or the old daily-total/bands setup)
  * is converted on read. Nothing is written until the user saves the config.
+ *
+ * Every reader accepts an optional preloaded settings map (repos.listEffectiveAccountSettings)
+ * so a screen can build the whole schedule from one query instead of one per key.
  */
 const repos = require('./repos');
 const burst = require('./burst');
 
-function legacyRawPoints(acc) {
+function settingValue(acc, settings, name, fallback) {
+  // A preloaded map is complete (account rows + global defaults), so a missing key means the
+  // caller's fallback applies: never fall back to another round trip.
+  if (settings) return Object.prototype.hasOwnProperty.call(settings, name) ? settings[name] : fallback;
+  return repos.getAccountSetting(acc.id, name, fallback);
+}
+
+function legacyRawPoints(acc, settings) {
   return {
-    burstPoints: repos.getAccountSetting(acc.id, 'burstPoints', null),
-    burstStart: repos.getAccountSetting(acc.id, 'burstStart', null),
-    burstCount: repos.getAccountSetting(acc.id, 'burstCount', null),
+    burstPoints: settingValue(acc, settings, 'burstPoints', null),
+    burstStart: settingValue(acc, settings, 'burstStart', null),
+    burstCount: settingValue(acc, settings, 'burstCount', null),
     bands: repos.listBands(acc.id),
-    dailyTotal: repos.getAccountSetting(acc.id, 'dailyTotal', 0),
-    mode: repos.getAccountSetting(acc.id, 'scheduleMode', null),
+    dailyTotal: settingValue(acc, settings, 'dailyTotal', 0),
+    mode: settingValue(acc, settings, 'scheduleMode', null),
   };
 }
 
 /** Raw point list: stored schedulePoints, or a conversion of the previous config. */
-function pointsForAccount(acc) {
-  const stored = repos.getAccountSetting(acc.id, 'schedulePoints', null);
+function pointsForAccount(acc, settings) {
+  const stored = settingValue(acc, settings, 'schedulePoints', null);
   if (Array.isArray(stored) && stored.length) return burst.normalizePoints(stored);
-  return burst.pointsFromLegacy(legacyRawPoints(acc));
+  return burst.pointsFromLegacy(legacyRawPoints(acc, settings));
 }
 
 /** Normalized schedule for one account (points + shared interval settings). */
-function fromAccount(acc) {
-  const weekendRaw = repos.getAccountSetting(acc.id, 'weekendRandomEnabled', true);
+function fromAccount(acc, settings) {
+  const weekendRaw = settingValue(acc, settings, 'weekendRandomEnabled', true);
   return burst.normalizeConfig({
-    points: pointsForAccount(acc),
-    minSec: repos.getAccountSetting(acc.id, 'burstMinSec', burst.DEFAULTS.minSec),
-    maxSec: repos.getAccountSetting(acc.id, 'burstMaxSec', burst.DEFAULTS.maxSec),
-    floor: repos.getAccountSetting(acc.id, 'burstDurationFloor', burst.DEFAULTS.floor),
-    fallbackSec: repos.getAccountSetting(acc.id, 'burstFallbackSec', burst.DEFAULTS.fallbackSec),
+    points: pointsForAccount(acc, settings),
+    minSec: settingValue(acc, settings, 'burstMinSec', burst.DEFAULTS.minSec),
+    maxSec: settingValue(acc, settings, 'burstMaxSec', burst.DEFAULTS.maxSec),
+    floor: settingValue(acc, settings, 'burstDurationFloor', burst.DEFAULTS.floor),
+    fallbackSec: settingValue(acc, settings, 'burstFallbackSec', burst.DEFAULTS.fallbackSec),
     weekendRandom: !(weekendRaw === false || weekendRaw === 0 || weekendRaw === '0' || weekendRaw === 'false'),
   });
 }

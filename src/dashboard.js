@@ -47,14 +47,65 @@ const SHOTS_DIR = path.resolve(env.ROOT, process.env.SHOTS_DIR || path.join('dat
 
 const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' });
 
+// Read helpers for the preloaded settings map (repos.listEffectiveAccountSettings). Remote
+// databases charge a round trip per query, so every config/data view builds its settings once.
+const hasOwn = (obj, key) => !!obj && Object.prototype.hasOwnProperty.call(obj, key);
+const pickSetting = (settings, key, dflt) => (hasOwn(settings, key) ? settings[key] : dflt);
+const flagSetting = (settings, key, dflt = true) => {
+  const v = pickSetting(settings, key, dflt);
+  return !(v === false || v === 0 || v === '0' || v === 'false');
+};
+const trueSetting = (settings, key, dflt = false) => {
+  const v = pickSetting(settings, key, dflt);
+  return v === true || v === 1 || v === '1' || v === 'true';
+};
+const objectSetting = (settings, key) => {
+  const v = pickSetting(settings, key, null);
+  return v && typeof v === 'object' && !Array.isArray(v) ? v : null;
+};
+
+
 const ACCOUNT_LABEL = process.env.ACCOUNT || null;
 const activeLabel = () => repos.getSetting('activeAccount', ACCOUNT_LABEL);
 
+function hasAccounts() {
+  return repos.listAccounts().length > 0;
+}
+
 function currentAccount() {
-  const acc = repos.getAccount(activeLabel());
-  if (!acc) throw new Error('no account configured — run `npm run migrate -- <legacyDir>` or `npm run init`');
+  // Self-heal a cleared/stale pointer: deleting every account clears activeAccount, and the next
+  // account added (QR login, manual add, Docker login) becomes active again without extra steps.
+  const label = activeLabel();
+  const acc = repos.getAccount(label) || repos.getAccount(null);
+  if (!acc) {
+    throw Object.assign(new Error('还没有账户，请先在「账户」页添加账户'), { statusCode: 409, code: 'no-account' });
+  }
+  if (acc.label !== label) repos.setSetting('activeAccount', acc.label);
   return acc;
 }
+
+// New accounts must not steal the panel from a running account; they only take over when the
+// panel has no usable active account (e.g. every account was deleted first).
+function adoptAccountIfActiveMissing(acc) {
+  if (!acc) return;
+  const setting = repos.getSetting('activeAccount', ACCOUNT_LABEL);
+  if (!setting || !repos.getAccount(setting)) repos.setSetting('activeAccount', acc.label);
+}
+
+// Endpoints that still work while no account exists (panel bootstrap, account admin, DB settings).
+const NO_ACCOUNT_API = new Set([
+  '/api/accounts',
+  '/api/accounts/add',
+  '/api/accounts/add-qr',
+  '/api/accounts/qr-status',
+  '/api/accounts/rename',
+  '/api/accounts/enable',
+  '/api/accounts/detect-name',
+  '/api/status',
+  '/api/events',
+  '/api/database',
+  '/api/database/test',
+]);
 
 // A config write must target the account the user was looking at, not "whatever is active
 // when the request lands" (two tabs / slow requests used to write the wrong account).
@@ -124,11 +175,11 @@ function seededRandom(seedStr) {
   };
 }
 
-function ensureTodayPlan(acc, { refreshPending = false, planOverride = null } = {}) {
+function ensureTodayPlan(acc, { refreshPending = false, planOverride = null, stateOverride } = {}) {
   const day = today();
   const nowMs = Date.now();
   const plan = planOverride || scheduleFromAccount(acc);
-  const stored = repos.getBurstState(acc.id);
+  const stored = stateOverride !== undefined ? stateOverride : repos.getBurstState(acc.id);
   const next = refreshPending && stored && stored.day === day
     ? burstPlanner.refreshPendingPlan(stored, { day, burst: plan, nowMs })
     : burstPlanner.reconcileState(stored, { day, burst: plan, nowMs });
@@ -184,8 +235,8 @@ function formatTodayPlanView(acc, { day, nowMs, plan, state }) {
 
 // Today's schedule progress for the home page. Stale state from another day is ignored here;
 // the scheduler replaces it with a fresh day state.
-function scheduleRuntime(acc, day, plan, sends = []) {
-  const state = repos.getBurstState(acc.id);
+function scheduleRuntime(acc, day, plan, sends = [], preloadedState) {
+  const state = preloadedState !== undefined ? preloadedState : repos.getBurstState(acc.id);
   const live = state && state.day === day && Array.isArray(state.points) ? state : null;
   const weekendActive = Boolean((live && live.weekendMode) || (plan.weekendRandom && burstPlanner.isWeekendDay(day)));
   const byKey = new Map();
@@ -314,19 +365,19 @@ function schedulerLockUp(label) {
   }
 }
 
-function slowConfigFromDb(acc) {
+function slowConfigFromDb(acc, settings = null, friendRows = null) {
   const cfg = slowMail.normalizeConfig({
-    durationMin: repos.getAccountSetting(acc.id, 'slowMailDurationMin', slowMail.DEFAULTS.durationMin),
-    minGapSec: repos.getAccountSetting(acc.id, 'slowMailMinGapSec', slowMail.DEFAULTS.minGapSec),
-    maxGapSec: repos.getAccountSetting(acc.id, 'slowMailMaxGapSec', slowMail.DEFAULTS.maxGapSec),
-    bufferSec: repos.getAccountSetting(acc.id, 'slowMailBufferSec', slowMail.DEFAULTS.bufferSec),
-    fallbackSec: repos.getAccountSetting(acc.id, 'slowMailFallbackSec', slowMail.DEFAULTS.fallbackSec),
-    maxSends: repos.getAccountSetting(acc.id, 'slowMailMaxSends', slowMail.DEFAULTS.maxSends),
-    friend: repos.getAccountSetting(acc.id, 'slowMailFriend', ''),
-    friendUid: repos.getAccountSetting(acc.id, 'slowMailFriendUid', ''),
-    readEnabled: repos.getAccountSetting(acc.id, 'slowMailReadEnabled', '1') !== '0',
+    durationMin: pickSetting(settings, 'slowMailDurationMin', slowMail.DEFAULTS.durationMin),
+    minGapSec: pickSetting(settings, 'slowMailMinGapSec', slowMail.DEFAULTS.minGapSec),
+    maxGapSec: pickSetting(settings, 'slowMailMaxGapSec', slowMail.DEFAULTS.maxGapSec),
+    bufferSec: pickSetting(settings, 'slowMailBufferSec', slowMail.DEFAULTS.bufferSec),
+    fallbackSec: pickSetting(settings, 'slowMailFallbackSec', slowMail.DEFAULTS.fallbackSec),
+    maxSends: pickSetting(settings, 'slowMailMaxSends', slowMail.DEFAULTS.maxSends),
+    friend: pickSetting(settings, 'slowMailFriend', ''),
+    friendUid: pickSetting(settings, 'slowMailFriendUid', ''),
+    readEnabled: pickSetting(settings, 'slowMailReadEnabled', '1') !== '0',
   });
-  const rows = repos.listFriends(acc.id).filter((f) => f.enabled);
+  const rows = (friendRows || repos.listFriends(acc.id)).filter((f) => f.enabled);
   const byUid = cfg.friendUid ? rows.find((f) => String(f.userid || '') === cfg.friendUid) : null;
   const byName = cfg.friend ? rows.find((f) => f.name === cfg.friend) : null;
   const friend = byUid || byName || rows[0] || null;
@@ -335,10 +386,10 @@ function slowConfigFromDb(acc) {
   return cfg;
 }
 
-function slowFriendsState(acc) {
+function slowFriendsState(acc, friendRows = null) {
   const session = apiSession.load(acc.label);
   const api = apiSession.status(session, null);
-  const allFriends = repos.listFriends(acc.id);
+  const allFriends = friendRows || repos.listFriends(acc.id);
   const enabled = allFriends.filter((f) => f.enabled);
   const friends = enabled.map((f) => ({
     name: f.name,
@@ -411,10 +462,10 @@ function slowStateView(state, now = Date.now()) {
   };
 }
 
-function slowView(acc = currentAccount()) {
-  const config = slowConfigFromDb(acc);
+function slowView(acc = currentAccount(), { settings = null, friendRows = null } = {}) {
+  const config = slowConfigFromDb(acc, settings, friendRows);
   const state = repos.getSlowMailState(acc.id);
-  const { api, friends, present, counts } = slowFriendsState(acc);
+  const { api, friends, present, counts } = slowFriendsState(acc, friendRows);
   return {
     config,
     state: slowStateView(state),
@@ -425,7 +476,7 @@ function slowView(acc = currentAccount()) {
     accountEnabled: !!acc.enabled,
     schedulerUp: schedulerLockUp(acc.label),
     api: { present, valid: !!api.valid, reason: api.reason || '', ageHours: api.ageHours },
-    videoSource: repos.getAccountSetting(acc.id, 'videoSource', 'pool') === 'recommend' ? 'recommend' : 'pool',
+    videoSource: pickSetting(settings, 'videoSource', 'pool') === 'recommend' ? 'recommend' : 'pool',
     sendMode: 'api',
   };
 }
@@ -574,22 +625,22 @@ function resetSchedule(acc) {
 }
 
 function configFromDb(acc = currentAccount()) {
-  const plan = scheduleFromAccount(acc);
+  const settings = repos.listEffectiveAccountSettings(acc.id);
+  const plan = scheduleConfig.fromAccount(acc, settings);
   const pools = {};
   for (const p of repos.listAccountPools(acc.id)) pools[p.name] = !!p.enabled;
-  const sendMode = repos.getAccountSetting(acc.id, 'sendMode', 'auto');
-  const videoSource = repos.getAccountSetting(acc.id, 'videoSource', 'pool');
+  const videoSource = pickSetting(settings, 'videoSource', 'pool');
   const metricFilters = videoPicker.normalizeMetricFilters({
-    minLikes: repos.getAccountSetting(acc.id, 'filterMinLikes', 0),
-    minComments: repos.getAccountSetting(acc.id, 'filterMinComments', 0),
-    minFavorites: repos.getAccountSetting(acc.id, 'filterMinFavorites', 0),
-    minShares: repos.getAccountSetting(acc.id, 'filterMinShares', 0),
+    minLikes: pickSetting(settings, 'filterMinLikes', 0),
+    minComments: pickSetting(settings, 'filterMinComments', 0),
+    minFavorites: pickSetting(settings, 'filterMinFavorites', 0),
+    minShares: pickSetting(settings, 'filterMinShares', 0),
   });
   const metricSwitches = videoPicker.normalizeFilterSwitches({
-    likesEnabled: repos.getAccountSetting(acc.id, 'filterLikesEnabled', null),
-    commentsEnabled: repos.getAccountSetting(acc.id, 'filterCommentsEnabled', null),
-    favoritesEnabled: repos.getAccountSetting(acc.id, 'filterFavoritesEnabled', null),
-    sharesEnabled: repos.getAccountSetting(acc.id, 'filterSharesEnabled', null),
+    likesEnabled: pickSetting(settings, 'filterLikesEnabled', null),
+    commentsEnabled: pickSetting(settings, 'filterCommentsEnabled', null),
+    favoritesEnabled: pickSetting(settings, 'filterFavoritesEnabled', null),
+    sharesEnabled: pickSetting(settings, 'filterSharesEnabled', null),
   }, metricFilters);
   return {
     account: acc.label,
@@ -602,18 +653,18 @@ function configFromDb(acc = currentAccount()) {
     burstMaxSec: plan.maxSec,
     burstDurationFloor: plan.floor,
     burstFallbackSec: plan.fallbackSec,
-    scheduleState: repos.getBurstState(acc.id),
-    poolDelayMs: repos.getAccountSetting(acc.id, 'poolDelayMs', 2500),
-    maxVideoAgeDays: Number(repos.getAccountSetting(acc.id, 'maxVideoAgeDays', 7)),
-    recommendMaxAgeDays: Number(repos.getAccountSetting(acc.id, 'recommendMaxAgeDays', 30)),
-    naturalShare: (() => { const v = repos.getAccountSetting(acc.id, 'naturalShare', false); return v === true || v === 1 || v === '1' || v === 'true'; })(),
-    naturalText: (() => { const v = repos.getAccountSetting(acc.id, 'naturalText', true); return !(v === false || v === 0 || v === '0' || v === 'false'); })(),
-    dailyReadEnabled: (() => { const v = repos.getAccountSetting(acc.id, 'dailyReadEnabled', '1'); return !(v === false || v === 0 || v === '0' || v === 'false'); })(),
-    weekendRandomEnabled: (() => { const v = repos.getAccountSetting(acc.id, 'weekendRandomEnabled', true); return !(v === false || v === 0 || v === '0' || v === 'false'); })(),
+    scheduleState: objectSetting(settings, 'burstState'),
+    poolDelayMs: pickSetting(settings, 'poolDelayMs', 2500),
+    maxVideoAgeDays: Number(pickSetting(settings, 'maxVideoAgeDays', 7)),
+    recommendMaxAgeDays: Number(pickSetting(settings, 'recommendMaxAgeDays', 30)),
+    naturalShare: trueSetting(settings, 'naturalShare'),
+    naturalText: flagSetting(settings, 'naturalText'),
+    dailyReadEnabled: flagSetting(settings, 'dailyReadEnabled', '1'),
+    weekendRandomEnabled: flagSetting(settings, 'weekendRandomEnabled'),
     sendMode: 'api',
     videoSource: videoSource === 'recommend' ? 'recommend' : 'pool',
-    aiMode: repos.getAccountSetting(acc.id, 'aiMode', 'off'),
-    filterAgeEnabled: !(() => { const v = repos.getAccountSetting(acc.id, 'filterAgeEnabled', true); return v === false || v === 0 || v === '0' || v === 'false'; })(),
+    aiMode: pickSetting(settings, 'aiMode', 'off'),
+    filterAgeEnabled: flagSetting(settings, 'filterAgeEnabled'),
     filterMinLikes: metricFilters.minLikes,
     filterMinComments: metricFilters.minComments,
     filterMinFavorites: metricFilters.minFavorites,
@@ -623,7 +674,7 @@ function configFromDb(acc = currentAccount()) {
     filterFavoritesEnabled: metricSwitches.favorites,
     filterSharesEnabled: metricSwitches.shares,
     pools,
-    banWords: repos.getAccountSetting(acc.id, 'banWords', []),
+    banWords: pickSetting(settings, 'banWords', []),
   };
 }
 
@@ -678,19 +729,22 @@ function resolveNextSend({ enabled, slow, schedule }) {
 function dataFromDb() {
   const acc = currentAccount();
   const day = today();
-  const plan = scheduleFromAccount(acc);
+  const settings = repos.listEffectiveAccountSettings(acc.id);
+  const plan = scheduleConfig.fromAccount(acc, settings);
+  const friendRows = repos.listFriends(acc.id);
+  const enabledFriends = friendRows.filter((f) => f.enabled).map((f) => f.name);
   const sends = repos.listSends({ accountId: acc.id, limit: 200 });
   const totalSends = repos.countSends({ accountId: acc.id });
   const totalOkSends = repos.countSends({ accountId: acc.id, ok: true });
-  const schedule = scheduleRuntime(acc, day, plan, sends);
-  const slow = slowView(acc);
+  const schedule = scheduleRuntime(acc, day, plan, sends, objectSetting(settings, 'burstState'));
+  const slow = slowView(acc, { settings, friendRows });
   const nextSend = resolveNextSend({ enabled: !!acc.enabled, slow, schedule });
   return {
     account: acc.label,
     accountName: acc.display_name || acc.label,
     enabled: !!acc.enabled,
-    friend: repos.listEnabledFriendNames(acc.id)[0] || acc.friend,
-    friends: repos.listEnabledFriendNames(acc.id),
+    friend: enabledFriends[0] || acc.friend,
+    friends: enabledFriends,
     schedule,
     slow,
     todayPlan: schedule.count,
@@ -1112,8 +1166,21 @@ function startBrowserFor(acc) {
 }
 
 async function statusFromDb() {
-  const acc = currentAccount();
   const sched = service.schedulerStatus();
+  const acc = repos.getAccount(activeLabel()) || repos.getAccount(null);
+  if (!acc) {
+    // No accounts at all: the panel still needs a readable status so it can render its empty state.
+    return {
+      scheduler: sched,
+      mode: 'api',
+      api: { present: false, valid: false, reason: null, ageHours: null },
+      browser: { up: false, disabled: true },
+      account: null,
+      accountName: '',
+      enabled: false,
+      noAccount: true,
+    };
+  }
   const session = apiSession.load(acc.label);
   const api = apiSession.status(session, null);
   return {
@@ -1185,38 +1252,43 @@ function sanitize(input) {
 
 function persist(cfg, acc = currentAccount()) {
   const conn = require('./db').open();
+  const pools = repos.listPools();
   conn.exec('BEGIN');
   try {
     conn.prepare('UPDATE accounts SET enabled = ? WHERE id = ?').run(cfg.enabled ? 1 : 0, acc.id);
     repos.syncAccountFriend(acc.id);
-    repos.setAccountSetting(acc.id, 'schedulePoints', cfg.schedulePoints);
-    repos.setAccountSetting(acc.id, 'burstMinSec', cfg.burstMinSec);
-    repos.setAccountSetting(acc.id, 'burstMaxSec', cfg.burstMaxSec);
-    repos.setAccountSetting(acc.id, 'burstDurationFloor', !!cfg.burstDurationFloor);
-    repos.setAccountSetting(acc.id, 'burstFallbackSec', cfg.burstFallbackSec);
-    repos.setAccountSetting(acc.id, 'poolDelayMs', cfg.poolDelayMs);
-    repos.setAccountSetting(acc.id, 'maxVideoAgeDays', cfg.maxVideoAgeDays);
-    repos.setAccountSetting(acc.id, 'recommendMaxAgeDays', cfg.recommendMaxAgeDays);
-    repos.setAccountSetting(acc.id, 'naturalShare', !!cfg.naturalShare);
-    repos.setAccountSetting(acc.id, 'naturalText', cfg.naturalText !== false);
-    repos.setAccountSetting(acc.id, 'dailyReadEnabled', cfg.dailyReadEnabled !== false);
-    repos.setAccountSetting(acc.id, 'weekendRandomEnabled', cfg.weekendRandomEnabled !== false);
-    repos.setAccountSetting(acc.id, 'videoSource', cfg.videoSource);
-    repos.setAccountSetting(acc.id, 'filterAgeEnabled', cfg.filterAgeEnabled !== false);
-    repos.setAccountSetting(acc.id, 'filterMinLikes', cfg.filterMinLikes);
-    repos.setAccountSetting(acc.id, 'filterMinComments', cfg.filterMinComments);
-    repos.setAccountSetting(acc.id, 'filterMinFavorites', cfg.filterMinFavorites);
-    repos.setAccountSetting(acc.id, 'filterMinShares', cfg.filterMinShares);
-    repos.setAccountSetting(acc.id, 'filterLikesEnabled', cfg.filterLikesEnabled !== false);
-    repos.setAccountSetting(acc.id, 'filterCommentsEnabled', cfg.filterCommentsEnabled !== false);
-    repos.setAccountSetting(acc.id, 'filterFavoritesEnabled', cfg.filterFavoritesEnabled !== false);
-    repos.setAccountSetting(acc.id, 'filterSharesEnabled', cfg.filterSharesEnabled !== false);
-    repos.setAccountSetting(acc.id, 'banWords', cfg.banWords);
-    for (const p of repos.listPools()) {
-      if (Object.prototype.hasOwnProperty.call(cfg.pools, p.name)) {
-        repos.setAccountPoolEnabled(acc.id, p.name, cfg.pools[p.name] !== false);
-      }
+    // One batched upsert for every key (and one for the pool switches): the dashboard often runs
+    // against a remote MySQL, where each statement costs a network round trip.
+    repos.setAccountSettings(acc.id, {
+      schedulePoints: cfg.schedulePoints,
+      burstMinSec: cfg.burstMinSec,
+      burstMaxSec: cfg.burstMaxSec,
+      burstDurationFloor: !!cfg.burstDurationFloor,
+      burstFallbackSec: cfg.burstFallbackSec,
+      poolDelayMs: cfg.poolDelayMs,
+      maxVideoAgeDays: cfg.maxVideoAgeDays,
+      recommendMaxAgeDays: cfg.recommendMaxAgeDays,
+      naturalShare: !!cfg.naturalShare,
+      naturalText: cfg.naturalText !== false,
+      dailyReadEnabled: cfg.dailyReadEnabled !== false,
+      weekendRandomEnabled: cfg.weekendRandomEnabled !== false,
+      videoSource: cfg.videoSource,
+      filterAgeEnabled: cfg.filterAgeEnabled !== false,
+      filterMinLikes: cfg.filterMinLikes,
+      filterMinComments: cfg.filterMinComments,
+      filterMinFavorites: cfg.filterMinFavorites,
+      filterMinShares: cfg.filterMinShares,
+      filterLikesEnabled: cfg.filterLikesEnabled !== false,
+      filterCommentsEnabled: cfg.filterCommentsEnabled !== false,
+      filterFavoritesEnabled: cfg.filterFavoritesEnabled !== false,
+      filterSharesEnabled: cfg.filterSharesEnabled !== false,
+      banWords: cfg.banWords,
+    });
+    const poolEntries = {};
+    for (const p of pools) {
+      if (hasOwn(cfg.pools, p.name)) poolEntries[p.name] = cfg.pools[p.name] !== false;
     }
+    repos.setAccountPoolsEnabled(acc.id, poolEntries, pools);
     conn.exec('COMMIT');
   } catch (e) {
     conn.exec('ROLLBACK');
@@ -1343,6 +1415,12 @@ function startServer({ host = env.dashboard.host, port = env.dashboard.port } = 
           return res.end(zlib.gzipSync(Buffer.from(html, 'utf8')));
         }
         return res.end(html);
+      }
+      // Every account can be deleted (the last one too). Until a new account is added the panel
+      // and account-admin endpoints keep working; account-scoped data endpoints answer 409 so the
+      // UI can show its empty state instead of a stack trace.
+      if (u.pathname.startsWith('/api/') && !hasAccounts() && !NO_ACCOUNT_API.has(u.pathname)) {
+        return send(res, 409, { ok: false, code: 'no-account', error: '还没有账户，请先在「账户」页添加账户' });
       }
       if (u.pathname === '/api/records' && req.method === 'GET') {
         const acc = currentAccount();
@@ -2042,19 +2120,45 @@ function startServer({ host = env.dashboard.host, port = env.dashboard.port } = 
         for await (const c of req) body += c;
         const input = JSON.parse(body || '{}') || {};
         const acc = accountFromInput(input);
-        const name = String(input.name || u.searchParams.get('name') || '').trim();
-        if (!name) return send(res, 400, { ok: false, error: '缺少分类名称' });
+        const raw = Array.isArray(input.names) ? input.names : [input.name || u.searchParams.get('name')];
+        const names = [...new Set(raw.map((n) => String(n || '').trim()).filter(Boolean))];
+        if (!names.length) return send(res, 400, { ok: false, error: '缺少分类名称' });
         const all = repos.listAccountPools(acc.id);
-        const target = all.find((p) => p.name === name);
-        if (!target) return send(res, 404, { ok: false, error: '分类不存在' });
-        const childCount = all.filter((p) => String(p.parent_id) === String(target.id)).length;
-        if (all.length - (1 + childCount) < 1) {
+        const byName = new Map(all.map((p) => [p.name, p]));
+        const requested = names.filter((n) => byName.has(n));
+        if (!requested.length) return send(res, 404, { ok: false, error: '分类不存在' });
+        // Deleting a parent cascades to its children, so drop entries already covered by a
+        // selected parent and count the whole cascade before validating the last-pool guard.
+        const requestedIds = new Set(requested.map((n) => String(byName.get(n).id)));
+        const roots = requested.filter((n) => {
+          const parentId = byName.get(n).parent_id;
+          return !(parentId != null && requestedIds.has(String(parentId)));
+        });
+        const removedIds = new Set();
+        for (const n of roots) {
+          const row = byName.get(n);
+          removedIds.add(String(row.id));
+          for (const c of all) if (String(c.parent_id) === String(row.id)) removedIds.add(String(c.id));
+        }
+        if (all.length - removedIds.size < 1) {
           return send(res, 400, { ok: false, error: '至少保留一个视频分类，无法全部删除' });
         }
-        const out = repos.deletePool(name);
-        if (!out.deleted) return send(res, 404, { ok: false, error: '分类不存在' });
-        repos.logEvent('pool-delete', { account: acc.label, name: out.name, children: out.children });
-        return send(res, 200, { ok: true, deleted: out.name, children: out.children, pools: poolsWithMeta(acc.id) });
+        const deletedNames = [];
+        const removedChildren = [];
+        for (const n of roots) {
+          const out = repos.deletePool(n);
+          if (!out.deleted) continue;
+          deletedNames.push(out.name);
+          removedChildren.push(...out.children);
+        }
+        repos.logEvent('pool-delete', { account: acc.label, names: deletedNames, children: removedChildren });
+        return send(res, 200, {
+          ok: true,
+          deleted: deletedNames.length === 1 ? deletedNames[0] : deletedNames,
+          deletedNames,
+          children: removedChildren,
+          pools: poolsWithMeta(acc.id),
+        });
       }
       if (u.pathname === '/api/pools/generalize' && req.method === 'POST') {
         let body = '';
@@ -2175,6 +2279,7 @@ function startServer({ host = env.dashboard.host, port = env.dashboard.port } = 
         const friend = String(input.friend || '').trim();
         if (friend) repos.addFriend(acc.id, friend);
         repos.seedAccountDefaults(acc.id);
+        adoptAccountIfActiveMissing(acc);
         repos.logEvent('account-add', { label: acc.label, port: acc.port });
         const restarted = service.restartScheduler();
         return send(res, 200, { ok: true, account: { label: acc.label, name, port: acc.port }, restarted });
@@ -2230,6 +2335,7 @@ function startServer({ host = env.dashboard.host, port = env.dashboard.port } = 
         const friend = String(input.friend || '').trim();
         if (friend) repos.addFriend(acc.id, friend);
         repos.seedAccountDefaults(acc.id);
+        adoptAccountIfActiveMissing(acc);
         repos.logEvent('account-add-qr', { label: acc.label, port: acc.port, mode: process.env.DF_APP_BRIDGE_URL ? 'electron' : 'external' });
         let mode = 'external';
         if (process.env.DF_APP_BRIDGE_URL) {
@@ -2324,7 +2430,8 @@ function startServer({ host = env.dashboard.host, port = env.dashboard.port } = 
           ok: true,
           deleted: out.label,
           name: out.name,
-          active: out.nextActive || currentAccount().label,
+          active: out.nextActive || null,
+          noAccount: repos.listAccounts().length === 0,
           restarted,
         });
       }
@@ -2429,7 +2536,8 @@ function startServer({ host = env.dashboard.host, port = env.dashboard.port } = 
         const rows = require('./db').open().prepare('SELECT * FROM accounts ORDER BY id').all();
         const sendCounts = repos.countSendsByAccount();
         const accounts = rows.map((a) => {
-          const sched = scheduleConfig.fromAccount(a);
+          const settings = repos.listEffectiveAccountSettings(a.id);
+          const sched = scheduleConfig.fromAccount(a, settings);
           const enabledFriends = repos.listEnabledFriendNames(a.id);
           return {
             id: a.id,
@@ -2446,7 +2554,13 @@ function startServer({ host = env.dashboard.host, port = env.dashboard.port } = 
             ...loginWorkspace?.accountStatus(a),
           };
         });
-        return send(res, 200, { accounts, active: currentAccount().label, dockerLogin: Boolean(loginWorkspace) });
+        const activeAcc = repos.getAccount(activeLabel()) || repos.getAccount(null);
+        return send(res, 200, {
+          accounts,
+          active: activeAcc ? activeAcc.label : null,
+          noAccount: accounts.length === 0,
+          dockerLogin: Boolean(loginWorkspace),
+        });
       }
       if (u.pathname === '/api/events') {
         const limit = Math.min(200, Number(u.searchParams.get('limit')) || 40);
@@ -2495,15 +2609,25 @@ function startServer({ host = env.dashboard.host, port = env.dashboard.port } = 
         const acc = accountFromInput(input);
         const cfg = sanitize(input);
         const savedCfg = persist(cfg, acc);
+        // Rebuild the plan from the values just saved: no extra settings/plan round trips.
+        const plan = burstPlanner.normalizeConfig({
+          points: savedCfg.schedulePoints,
+          minSec: savedCfg.burstMinSec,
+          maxSec: savedCfg.burstMaxSec,
+          floor: savedCfg.burstDurationFloor,
+          fallbackSec: savedCfg.burstFallbackSec,
+          weekendRandom: savedCfg.weekendRandomEnabled,
+        });
         let todayPlan = null;
         if (!slowMail.isLive(repos.getSlowMailState(acc.id))) {
           const day = today();
-          const existing = repos.getBurstState(acc.id);
+          const existing = savedCfg.scheduleState;
           if (input.generateToday === true || (existing && existing.day === day)) {
-            todayPlan = formatTodayPlanView(acc, ensureTodayPlan(acc, { refreshPending: true }));
+            todayPlan = formatTodayPlanView(acc, ensureTodayPlan(acc, {
+              refreshPending: true, planOverride: plan, stateOverride: existing,
+            }));
             savedCfg.scheduleState = todayPlan.state;
           } else {
-            const plan = scheduleFromAccount(acc);
             const nowMs = Date.now();
             todayPlan = formatTodayPlanView(acc, {
               day,

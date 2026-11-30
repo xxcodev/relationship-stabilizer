@@ -71,8 +71,13 @@ async function main() {
       dbReady();
       const repos = require('./repos');
       const { POOLS } = require('./pools');
+      // Only a fresh database gets the default account: when every account was deleted on
+      // purpose, a restart must keep the panel's empty "add an account" state instead of
+      // silently recreating a placeholder account.
+      const fresh = repos.listPools().length === 0;
       repos.seedPools(POOLS);
-      if (!repos.getAccount()) {
+      let acc = repos.getAccount();
+      if (!acc && fresh) {
         repos.upsertAccount({
           label: 'A',
           profileDir: path.resolve(process.env.PROFILE_DIR || path.join(require('./env').DATA_DIR, 'profile-a')),
@@ -80,17 +85,22 @@ async function main() {
           friend: process.env.FRIEND || '',
           enabled: true,
         });
+        acc = repos.getAccount();
       }
-      if (!repos.listBands(repos.getAccount().id).length) {
-        repos.replaceBands(repos.getAccount().id, [
-          { name: '早上', startMin: 7 * 60, endMin: 10 * 60, minCount: 1, maxCount: 3 },
-          { name: '中午', startMin: 12 * 60, endMin: 14 * 60, minCount: 1, maxCount: 2 },
-          { name: '晚上', startMin: 21 * 60, endMin: 23 * 60 + 30, minCount: 8, maxCount: 13 },
-        ]);
+      if (acc) {
+        if (!repos.listBands(acc.id).length) {
+          repos.replaceBands(acc.id, [
+            { name: '早上', startMin: 7 * 60, endMin: 10 * 60, minCount: 1, maxCount: 3 },
+            { name: '中午', startMin: 12 * 60, endMin: 14 * 60, minCount: 1, maxCount: 2 },
+            { name: '晚上', startMin: 21 * 60, endMin: 23 * 60 + 30, minCount: 8, maxCount: 13 },
+          ]);
+        }
+        repos.seedAccountDefaults(acc.id);
       }
-      repos.seedAccountDefaults(repos.getAccount().id);
       console.log(`initialised: ${require('./env').DB_FILE}`);
-      console.log(`account: ${repos.getAccount().label}, pools: ${repos.listPools().length}`);
+      console.log(acc
+        ? `account: ${acc.label}, pools: ${repos.listPools().length}`
+        : `no accounts yet, add one from the panel; pools: ${repos.listPools().length}`);
       break;
     }
 

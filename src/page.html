@@ -843,6 +843,15 @@
   .pool-del-btn{width:22px;height:22px;border-radius:6px;border:1px solid transparent;background:transparent;color:var(--dim);
     cursor:pointer;display:grid;place-items:center;font-size:14px;line-height:1;padding:0;flex:0 0 auto;opacity:.72;transition:.14s}
   .pool-del-btn:hover{opacity:1;color:var(--bad);background:rgba(255,93,93,.12);border-color:rgba(255,93,93,.32)}
+  .pool-pick{width:22px;height:22px;border-radius:6px;border:1px solid var(--line2);background:rgba(255,255,255,.04);
+    display:grid;place-items:center;flex:0 0 auto;cursor:pointer;transition:.14s}
+  .pool-pick:hover{border-color:rgba(255,93,93,.5);background:rgba(255,93,93,.1)}
+  .pool-pick input{width:13px;height:13px;margin:0;cursor:pointer;accent-color:#ff5d5d}
+  .pool-batchbar{display:flex;align-items:center;gap:10px;margin:0 18px 10px;padding:8px 12px;border-radius:10px;
+    border:1px solid rgba(255,93,93,.34);background:rgba(255,93,93,.08);font-size:12.5px;color:#ffdada}
+  .pool-batchbar[hidden]{display:none!important}
+  .pool-batchbar .pool-batch-count{flex:1 1 auto;font-weight:600;letter-spacing:.02em}
+  html[data-theme="light"] .pool-batchbar{color:#a3251f;background:rgba(255,93,93,.07);border-color:rgba(255,93,93,.36)}
   .pool-child-wrap{display:flex;align-items:center;gap:4px;min-width:0;padding:4px 6px 4px 10px;border-radius:10px;
     border:1px solid var(--line);background:rgba(255,255,255,.02);color:var(--dim);font-size:12.5px;
     user-select:none;transition:border-color .15s,background .15s,color .15s}
@@ -1306,7 +1315,9 @@
   .topbar{position:sticky;top:0;z-index:20;width:calc(100% + 64px);margin:0 -32px 22px;padding:14px 32px;
     background:transparent;border:0;border-radius:0;box-shadow:none;isolation:isolate}
   .topbar::before{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;
-    background:rgba(16,22,33,.92);border-bottom:1px solid var(--line);border-radius:0;
+    background:rgba(14,20,31,.72);
+    -webkit-backdrop-filter:blur(20px) saturate(1.35);backdrop-filter:blur(20px) saturate(1.35);
+    border-bottom:1px solid var(--line);border-radius:0;
     box-shadow:0 8px 24px rgba(0,0,0,.22)}
   .topbar>*{position:relative;z-index:1}
   .topbar h1{transform-origin:left center;transform:scale(var(--head-title-scale,1))}
@@ -1449,7 +1460,12 @@
   html[data-theme="light"] .side-link{color:var(--dim)}
 
   html[data-theme="light"] .topbar{background:transparent;border-color:transparent;box-shadow:none}
-  html[data-theme="light"] .topbar::before{background:rgba(255,255,255,.34);border-color:rgba(255,255,255,.62);box-shadow:var(--shadow)}
+  html[data-theme="light"] .topbar::before{background:rgba(255,255,255,.58);border-color:rgba(255,255,255,.72);box-shadow:var(--shadow)}
+  /* No backdrop-filter (old engines): fall back to the opaque bar instead of see-through text. */
+  @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+    .topbar::before{background:rgba(16,22,33,.95)}
+    html[data-theme="light"] .topbar::before{background:rgba(255,255,255,.92)}
+  }
   html[data-theme="light"] .card{background:rgba(255,255,255,.32);border-color:rgba(150,165,190,.30);box-shadow:0 10px 28px rgba(31,53,89,.08)}
   html[data-theme="light"] details.card.mutual-card{background:rgba(255,255,255,.32);border-color:rgba(150,165,190,.30)}
   html[data-theme="light"] .card:hover{border-color:rgba(47,107,255,.3);box-shadow:0 16px 36px rgba(31,53,89,.10),0 0 0 1px rgba(47,107,255,.04)}
@@ -2142,7 +2158,7 @@ html[data-theme="light"] .slow-panel .slow-friend-note{background:rgba(255,255,2
           <div class="account-actions">
             <button class="btn primary sm" id="acctReconnect" type="button" hidden>重新登录</button>
             <button class="btn soft sm" id="acctDetectName">纯 API 识别昵称</button>
-            <button class="btn ghost sm" data-goto="config" data-config-tab="advanced">管理纯 API 会话</button>
+            <button class="btn ghost sm" id="acctSessionBtn" data-goto="config" data-config-tab="advanced">管理纯 API 会话</button>
           </div>
           <details class="account-rename">
             <summary>重命名账户</summary>
@@ -2911,6 +2927,7 @@ html[data-theme="light"] .slow-panel .slow-friend-note{background:rgba(255,255,2
         <button class="btn ghost sm" id="poolExpandAll" type="button" hidden>收起分组</button>
         <button class="btn soft sm" id="poolAll" type="button">全选</button>
         <button class="btn ghost sm" id="poolNone" type="button">取消全选</button>
+        <button class="btn ghost sm" id="poolBatchToggle" type="button">批量删除</button>
       </div>
     </div>
     <div class="pool-ai-bar" id="poolAiBar">
@@ -2931,6 +2948,12 @@ html[data-theme="light"] .slow-panel .slow-friend-note{background:rgba(255,255,2
   </div>
 
   <div class="pool-feedback" id="poolFeedback" hidden></div>
+
+  <div class="pool-batchbar" id="poolBatchBar" hidden>
+    <span class="pool-batch-count" id="poolBatchCount">勾选要删除的分类</span>
+    <button class="btn danger sm" id="poolBatchDelete" type="button" disabled>删除选中</button>
+    <button class="btn ghost sm" id="poolBatchCancel" type="button">取消</button>
+  </div>
 
   <div class="pool-list" id="poolList"></div>
 
@@ -3056,7 +3079,14 @@ const state = {
   autoReadExpanded: false, mutualSyncPoll: null,
   mutualTab: 'mutual', mutualSearch: '', friendRows: null,
   poolOpen: new Set(), poolFilter: 'all',
+  poolBatch: false, poolPick: new Set(),
 };
+
+// Every account may be deleted, including the last one. Everything that needs an account is
+// hidden/redirected until a new one is added from the 账户 page.
+function hasAccounts() {
+  return !!(state.accounts && Array.isArray(state.accounts.accounts) && state.accounts.accounts.length);
+}
 
 function toast(msg, type = 'ok', ms = 4200) {
   const el = document.createElement('div');
@@ -3108,6 +3138,10 @@ function confirmLeaveDirtyConfig() {
 }
 function navigate(view) {
   if (!VIEW_META[view]) view = 'home';
+  if (!hasAccounts() && view !== 'accounts') {
+    if (state.accounts) toast('还没有账户，请先在「账户」页扫码添加', 'warn');
+    view = 'accounts';
+  }
   if (state.view === 'config' && view !== 'config' && !confirmLeaveDirtyConfig()) return;
   state.view = view;
   document.body.classList.toggle('diag-view', view === 'diagnostics');
@@ -3367,6 +3401,12 @@ function setPill(el, text, type = '') {
 function renderSidebar() {
   const d = state.data || {};
   const st = state.status || {};
+  if (state.accounts && !hasAccounts()) {
+    $('#sideAcct').textContent = '还没有账户';
+    $('#sideFriend').textContent = '去「账户」页扫码添加';
+    $('#sideDot').className = 'dot';
+    return;
+  }
   $('#sideAcct').textContent = d.accountName || d.account || '-';
   const friendNames = Array.isArray(d.friends) ? d.friends : (d.friend ? [d.friend] : []);
   $('#sideFriend').textContent = friendNames.length ? (friendNames.length + ' 位好友 · ' + friendNames.slice(0, 2).join('、') + (friendNames.length > 2 ? '…' : '')) : '未配置好友';
@@ -3376,6 +3416,13 @@ function renderSidebar() {
 function renderTopbar() {
   const st = state.status || {};
   const d = state.data || {};
+  if (state.accounts && !hasAccounts()) {
+    setPill($('#svcPill'), '无账户', 'warn');
+    $('#btnResume').style.display = 'none';
+    $('#btnPause').style.display = 'none';
+    $('#alert').className = 'alert';
+    return;
+  }
   const running = !!(st.scheduler && st.scheduler.running);
   const paused = st.enabled === false;
   if (!running) setPill($('#svcPill'), '服务未运行', 'bad');
@@ -4162,6 +4209,14 @@ async function loadHome() {
     loadMutualCacheOnly().catch(() => {});
     loadAutoRead().catch(() => {});
   } catch (e) {
+    if (e.status === 409 && e.result && e.result.code === 'no-account') {
+      // Another tab deleted every account: fall back to the 账户 page empty state quietly.
+      state.accounts = { accounts: [], active: null, noAccount: true };
+      state.data = null; state.api = null;
+      renderAccounts(); renderTopbar(); renderSidebar();
+      if (state.view !== 'accounts') navigate('accounts');
+      return;
+    }
     toast('首页加载失败：' + e.message, 'bad');
   }
 }
@@ -4512,12 +4567,17 @@ async function pollSendJob() {
 /* ---------------- accounts ---------------- */
 async function loadAccounts() {
   try {
-    const [acc, st] = await Promise.all([getJSON('/api/accounts'), getJSON('/api/status')]);
-    state.accounts = acc; state.status = st;
+    const [acc, st] = await Promise.all([getJSON('/api/accounts'), getJSON('/api/status').catch(() => null)]);
+    state.accounts = acc;
+    if (st) state.status = st;
+    if (!hasAccounts()) {
+      // Deleted down to zero: drop per-account state so no stale account data leaks into views.
+      state.data = null; state.api = null; state.config = null; state.cfgLoaded = false;
+    }
     renderAccounts();
     if (state.acctMenuOpen) renderAcctMenu();
     renderTopbar(); renderSidebar();
-    loadMutualCacheOnly().catch(() => {});
+    if (hasAccounts()) loadMutualCacheOnly().catch(() => {});
   } catch (e) { toast('账户加载失败：' + e.message, 'bad'); }
 }
 function renderAccounts() {
@@ -4540,9 +4600,22 @@ function renderAccounts() {
     $('#acctProfile').textContent = active.profile || '-';
     $('#acctRename').value = active.name || active.label;
     setPill($('#acctPill'), active.enabled ? '运行中' : '已暂停', active.enabled ? 'ok' : 'warn');
+  } else {
+    $('#acctTitle').textContent = '还没有账户';
+    $('#acctLabelSub').textContent = '扫码添加一个抖音账户后，这里会显示账户信息';
+    $('#acctFriend').textContent = '-';
+    $('#acctPort').textContent = '-';
+    $('#acctBands').textContent = '-';
+    $('#acctSends').textContent = '-';
+    $('#acctProfile').textContent = '-';
+    $('#acctRename').value = '';
+    setPill($('#acctPill'), '无账户', 'warn');
   }
+  const sessionBtn = $('#acctSessionBtn');
+  if (sessionBtn) sessionBtn.disabled = !active;
+  $('#acctDetectName').disabled = !active;
+  $('#acctRenameBtn').disabled = !active;
   const list = acc.accounts || [];
-  const canDelete = list.length > 1;
   const rows = list.map((a) => {
     const isActive = a.label === acc.active;
     const displayName = a.name || a.label;
@@ -4561,10 +4634,10 @@ function renderAccounts() {
       + (dockerLogin && !isActive ? '<button class="btn soft sm" type="button" data-account-relogin="' + esc(a.label) + '">重新登录</button>' : '')
       + (isActive ? '<button class="btn ghost sm" disabled>面板已选</button>' : '<button class="btn sm" data-switch="' + esc(a.label) + '">切到面板</button>')
       + '<button class="btn ghost sm" data-acc-enable="' + esc(a.label) + '" data-value="' + (a.enabled ? '0' : '1') + '">' + (a.enabled ? '暂停' : '继续') + '</button>'
-      + '<button class="btn danger sm" data-acc-del="' + esc(a.label) + '" data-acc-name="' + esc(displayName) + '"' + (canDelete ? '' : ' disabled title="至少保留一个账户"') + '>删除</button>'
+      + '<button class="btn danger sm" data-acc-del="' + esc(a.label) + '" data-acc-name="' + esc(displayName) + '">删除</button>'
       + '</div></div>';
   }).join('');
-  $('#acctList').innerHTML = rows || '<div class="empty">还没有账户</div>';
+  $('#acctList').innerHTML = rows || '<div class="empty">还没有账户，先用这里的「扫码添加账户」添加一个</div>';
   $$('[data-account-relogin]', $('#acctList')).forEach((button) => button.onclick = () => {
     const label = button.dataset.accountRelogin;
     openLoginWorkspace({ label }, list.find((account) => account.label === label)?.name || label);
@@ -4576,8 +4649,10 @@ function renderAccounts() {
 
 async function deleteAccount(label, name) {
   const isActive = state.accounts && state.accounts.active === label;
+  const isLast = !state.accounts || (state.accounts.accounts || []).length <= 1;
   const tip = '确定删除账户「' + (name || label) + '」？\n将清理该账户的排班配置、好友列表与纯 API 会话。'
-    + (isActive ? '\n（删除后将自动切换到其他账户）' : '');
+    + (isLast ? '\n（这是最后一个账户，删除后面板将没有任何账户，需要重新扫码添加）'
+      : (isActive ? '\n（删除后将自动切换到其他账户）' : ''));
   if (!window.confirm(tip)) return;
   try {
     await postJSON('/api/accounts', { label }, 'DELETE');
@@ -4585,7 +4660,15 @@ async function deleteAccount(label, name) {
     state.cfgLoaded = false;
     resetMutualView();
     toast('已删除账户「' + (name || label) + '」', 'ok');
-    await Promise.all([loadAccounts(), loadHome()]);
+    await loadAccounts();
+    if (hasAccounts()) {
+      await loadHome();
+    } else {
+      // Back to the 账户 page empty state; other views are gated on having an account.
+      state.data = null;
+      state.api = null;
+      if (state.view !== 'accounts') navigate('accounts');
+    }
   } catch (e) { toast('删除失败：' + e.message, 'bad'); }
 }
 
@@ -5870,6 +5953,10 @@ function renderPoolDropdown(selection = null) {
   const pools = Array.isArray(state.pools) ? state.pools : [];
   if (!(state.poolOpen instanceof Set)) state.poolOpen = new Set();
   const enabled = poolEnabledMap(pools, selection);
+  const batch = !!state.poolBatch;
+  const pickHtml = (name) => (batch
+    ? '<label class="pool-pick" title="选择以批量删除"><input type="checkbox" data-pool-pick="' + esc(name) + '"' + (state.poolPick.has(name) ? ' checked' : '') + '></label>'
+    : '');
   const { roots, childrenByParent } = poolHierarchy(pools);
   const groupedRoots = [];
   const baseRoots = [];
@@ -5903,6 +5990,7 @@ function renderPoolDropdown(selection = null) {
         + '<div class="pool-group-actions">'
         + '<button class="btn ghost sm pool-group-bulk" type="button" data-pool-add-child="' + esc(p.name) + '" title="在该分组下手动添加子分类">+ 子类</button>'
         + '<button class="pool-ai-btn" type="button" data-pool-ai="' + esc(p.name) + '" title="让 AI 扩展「' + esc(p.name) + '」的子分类" aria-label="AI 扩展 ' + esc(p.name) + '"><span aria-hidden="true">✨</span><span class="pool-ai-label">AI 扩展</span></button>'
+        + pickHtml(p.name)
         + '<button class="pool-del-btn" type="button" data-pool-del="' + esc(p.name) + '" title="删除分类「' + esc(p.name) + '」" aria-label="删除分类 ' + esc(p.name) + '">×</button>'
         + '</div></div>'
         + '<div class="pool-children"' + (open ? '' : ' hidden') + '>'
@@ -5912,6 +6000,7 @@ function renderPoolDropdown(selection = null) {
           + '<input type="checkbox" data-pool="' + esc(c.name) + '"' + (enabled[c.name] ? ' checked' : '') + '>'
           + '<span class="pool-item-name">' + esc(c.name) + '</span>'
           + '</label>'
+          + pickHtml(c.name)
           + '<button class="pool-del-btn" type="button" data-pool-del="' + esc(c.name) + '" title="删除子分类「' + esc(c.name) + '」" aria-label="删除子分类 ' + esc(c.name) + '">×</button>'
           + '</div>'
         )).join('')
@@ -5939,6 +6028,7 @@ function renderPoolDropdown(selection = null) {
         + '<span class="pool-tile-text"><span class="pool-item-name">' + esc(p.name) + '</span>'
         + (kwTag ? '<span class="pool-kw-inline">' + esc(kwTag) + '</span>' : '')
         + '</span></label>'
+        + pickHtml(p.name)
         + '<button class="pool-tile-ai" type="button" data-pool-ai="' + esc(p.name) + '" title="让 AI 扩展「' + esc(p.name) + '」的子分类" aria-label="AI 扩展 ' + esc(p.name) + '">✨</button>'
         + '<button class="pool-del-btn" type="button" data-pool-del="' + esc(p.name) + '" title="删除分类「' + esc(p.name) + '」" aria-label="删除分类 ' + esc(p.name) + '">×</button>'
         + '</div>';
@@ -5953,6 +6043,7 @@ function renderPoolDropdown(selection = null) {
   syncPoolItemVisuals();
   applyPoolFilters();
   updatePoolCount();
+  syncPoolBatchBar();
 }
 async function loadPools({ preserveSelection = false } = {}) {
   try {
@@ -5962,6 +6053,10 @@ async function loadPools({ preserveSelection = false } = {}) {
     state.pools = Object.keys((state.config && state.config.pools) || {}).map((name, idx) => ({ id: idx + 1, name, keyword: name, enabled: !!(state.config.pools[name]) }));
   }
   if (!(state.poolOpen instanceof Set)) state.poolOpen = new Set();
+  if (state.poolPick instanceof Set) {
+    const names = new Set(state.pools.map((p) => p.name));
+    for (const n of [...state.poolPick]) if (!names.has(n)) state.poolPick.delete(n);
+  }
   for (const p of state.pools) {
     if (p.parent_id != null && p.enabled) {
       const parent = state.pools.find((x) => String(x.id) === String(p.parent_id));
@@ -5991,8 +6086,9 @@ function togglePoolPanel(open) {
     applyPoolFilters();
     updatePoolCount();
     setTimeout(() => { const input = $('#poolSearch'); if (input) input.focus(); }, 30);
-  } else if (panel.contains(document.activeElement)) {
-    trigger.focus();
+  } else {
+    if (state.poolBatch) setPoolBatch(false);
+    if (panel.contains(document.activeElement)) trigger.focus();
   }
 }
 async function createTopPool() {
@@ -6042,37 +6138,88 @@ async function createTopPool() {
     if (btn) btn.disabled = false;
   }
 }
-async function deleteCustomPool(name) {
+function poolChildCount(name) {
   const pools = state.pools || [];
   const pool = pools.find((p) => p.name === name);
-  const childCount = pool ? pools.filter((p) => String(p.parent_id) === String(pool.id)).length : 0;
+  if (!pool) return { pool: null, childCount: 0 };
+  return { pool, childCount: pools.filter((p) => String(p.parent_id) === String(pool.id)).length };
+}
+
+// Remove one or more pools (parents cascade to their children server-side). Subcategories are
+// deleted without a confirmation dialog; only a batch that includes a parent asks once.
+async function removePools(names) {
+  const before = selectedPoolMap();
+  const account = (state.config && state.config.account) || (state.accounts && state.accounts.active) || undefined;
+  try {
+    const d = await postJSON('/api/pools', { names, account }, 'DELETE');
+    state.pools = Array.isArray(d.pools) ? d.pools : state.pools;
+    const removed = new Set([...(d.deletedNames || d.names || []), ...(d.children || [])]);
+    if (state.config && state.config.pools) {
+      for (const n of removed) delete state.config.pools[n];
+    }
+    for (const n of removed) {
+      delete before[n];
+      state.poolPick.delete(n);
+    }
+    renderPoolDropdown(before);
+    const text = removed.size === 1 ? ('已删除「' + [...removed][0] + '」') : ('已删除 ' + removed.size + ' 个分类');
+    setPoolFeedback(text, 'ok');
+    toast(text, 'ok');
+    return true;
+  } catch (e) {
+    const msg = '删除失败：' + (e.message || '未知错误');
+    setPoolFeedback(msg, 'bad');
+    toast(msg, 'bad');
+    return false;
+  }
+}
+
+async function deleteCustomPool(name) {
+  const pools = state.pools || [];
+  const { pool, childCount } = poolChildCount(name);
+  if (!pool) return;
   if (pools.length - (1 + childCount) < 1) {
     toast('至少保留一个视频分类，无法全部删除', 'warn');
     return;
   }
-  const confirmText = childCount
-    ? ('删除分类「' + name + '」将同时删除其下属 ' + childCount + ' 个子分类，确定继续？')
-    : ('确定删除视频分类「' + name + '」？');
-  if (!window.confirm(confirmText)) return;
-  const before = selectedPoolMap();
-  try {
-    const account = (state.config && state.config.account) || (state.accounts && state.accounts.active) || undefined;
-    const d = await postJSON('/api/pools', { name, account }, 'DELETE');
-    state.pools = Array.isArray(d.pools) ? d.pools : state.pools;
-    const merged = { ...before };
-    delete merged[name];
-    for (const c of (d.children || [])) delete merged[c];
-    if (state.config && state.config.pools) {
-      delete state.config.pools[name];
-      for (const c of (d.children || [])) delete state.config.pools[c];
-    }
-    renderPoolDropdown(merged);
-    setPoolFeedback('已删除分类「' + name + '」', 'ok');
-    toast('已删除分类「' + name + '」', 'ok');
-  } catch (e) {
-    setPoolFeedback('删除失败：' + (e.message || '未知错误'), 'bad');
-    toast('删除失败：' + (e.message || '未知错误'), 'bad');
+  if (childCount) {
+    const ok = window.confirm('删除分类「' + name + '」将同时删除其下属 ' + childCount + ' 个子分类，确定继续？');
+    if (!ok) return;
   }
+  await removePools([name]);
+}
+
+function setPoolBatch(on) {
+  state.poolBatch = !!on;
+  if (!on) state.poolPick.clear();
+  renderPoolDropdown(selectedPoolMap());
+  syncPoolBatchBar();
+}
+
+function syncPoolBatchBar() {
+  const bar = $('#poolBatchBar');
+  if (bar) bar.hidden = !state.poolBatch;
+  const toggle = $('#poolBatchToggle');
+  if (toggle) {
+    toggle.textContent = state.poolBatch ? '退出批量' : '批量删除';
+    toggle.classList.toggle('is-active', !!state.poolBatch);
+  }
+  const count = $('#poolBatchCount');
+  if (count) count.textContent = state.poolPick.size ? ('已选 ' + state.poolPick.size + ' 项') : '勾选要删除的分类';
+  const del = $('#poolBatchDelete');
+  if (del) del.disabled = !state.poolPick.size;
+}
+
+async function deleteSelectedPools() {
+  const names = [...state.poolPick];
+  if (!names.length) return;
+  const parents = names.filter((n) => poolChildCount(n).childCount > 0);
+  if (parents.length) {
+    const shown = parents.slice(0, 3).join('、') + (parents.length > 3 ? ' 等' : '');
+    if (!window.confirm('选中的分组「' + shown + '」会连同子分类一起删除，确定继续？')) return;
+  }
+  const ok = await removePools(names);
+  if (ok) setPoolBatch(false);
 }
 async function generalizePool(parent) {
   const btn = $$('[data-pool-ai]').find((b) => b.dataset.poolAi === parent);
@@ -6429,11 +6576,12 @@ async function copyConfigFromAccount() {
     await Promise.all([loadConfigPage(), loadHome()]);
   } catch (e) { toast('复制失败：' + e.message, 'bad'); }
 }
-async function loadConfigPage() {
+async function loadConfigPage({ preset = null } = {}) {
   try {
     const selectedAccount = state.accounts?.active;
     const [cfg, accData] = await Promise.all([
-      getJSON('/api/config'),
+      // A save already returns the canonical config; reusing it skips one round trip.
+      preset ? Promise.resolve(preset) : getJSON('/api/config'),
       state.accounts ? Promise.resolve(state.accounts) : getJSON('/api/accounts').catch(() => null),
     ]);
     if (state.view !== 'config' || (selectedAccount && selectedAccount !== state.accounts?.active)) return;
@@ -9533,6 +9681,9 @@ function bindConfigActions() {
     updatePoolCount();
     markDirty();
   };
+  if ($('#poolBatchToggle')) $('#poolBatchToggle').onclick = () => setPoolBatch(!state.poolBatch);
+  if ($('#poolBatchCancel')) $('#poolBatchCancel').onclick = () => setPoolBatch(false);
+  if ($('#poolBatchDelete')) $('#poolBatchDelete').onclick = deleteSelectedPools;
   if ($('#poolAiBar')) {
     $('#poolAiBar').addEventListener('click', (e) => {
       if (e.target.closest('[data-pool-open-ai]')) openAiSettingsFromPool();
@@ -9546,6 +9697,15 @@ function bindConfigActions() {
   }
   $('#poolList').addEventListener('change', (e) => {
     const inp = e.target;
+    if (inp.matches('[data-pool-pick]')) {
+      // Batch-delete selection is UI state only: never marks the config dirty.
+      e.stopPropagation();
+      const name = inp.dataset.poolPick;
+      if (inp.checked) state.poolPick.add(name);
+      else state.poolPick.delete(name);
+      syncPoolBatchBar();
+      return;
+    }
     if (!inp.matches('[data-pool]')) return;
     const card = inp.closest('.pool-group-card');
     if (card) {
@@ -9668,7 +9828,7 @@ function bindConfigActions() {
       setConfigDirty(false);
       setSaveMsgs('已保存到 ' + ((saved.config && saved.config.accountName) || '当前账户'));
       toast('排班与设置已保存生效', 'ok');
-      await Promise.all([loadConfigPage(), loadHome()]);
+      await Promise.all([loadConfigPage({ preset: saved.config || null }), loadHome()]);
     } catch (e) { setSaveMsgs('保存失败：' + e.message); toast('保存失败：' + e.message, 'bad'); }
   };
   if ($('#save')) $('#save').onclick = saveConfig;
@@ -10398,7 +10558,10 @@ async function init() {
   bindAmbientBackground();
   applyTheme(document.documentElement.dataset.theme || 'dark', false);
   $('#themeToggle').onclick = toggleTheme;
-  navigate('home');
+  // Accounts come first: with zero accounts (after deleting them all) the panel boots into the
+  // 账户 page empty state instead of firing account-scoped requests that cannot succeed.
+  try { state.accounts = await getJSON('/api/accounts'); } catch (e) { /* loadAccounts will report it */ }
+  navigate(hasAccounts() ? 'home' : 'accounts');
   let lastAutoRefreshAt = Date.now();
   const refreshActiveView = () => {
     if (document.hidden || tpState.draggingId || state.slowPanelOpen) return;

@@ -1381,7 +1381,15 @@ function startAutoReadLoop() {
 
 async function runLoop({ once = false } = {}) {
   for (;;) {
-    const cfg = runtimeConfig();
+    let cfg;
+    try {
+      cfg = runtimeConfig();
+    } catch (e) {
+      // All accounts can be deleted now: stay alive and pick up the next account that gets added.
+      if (once) return { ok: false, reason: 'no account' };
+      await sleep(5000);
+      continue;
+    }
     if (!cfg.enabled) {
       pauseSlowIfNeeded(cfg);
       if (once) return { ok: false, reason: 'disabled' };

@@ -165,6 +165,11 @@ function createDockerLogin({
         ]);
         if (newAccount.friend) repos.addFriend(saved.id, newAccount.friend);
         repos.seedAccountDefaults(saved.id);
+        // Only adopt the panel when there is no usable active account (first account after a full delete).
+        const activeSetting = repos.getSetting('activeAccount', null);
+        if (!activeSetting || !repos.getAccount(activeSetting)) {
+          repos.setSetting('activeAccount', saved.label);
+        }
       } else if (repos.getAccount(acc.label)?.id !== acc.id) {
         throw problem('目标账号已变化，请重新登录');
       }

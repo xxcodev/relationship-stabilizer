@@ -37,6 +37,10 @@ function setSetting(key, value) {
   db.open().prepare(sql).run(key, raw);
 }
 
+function deleteSetting(key) {
+  db.open().prepare(`DELETE FROM settings WHERE ${keyCol()} = ?`).run(key);
+}
+
 // ---------- per-account settings ----------
 // Reading order: account override -> global default -> caller fallback.
 function getAccountSetting(accountId, name, fallback = null) {
@@ -69,6 +73,39 @@ function listAccountSettings(accountId) {
   const out = {};
   for (const row of rows) out[row.name] = parseValue(row.value);
   return out;
+}
+
+// One read for a whole settings view: account rows override global defaults, matching
+// getAccountSetting's fallback chain. Remote databases pay per round trip, so config screens
+// should use this instead of calling getAccountSetting dozens of times.
+function listEffectiveAccountSettings(accountId) {
+  const conn = db.open();
+  const out = {};
+  const global = conn.prepare(`SELECT ${keyCol()} AS setting_key, value FROM settings`).all();
+  for (const row of global) out[row.setting_key] = parseValue(row.value);
+  const own = conn
+    .prepare('SELECT name, value FROM account_settings WHERE account_id = ? ORDER BY name')
+    .all(accountId);
+  for (const row of own) out[row.name] = parseValue(row.value);
+  return out;
+}
+
+// Upsert many keys in a single statement (one round trip instead of N).
+function setAccountSettings(accountId, entries) {
+  const rows = Object.entries(entries || {}).filter(([name, value]) => name && value !== undefined);
+  if (!rows.length) return 0;
+  const values = rows.map(() => `(?, ?, ?, ${nowSql()})`).join(', ');
+  const sql = isMysql()
+    ? `INSERT INTO account_settings (account_id, name, value, updated_at) VALUES ${values}
+       ON DUPLICATE KEY UPDATE value = VALUES(value), updated_at = VALUES(updated_at)`
+    : `INSERT INTO account_settings (account_id, name, value, updated_at) VALUES ${values}
+       ON CONFLICT(account_id, name) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`;
+  const params = [];
+  for (const [name, value] of rows) {
+    params.push(accountId, name, typeof value === 'string' ? value : JSON.stringify(value));
+  }
+  db.open().prepare(sql).run(...params);
+  return rows.length;
 }
 
 function hasAccountSetting(accountId, name) {
@@ -205,20 +242,20 @@ function deleteAccount(label) {
   const conn = db.open();
   const acc = getAccount(clean);
   if (!acc) return { deleted: false };
-  const all = listAccounts();
-  if (all.length <= 1) {
-    throw new Error('至少保留一个账户，无法删除最后一个账户');
-  }
+  const remaining = listAccounts().filter((row) => row.id !== acc.id);
   for (const table of ['bands', 'plans', 'sends', 'friends', 'account_settings', 'account_pools']) {
     conn.prepare(`DELETE FROM ${table} WHERE account_id = ?`).run(acc.id);
   }
-  conn.prepare(`DELETE FROM settings WHERE ${keyCol()} = ?`).run(`mutualFriends:${acc.label}`);
+  deleteSetting(`mutualFriends:${acc.label}`);
   conn.prepare('DELETE FROM accounts WHERE id = ?').run(acc.id);
   let nextActive = getSetting('activeAccount', null);
   if (nextActive === acc.label || !getAccount(nextActive)) {
-    const next = listAccounts()[0];
+    const next = remaining[0] || null;
     nextActive = next ? next.label : null;
+    // Deleting every account is allowed: clear the pointer so the panel can show its empty state
+    // and the next added account becomes active again.
     if (nextActive) setSetting('activeAccount', nextActive);
+    else deleteSetting('activeAccount');
   }
   return {
     deleted: true,
@@ -494,6 +531,29 @@ function setAccountPoolEnabled(accountId, poolName, enabled) {
   return true;
 }
 
+// Bulk variant: one statement for every changed pool. `pools` can be passed in when the caller
+// already loaded the list, avoiding another round trip on remote databases.
+function setAccountPoolsEnabled(accountId, entries, pools = null) {
+  const list = pools || listPools();
+  const ids = new Map(list.map((p) => [p.name, p.id]));
+  const rows = [];
+  for (const [name, enabled] of Object.entries(entries || {})) {
+    const id = ids.get(name);
+    if (id != null) rows.push([id, enabled ? 1 : 0]);
+  }
+  if (!rows.length) return 0;
+  const values = rows.map(() => '(?, ?, ?)').join(', ');
+  const sql = isMysql()
+    ? `INSERT INTO account_pools (account_id, pool_id, enabled) VALUES ${values}
+       ON DUPLICATE KEY UPDATE enabled = VALUES(enabled)`
+    : `INSERT INTO account_pools (account_id, pool_id, enabled) VALUES ${values}
+       ON CONFLICT(account_id, pool_id) DO UPDATE SET enabled = excluded.enabled`;
+  const params = [];
+  for (const [id, enabled] of rows) params.push(accountId, id, enabled);
+  db.open().prepare(sql).run(...params);
+  return rows.length;
+}
+
 function deletePool(name) {
   const clean = String(name || '').trim();
   if (!clean) return { deleted: false, children: [] };
@@ -697,8 +757,9 @@ function listReadEvents(limit = 500) {
 
 module.exports = {
   nowIso,
-  getSetting, setSetting,
-  getAccountSetting, setAccountSetting, listAccountSettings, hasAccountSetting, deleteAccountSetting,
+  getSetting, setSetting, deleteSetting,
+  getAccountSetting, setAccountSetting, setAccountSettings, listAccountSettings, listEffectiveAccountSettings,
+  hasAccountSetting, deleteAccountSetting,
   getBurstState, saveBurstState, clearBurstState,
   getSlowMailState, saveSlowMailState, clearSlowMailState,
   seedAccountDefaults, deriveDailyTotal, DEFAULT_ACCOUNT_SETTINGS,
@@ -706,7 +767,7 @@ module.exports = {
   listFriends, listEnabledFriendNames, addFriend, getFriendByName, getFriendByUid,
   updateFriendName, setFriendUserid, upsertFriendByUid,
   setFriendEnabled, removeFriend, batchAddFriends, copyAccountConfig, syncAccountFriend,
-  listPools, seedPools, setPoolEnabled, addPool, deletePool, listAccountPools, setAccountPoolEnabled,
+  listPools, seedPools, setPoolEnabled, addPool, deletePool, listAccountPools, setAccountPoolEnabled, setAccountPoolsEnabled,
   listBands, replaceBands,
   getPlan, savePlan,
   insertSend, listSends, countSends, countSendsByAccount, querySends, listSendBuckets,
