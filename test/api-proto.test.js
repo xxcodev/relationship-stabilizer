@@ -164,3 +164,57 @@ test('buildSendBody can override conversation id + short id for another friend',
   assert.strictEqual(message.find((f) => f.f === 1).v.toString('utf8'), '0:1:93188024801:2892143345565097');
   assert.strictEqual(message.find((f) => f.f === 3).rawVarint.toString('hex'), varint(7589260987161739816n).toString('hex'));
 });
+
+// ---------------------------------------------------------------------------
+// Unexpected response bodies: the platform sometimes answers plain-HTTP sends
+// with JSON/HTML/unknown-wire-type payloads instead of the protobuf envelope.
+// ---------------------------------------------------------------------------
+
+const fixed64Field = (field) => Buffer.concat([key(field, 1), Buffer.from('0102030405060708', 'hex')]);
+const fixed32Field = (field) => Buffer.concat([key(field, 5), Buffer.from('01020304', 'hex')]);
+const groupField = (field, inner) => Buffer.concat([key(field, 3), inner, key(field, 4)]);
+
+function sendOkResponse() {
+  const message = Buffer.concat([varintField(1, 987654321n), lenField(6, '{"status_code":0}')]);
+  return Buffer.concat([
+    fixed64Field(9),
+    fixed32Field(10),
+    groupField(11, varintField(1, 5)),
+    lenField(4, 'OK'),
+    lenField(6, lenField(100, message)),
+  ]);
+}
+
+test('parseSendResponse skips unknown fixed/group fields instead of failing', () => {
+  const parsed = apiProto.parseSendResponse(sendOkResponse());
+  assert.strictEqual(parsed.envelopeStatus, 'OK');
+  assert.strictEqual(parsed.statusCode, 0);
+  assert.strictEqual(parsed.serverMessageId, '987654321');
+});
+
+test('parseRaw stays strict by default so template editing still reports corruption', () => {
+  assert.throws(() => apiProto.parseRaw(groupField(11, varintField(1, 5))), /unsupported wire type 3/);
+});
+
+test('describeSendResponse turns JSON failure bodies into an actionable message', () => {
+  const body = Buffer.from(JSON.stringify({ status_code: 4, status_msg: '请求被风控拦截，请稍后重试' }));
+  const described = apiProto.describeSendResponse(body, { status: 200, contentType: 'application/json' });
+  assert.strictEqual(described.kind, 'json');
+  assert.strictEqual(described.statusCode, 4);
+  assert.match(described.message, /JSON 响应/);
+  assert.match(described.message, /风控/);
+});
+
+test('describeSendResponse detects HTML verification pages and empty bodies', () => {
+  const html = apiProto.describeSendResponse(Buffer.from('<!doctype html><html><body>verify</body></html>'), {
+    status: 200,
+    contentType: 'text/html',
+  });
+  assert.strictEqual(html.kind, 'html');
+  assert.match(html.message, /网页|验证/);
+  const empty = apiProto.describeSendResponse(Buffer.alloc(0), { status: 200 });
+  assert.strictEqual(empty.kind, 'empty');
+  const binary = apiProto.describeSendResponse(Buffer.from([0xff, 0xff, 0x7a]), { status: 200 });
+  assert.strictEqual(binary.kind, 'binary');
+  assert.match(binary.message, /无法识别/);
+});

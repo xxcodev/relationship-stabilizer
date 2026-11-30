@@ -8,6 +8,7 @@ const path = require('path');
 const { chromium } = require('playwright-core');
 
 const env = require('./env');
+const deviceProfile = require('./device-profile');
 const { SELF_PROFILE_URL, readSelfIdentity } = require('./session-refresh');
 const argOf = (name, fallback) => {
   const i = process.argv.indexOf(name);
@@ -22,8 +23,32 @@ const TAG = path.basename(PROFILE);
 const SHOT_DIR = path.resolve(env.ROOT, process.env.SHOTS_DIR || path.join('data', 'shots'));
 fs.mkdirSync(SHOT_DIR, { recursive: true });
 
+// Optional mainstream-desktop fingerprint (DF_DEVICE_PROFILE=windows|mac). The container is
+// Chromium-on-Linux under Xvfb, which is easy to flag; the persona keeps UA, Client Hints,
+// navigator/WebGL and screen metrics consistent instead of only swapping the UA string.
+function resolveDeviceProfile() {
+  if (!deviceProfile.isEnabled()) return null;
+  try {
+    const major = deviceProfile.detectChromeMajor(env.browser.executablePath || chromium.executablePath());
+    return deviceProfile.profile({ major });
+  } catch (e) {
+    try { return deviceProfile.profile(); } catch (e2) { return null; }
+  }
+}
+const DEVICE = resolveDeviceProfile();
+const VIEW = DEVICE ? DEVICE.viewport : { width: env.browser.viewportWidth, height: env.browser.viewportHeight };
+
 let ctx, page, launching;
 let closing = false;
+
+async function applyDeviceToPage(target) {
+  if (!DEVICE || !target || target.isClosed()) return;
+  try {
+    const cdp = await ctx.newCDPSession(target);
+    await cdp.send('Emulation.setUserAgentOverride', deviceProfile.cdpOverride(DEVICE));
+    await cdp.detach();
+  } catch (e) {}
+}
 
 async function closeBrowser() {
   if (closing) return;
@@ -98,6 +123,7 @@ async function cur() {
   const pages = ctx.pages().filter((p) => !p.isClosed());
   page = pages.find((p) => /douyin/.test(p.url())) || pages[0];
   if (!page) page = await ctx.newPage();
+  await applyDeviceToPage(page);
   return page;
 }
 
@@ -433,7 +459,7 @@ const server = http.createServer(async (req, res) => {
         await new Promise((resolve) => setTimeout(resolve, 350));
         await cdp.send('Browser.setWindowBounds', {
           windowId,
-          bounds: { left, top, width: env.browser.viewportWidth, height: env.browser.viewportHeight, windowState: 'normal' },
+          bounds: { left, top, width: VIEW.width, height: VIEW.height, windowState: 'normal' },
         });
         out = { ok: true, visible: true, position: pos };
       }
@@ -460,7 +486,7 @@ if (require.main === module) {
   for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, closeBrowser);
   if (process.send) process.once('disconnect', closeBrowser);
   (async () => {
-    const launch = {
+    const readOnlyLaunch = {
       headless: LOGIN_WORKSPACE ? false : env.browser.headless,
       viewport: { width: env.browser.viewportWidth, height: env.browser.viewportHeight },
       locale: env.browser.locale,
@@ -468,11 +494,24 @@ if (require.main === module) {
       handleSIGINT: false,
       handleSIGTERM: false,
     };
+  const deviceLaunch = deviceProfile.launchOptions(DEVICE);
+  const launch = {
+    ...readOnlyLaunch,
+    ...deviceLaunch,
+    args: [...(readOnlyLaunch.args || []), ...(deviceLaunch.args || [])],
+  };
   if (env.browser.executablePath) launch.executablePath = env.browser.executablePath;
   else launch.channel = env.browser.channel;
   launching = chromium.launchPersistentContext(PROFILE, launch);
   ctx = await launching;
   if (closing) return;
+  if (DEVICE) {
+    try {
+      await ctx.addInitScript({ content: deviceProfile.initScript(DEVICE) });
+    } catch (e) {}
+    ctx.on('page', (p) => { applyDeviceToPage(p).catch(() => {}); });
+    console.log(`device profile: ${DEVICE.id} chrome/${DEVICE.major} viewport=${VIEW.width}x${VIEW.height}`);
+  }
   const seedCookiesFile = process.env.POC_SEED_COOKIES_FILE;
   if (seedCookiesFile && fs.existsSync(seedCookiesFile)) {
     try {
@@ -493,6 +532,7 @@ if (require.main === module) {
     } catch (e) {}
   }
   page = ctx.pages()[0] || (await ctx.newPage());
+  await applyDeviceToPage(page);
   if (POC_CAPTURE_DIR) {
     pocWire(ctx, page);
     if (POC_ABORT_SEND) {

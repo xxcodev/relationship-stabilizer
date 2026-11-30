@@ -10,6 +10,8 @@ services:
       DASH_USERNAME: ${DASH_USERNAME:-admin}
       DASH_PASSWORD: ${DASH_PASSWORD:-}
       DASH_PASSWORD_FILE: ${DASH_PASSWORD_FILE:-}
+      # 浏览器指纹：windows（默认，模拟 Windows 桌面 Chrome）/ mac / off
+      DF_DEVICE_PROFILE: ${DF_DEVICE_PROFILE:-windows}
     ports:
       - "127.0.0.1:${DOCKER_HOST_PORT:-9400}:9400"
     volumes:

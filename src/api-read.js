@@ -7,6 +7,7 @@
  * accounts showed that the endpoint accepts a large read index and clears the unread badge.
  */
 const apiProto = require('./api-proto');
+const deviceProfile = require('./device-profile');
 const TEMPLATE = require('./mark-read-template.json');
 
 const TEMPLATE_URL = TEMPLATE.url;
@@ -55,6 +56,9 @@ async function markConversationRead(session, opts = {}) {
   }
   const headers = {
     ...(template.headers || TEMPLATE.headers),
+    // Keep the replayed request on the same device identity as the browser/export.
+    'user-agent': deviceProfile.userAgent(),
+    ...deviceProfile.clientHintHeaders(),
     origin: 'https://www.douyin.com',
     'cache-control': 'no-cache',
     pragma: 'no-cache',

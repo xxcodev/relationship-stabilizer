@@ -6,20 +6,63 @@
  * template is bound to one friend, and platform risk control may reject plain HTTP requests.
  */
 const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
 const apiProto = require('./api-proto');
 const apiSession = require('./api-session');
+const deviceProfile = require('./device-profile');
+const env = require('./env');
 const videoPicker = require('./video-picker');
 const { isLoginRequired } = require('./session-refresh');
 
-const UA =
-  process.env.API_UA ||
-  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36';
+// Keep pure-HTTP calls on the same device identity as the browser that exported the session.
+const UA = deviceProfile.userAgent();
+const CLIENT_HINTS = deviceProfile.clientHintHeaders();
 
 function cookieHeader(session) {
   return (session.cookies || [])
     .filter((c) => /(^|\.)douyin\.com$/.test(c.domain))
     .map((c) => `${c.name}=${c.value}`)
     .join('; ');
+}
+
+/**
+ * Persist an unexpected send response under DATA_DIR/logs so the next failure can be decoded
+ * later (the event log only keeps a short error string). Best-effort: never fail the send path
+ * because diagnostics could not be written.
+ */
+function saveFailedResponse(buf) {
+  try {
+    if (!buf || !buf.length) return null;
+    const dir = path.join(env.DATA_DIR, 'logs');
+    fs.mkdirSync(dir, { recursive: true });
+    const name = `api-send-fail-${Date.now()}-${crypto.randomBytes(3).toString('hex')}.bin`;
+    fs.writeFileSync(path.join(dir, name), buf);
+    return `logs/${name}`;
+  } catch (e) {
+    return null;
+  }
+}
+
+/**
+ * Build the failure result for a response body that is not the expected protobuf envelope
+ * (JSON risk payload, HTML verification page, empty/unknown body), keeping the raw bytes.
+ */
+function failedResponseResult(buf, { status, contentType } = {}, extra = {}) {
+  const described = apiProto.describeSendResponse(buf, { status, contentType });
+  const responseFile = saveFailedResponse(buf);
+  const saved = responseFile ? `；原始响应已保存到 ${responseFile}` : '';
+  return {
+    ok: false,
+    code: 'bad-response',
+    httpStatus: status,
+    contentType,
+    statusCode: described.statusCode,
+    error: `${described.message}${saved}（请稍后重试，或重新导出会话后再试）`,
+    responseB64: buf.toString('base64'),
+    responseFile,
+    ...extra,
+  };
 }
 
 function buildSearchUrl(session, keyword, { maxAgeDays = 0 } = {}) {
@@ -48,6 +91,7 @@ function buildSearchUrl(session, keyword, { maxAgeDays = 0 } = {}) {
 async function readJson(url, session, timeout = 20000, extraHeaders = {}, { method = 'GET', body = null } = {}) {
   const headers = {
     'user-agent': UA,
+    ...CLIENT_HINTS,
     accept: 'application/json, text/plain, */*',
     'accept-language': 'zh-CN,zh;q=0.9',
     referer: 'https://www.douyin.com/',
@@ -319,13 +363,14 @@ async function createConversation(session, toUserId) {
   const res = await fetch(session.createTemplate.url, {
     method: 'POST',
     headers: {
+      'user-agent': UA,
+      ...CLIENT_HINTS,
       accept: 'application/x-protobuf',
       'content-type': 'application/x-protobuf',
       'cache-control': 'no-cache',
       origin: 'https://www.douyin.com',
       pragma: 'no-cache',
       referer: 'https://www.douyin.com/',
-      'user-agent': UA,
       cookie: cookieHeader(session),
     },
     body,
@@ -404,6 +449,8 @@ async function sendContent(session, content, { friend, toUserId, video = null, c
   const res = await fetch(session.template.url, {
     method: 'POST',
     headers: {
+      'user-agent': UA,
+      ...CLIENT_HINTS,
       accept: 'application/x-protobuf',
       'accept-language': 'zh-CN,zh;q=0.9',
       'cache-control': 'no-cache',
@@ -411,21 +458,33 @@ async function sendContent(session, content, { friend, toUserId, video = null, c
       origin: 'https://www.douyin.com',
       pragma: 'no-cache',
       referer: 'https://www.douyin.com/',
-      'user-agent': UA,
       cookie: cookieHeader(session),
     },
     body,
     signal: AbortSignal.timeout(20000),
   });
   const buf = Buffer.from(await res.arrayBuffer());
+  const contentType = res.headers.get('content-type') || '';
   if (res.status !== 200) {
-    return { ok: false, httpStatus: res.status, error: `HTTP ${res.status}`, video };
+    return { ok: false, httpStatus: res.status, contentType, error: `HTTP ${res.status}`, video };
   }
   let parsed = {};
   try {
     parsed = apiProto.parseSendResponse(buf);
   } catch (e) {
-    return { ok: false, error: `bad response: ${e.message}`, responseB64: buf.toString('base64'), video };
+    return failedResponseResult(buf, { status: res.status, contentType }, { video });
+  }
+  // A lenient parse of a JSON/HTML body can yield an empty envelope; treat "nothing recognized"
+  // as a protocol mismatch instead of reporting a meaningless `status_code null`.
+  const recognized = !!(
+    parsed.envelopeStatus ||
+    parsed.serverMessageId ||
+    parsed.clientMessageId ||
+    parsed.statusCode !== null ||
+    parsed.statusMessage
+  );
+  if (!recognized) {
+    return failedResponseResult(buf, { status: res.status, contentType }, { video });
   }
   // Success comes in two shapes: with a `status_code:0` detail, or a short "OK" envelope that
   // only carries the assigned server message id (no status detail). A rejection has no server id.
@@ -434,9 +493,11 @@ async function sendContent(session, content, { friend, toUserId, video = null, c
     parsed.envelopeStatus === 'OK' &&
     (parsed.statusCode === 0 || (parsed.statusCode == null && !!parsed.serverMessageId));
   const ok = accepted;
+  const responseFile = ok ? undefined : saveFailedResponse(buf);
   return {
     ok,
     httpStatus: res.status,
+    contentType,
     statusCode: parsed.statusCode,
     statusMessage: parsed.statusMessage || (accepted ? 'OK' : ''),
     serverMessageId: parsed.serverMessageId,
@@ -445,6 +506,7 @@ async function sendContent(session, content, { friend, toUserId, video = null, c
     conversationShortId,
     error: ok ? null : parsed.statusMessage || `status_code ${parsed.statusCode}`,
     responseB64: ok ? undefined : buf.toString('base64'),
+    responseFile,
     video,
     friend: target || undefined,
   };

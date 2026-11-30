@@ -533,8 +533,10 @@ async function apiAttempt(cfg, { dryRun = false } = {}) {
       title: video.title,
       error,
       httpStatus: res.httpStatus,
+      contentType: res.contentType,
       statusCode: res.statusCode,
       statusMessage: res.statusMessage,
+      responseFile: res.responseFile,
     });
     return fail(error, 'rejected');
   } catch (e) {

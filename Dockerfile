@@ -39,6 +39,10 @@ COPY schema ./schema
 COPY app/viewer.html ./app/viewer.html
 COPY LICENSE README.md ./
 RUN install -d -m 1777 /tmp/.X11-unix
+# Checkouts on some NAS hosts carry restrictive (0700) file modes; COPY keeps
+# them, which makes /app unreadable for the unprivileged node user. Relax read
+# access for the app tree (directories and executables stay traversable).
+RUN chmod -R a+rX /app
 
 USER node
 EXPOSE 9400

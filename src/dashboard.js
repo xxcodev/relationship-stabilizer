@@ -17,6 +17,7 @@ const scheduleConfig = require('./schedule');
 const { chooseKeyword } = require('./pools');
 const service = require('./service');
 const apiSession = require('./api-session');
+const deviceProfile = require('./device-profile');
 const videoPicker = require('./video-picker');
 const aiRanker = require('./ai/ranker');
 const aiClient = require('./ai/client');
@@ -789,7 +790,8 @@ async function fetchDouyinWebJson(session, apiPath, { baseUrl = process.env.DOUY
       accept: 'application/json, text/plain, */*',
       cookie,
       referer: 'https://www.douyin.com/',
-      'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+      'user-agent': deviceProfile.userAgent(),
+      ...deviceProfile.clientHintHeaders(),
     },
     signal: AbortSignal.timeout(timeoutMs),
   });

@@ -8,6 +8,7 @@ const service = require('./service');
 const apiSession = require('./api-session');
 const apiExport = require('./api-export');
 const sessionRefresh = require('./session-refresh');
+const deviceProfile = require('./device-profile');
 
 const WORKSPACE_TTL_MS = 10 * 60 * 1000;
 const REFRESH_INTERVAL_MS = 5 * 60 * 1000;
@@ -46,7 +47,8 @@ async function readSessionIdentity(session) {
     response = await fetch(sessionRefresh.SELF_PROFILE_URL, {
       headers: {
         cookie: cookies, accept: 'application/json', referer: 'https://www.douyin.com/',
-        'user-agent': 'Mozilla/5.0 AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36',
+        'user-agent': deviceProfile.userAgent(),
+        ...deviceProfile.clientHintHeaders(),
       },
       redirect: 'error',
       signal: AbortSignal.timeout(10000),

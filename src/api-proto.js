@@ -39,7 +39,50 @@ function readVarintIndex(buf, i) {
   }
 }
 
-function parseRaw(buf) {
+/**
+ * Skip a (possibly nested) protobuf group: wire type 3 opens the group, type 4 closes it.
+ * Returns the index right after the matching end-group tag (or buf.length when unterminated).
+ */
+function skipGroup(buf, startIndex) {
+  let i = startIndex;
+  let depth = 1;
+  while (i < buf.length) {
+    let key;
+    [key, i] = readVarintIndex(buf, i);
+    const wire = key & 7;
+    if (wire === 0) {
+      [, i] = readVarintIndex(buf, i);
+    } else if (wire === 1) {
+      i += 8;
+    } else if (wire === 2) {
+      let len;
+      [len, i] = readVarintIndex(buf, i);
+      i += len;
+    } else if (wire === 3) {
+      depth += 1;
+    } else if (wire === 4) {
+      depth -= 1;
+      if (depth <= 0) return i;
+    } else if (wire === 5) {
+      i += 4;
+    } else {
+      return buf.length;
+    }
+    if (i > buf.length) return buf.length;
+  }
+  return buf.length;
+}
+
+/**
+ * Parse a protobuf buffer into raw fields.
+ *
+ * `lenient` is meant for *reading responses*: unknown wire types must not abort the whole
+ * parse, because the platform occasionally adds/returns fields the sender does not model
+ * (notably fixed64/fixed32/group encodings). Template editing stays strict by default so a
+ * corrupt captured template is still reported instead of being silently rewritten.
+ */
+function parseRaw(buf, options = {}) {
+  const lenient = !!options.lenient;
   const fields = [];
   let i = 0;
   while (i < buf.length) {
@@ -59,9 +102,23 @@ function parseRaw(buf) {
       const valueStart = i;
       fields.push({ f: field, w: 2, v: buf.subarray(valueStart, valueStart + len) });
       i += len;
+    } else if (wire === 1) {
+      if (!lenient) throw new Error(`${POC_ERR}: unsupported wire type ${wire}`);
+      i += 8;
+    } else if (wire === 5) {
+      if (!lenient) throw new Error(`${POC_ERR}: unsupported wire type ${wire}`);
+      i += 4;
+    } else if (wire === 3) {
+      if (!lenient) throw new Error(`${POC_ERR}: unsupported wire type ${wire}`);
+      i = skipGroup(buf, i);
+    } else if (wire === 4) {
+      if (!lenient) throw new Error(`${POC_ERR}: unsupported wire type ${wire}`);
+      break;
     } else {
-      throw new Error(`${POC_ERR}: unsupported wire type ${wire}`);
+      if (!lenient) throw new Error(`${POC_ERR}: unsupported wire type ${wire}`);
+      break;
     }
+    if (i > buf.length) break;
   }
   return fields;
 }
@@ -140,14 +197,15 @@ function buildSendBody(templateB64, { content, clientMessageId, stime, conversat
 /** Parse the protobuf response: envelope status + nested message status JSON. */
 function parseSendResponse(buf) {
   const out = { envelopeStatus: '', statusCode: null, statusMessage: '', serverMessageId: null, clientMessageId: null };
-  const top = parseRaw(buf);
+  const lenient = { lenient: true };
+  const top = parseRaw(buf, lenient);
   const envelope = findRaw(top, 4);
   if (envelope) out.envelopeStatus = envelope.v.toString('utf8');
   const messageData = findRaw(top, 6);
   if (!messageData) return out;
-  const inner = findRaw(parseRaw(messageData.v), 100);
+  const inner = findRaw(parseRaw(messageData.v, lenient), 100);
   if (!inner) return out;
-  const message = parseRaw(inner.v);
+  const message = parseRaw(inner.v, lenient);
   const idField = message.find((x) => x.f === 1 && x.w === 0);
   if (idField) out.serverMessageId = varintBig(idField.rawVarint);
   const clientField = findRaw(message, 4);
@@ -163,6 +221,66 @@ function parseSendResponse(buf) {
     } catch (e) {}
   }
   return out;
+}
+
+/** Pull the most useful human-readable message out of an unexpected JSON response. */
+function pickJsonTip(source, depth = 0) {
+  if (!source || typeof source !== 'object' || depth > 3) return '';
+  for (const name of ['status_msg', 'statusMessage', 'message', 'msg', 'tips', 'error', 'errmsg', 'err_msg']) {
+    const value = source[name];
+    if (typeof value === 'string' && value.trim()) return value.trim();
+    if (value && typeof value === 'object') {
+      const nested =
+        (value.msg_content && value.msg_content.tips) ||
+        value.tips ||
+        value.msg ||
+        value.message ||
+        '';
+      if (typeof nested === 'string' && nested.trim()) return nested.trim();
+    }
+  }
+  for (const name of ['data', 'extra', 'error', 'result']) {
+    const tip = pickJsonTip(source[name], depth + 1);
+    if (tip) return tip;
+  }
+  return '';
+}
+
+/**
+ * Describe a response body that could not be parsed as the expected protobuf envelope.
+ * The platform answers plain-HTTP replays with non-protobuf bodies (JSON risk/verify payloads,
+ * HTML verification pages, empty bodies) far more often than the protobuf success/rejection
+ * shape; turning those into an actionable message beats surfacing a wire-type decode error.
+ */
+function describeSendResponse(buf, { status, contentType } = {}) {
+  const http = status === undefined || status === null ? 'HTTP ?' : `HTTP ${status}`;
+  const ct = String(contentType || '').toLowerCase();
+  const bytes = Buffer.isBuffer(buf) ? buf : Buffer.from(buf || '');
+  if (!bytes.length) return { kind: 'empty', statusCode: null, message: `抖音接口返回空响应（${http}）` };
+  const head = bytes.subarray(0, 2048).toString('utf8');
+  if (ct.includes('json') || /^\s*[{[]/.test(head)) {
+    let parsed = null;
+    try {
+      parsed = JSON.parse(bytes.toString('utf8'));
+    } catch (e) {}
+    if (parsed && typeof parsed === 'object') {
+      const tip = pickJsonTip(parsed).slice(0, 200);
+      const rawCode = parsed.status_code !== undefined ? parsed.status_code : parsed.code;
+      const statusCode = rawCode === undefined ? null : rawCode;
+      return {
+        kind: 'json',
+        statusCode,
+        message: tip
+          ? `抖音接口返回 JSON 响应（${http}）：${tip}`
+          : `抖音接口返回 JSON 响应（${http}），不是预期的 protobuf 协议`,
+      };
+    }
+    return { kind: 'json', statusCode: null, message: `抖音接口返回无法解析的 JSON 内容（${http}）` };
+  }
+  if (ct.includes('html') || /^\s*</.test(head)) {
+    return { kind: 'html', statusCode: null, message: `抖音接口返回网页/验证页面（${http}），可能触发风控或需要人工验证` };
+  }
+  return { kind: 'binary', statusCode: null, message: `抖音接口返回无法识别的响应内容（${http}，${bytes.length} 字节）` };
 }
 
 /** Users embedded in a captured conversation/create request: [toUserId, fromUserId]. */
@@ -309,6 +427,7 @@ module.exports = {
   parseCreateResponse,
   contentJson,
   parseSendResponse,
+  describeSendResponse,
   templateConversation,
   buildMarkReadBody,
   parseMarkReadResponse,
