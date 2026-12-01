@@ -914,3 +914,69 @@ test('POST endpoints return 400 on invalid JSON and 413 on oversized bodies', as
   assert.equal(hugeJson.ok, false);
   assert.match(hugeJson.error, /请求内容过大/);
 });
+
+test('runSendJob sends sequentially to every enabled friend and handles partial or fatal failures', async () => {
+  const { runSendJob } = require('../src/dashboard');
+  const acc = repos.getAccount(repos.getSetting('activeAccount')) || repos.listAccounts()[0];
+  for (const f of repos.listFriends(acc.id)) repos.removeFriend(acc.id, f.id);
+  repos.upsertFriendByUid(acc.id, '好友甲', '10001');
+  repos.upsertFriendByUid(acc.id, '好友乙', '10002');
+  repos.addFriend(acc.id, '停用好友');
+  const off = repos.getFriendByName(acc.id, '停用好友');
+  repos.setFriendEnabled(acc.id, off.id, false);
+
+  // 1. All enabled friends receive one send in order, with gap callback called between them.
+  const calls = [];
+  let gaps = 0;
+  const allOk = await runSendJob({
+    accountLabel: acc.label,
+    gapMsFn: () => { gaps += 1; return 0; },
+    sendOneFn: async (perCfg) => {
+      calls.push({ friends: perCfg.friends, uid: perCfg.friendUserId, naturalShare: perCfg.naturalShare });
+      return { ok: true, toast: 'API', title: `v-${calls.length}` };
+    },
+  });
+  assert.equal(allOk.status, 'done');
+  assert.equal(allOk.total, 2);
+  assert.equal(allOk.sentCount, 2);
+  assert.equal(allOk.failedCount, 0);
+  assert.equal(gaps, 1);
+  assert.deepEqual(calls, [
+    { friends: ['好友甲'], uid: '10001', naturalShare: false },
+    { friends: ['好友乙'], uid: '10002', naturalShare: false },
+  ]);
+  assert.equal(allOk.result.target.name, '好友甲、好友乙');
+
+  // 2. Single-friend error continues to remaining enabled friends.
+  let idx = 0;
+  const partial = await runSendJob({
+    accountLabel: acc.label,
+    gapMsFn: () => 0,
+    sendOneFn: async (perCfg) => {
+      idx += 1;
+      if (idx === 1) return { ok: false, error: '目标拒绝', code: 'friend' };
+      return { ok: true, toast: 'API', title: `ok-${perCfg.friend}` };
+    },
+  });
+  assert.equal(partial.status, 'done');
+  assert.equal(partial.result.partial, true);
+  assert.equal(partial.sentCount, 1);
+  assert.equal(partial.failedCount, 1);
+  assert.equal(partial.result.target.name, '好友乙');
+  assert.match(partial.result.error, /好友甲：目标拒绝/);
+
+  // 3. Fatal session error stops immediately without calling remaining friends.
+  let fatalCalls = 0;
+  const fatal = await runSendJob({
+    accountLabel: acc.label,
+    gapMsFn: () => 0,
+    sendOneFn: async () => {
+      fatalCalls += 1;
+      return { ok: false, error: '会话过期', code: 'session' };
+    },
+  });
+  assert.equal(fatalCalls, 1);
+  assert.equal(fatal.status, 'failed');
+  assert.equal(fatal.sentCount, 0);
+  assert.equal(fatal.failedCount, 2);
+});

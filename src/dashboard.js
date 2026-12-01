@@ -762,7 +762,24 @@ function dataFromDb() {
 }
 
 // one ad-hoc send at a time; the browser profile cannot serve two senders
-const sendJob = { id: null, startedAt: null, status: 'idle', result: null, dry: false, account: null };
+const sendJob = {
+  id: null,
+  startedAt: null,
+  status: 'idle',
+  result: null,
+  dry: false,
+  account: null,
+  total: 0,
+  completed: 0,
+  sentCount: 0,
+  failedCount: 0,
+  currentFriend: '',
+  results: [],
+};
+const MANUAL_MULTI_GAP_MIN_MS = 3000;
+const MANUAL_MULTI_GAP_MAX_MS = 7000;
+const MANUAL_ABORT_CODES = new Set(['session', 'session-search-unavailable', 'captcha']);
+
 // Only one manual send may run at a time; there is no post-send time cooldown.
 function manualSendBlocked(acc, dry = false) {
   if (dry) return null;
@@ -770,27 +787,162 @@ function manualSendBlocked(acc, dry = false) {
   return null;
 }
 
-async function runSendJob({ dry = false, accountLabel = null } = {}) {
+function defaultManualGapMs() {
+  return MANUAL_MULTI_GAP_MIN_MS + Math.floor(Math.random() * (MANUAL_MULTI_GAP_MAX_MS - MANUAL_MULTI_GAP_MIN_MS + 1));
+}
+
+function manualSendTargets(cfg) {
+  const raw = (Array.isArray(cfg.friendRows) && cfg.friendRows.length)
+    ? cfg.friendRows
+    : (Array.isArray(cfg.friends) ? cfg.friends : []).map((name) => ({ name, userid: '' }));
+  const seen = new Set();
+  const out = [];
+  for (const row of raw) {
+    const name = String((row && row.name) || '').trim();
+    const userid = String((row && (row.userid || row.uid)) || '').trim();
+    if (!name) continue;
+    const key = userid ? `uid:${userid}` : `name:${name}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ name, userid });
+  }
+  return out;
+}
+
+async function runSendJob({
+  dry = false,
+  accountLabel = null,
+  sendOneFn = null,
+  gapMsFn = defaultManualGapMs,
+} = {}) {
   const scheduler = require('./scheduler');
+  const sendOne = sendOneFn || scheduler.sendOne;
   const cfg = accountLabel ? scheduler.runtimeConfig(accountLabel) : scheduler.runtimeConfig();
+  const targets = manualSendTargets(cfg);
+
   sendJob.id = `job-${Date.now()}`;
   sendJob.startedAt = new Date().toISOString();
   sendJob.status = 'running';
   sendJob.result = null;
   sendJob.dry = dry;
   sendJob.account = cfg.accountLabel;
+  sendJob.total = targets.length;
+  sendJob.completed = 0;
+  sendJob.sentCount = 0;
+  sendJob.failedCount = 0;
+  sendJob.currentFriend = targets[0] ? targets[0].name : '';
+  sendJob.results = [];
+
   try {
-    // "立即发送一次" means exactly one video. Natural-share batches remain for the daily plan
-    // and slow-mail; turning it off here prevents one manual click from producing two records.
-    const manualCfg = { ...cfg, naturalShare: false };
-    const res = await scheduler.sendOne(manualCfg, { dryRun: dry }).catch((e) => ({ ok: false, error: e.message }));
-    sendJob.result = res;
-    sendJob.status = res && res.ok ? 'done' : 'failed';
+    if (!targets.length) {
+      sendJob.result = { ok: false, error: '没有已开启投递的好友', code: 'no-friend', total: 0, sentCount: 0, failedCount: 0, results: [] };
+      sendJob.status = 'failed';
+      repos.logEvent('manual-send', { account: sendJob.account, dry, status: sendJob.status, result: sendJob.result });
+      return sendJob;
+    }
+
+    let singleRaw = null;
+    for (let i = 0; i < targets.length; i += 1) {
+      const target = targets[i];
+      if (i > 0) {
+        const gapMs = Math.max(0, Number(gapMsFn(i, target)) || 0);
+        if (gapMs > 0) await new Promise((r) => setTimeout(r, gapMs));
+      }
+      sendJob.currentFriend = target.name;
+      // Each enabled friend receives exactly one fresh video; turning naturalShare off here
+      // keeps each target to 1 send instead of multi-video natural batches.
+      const perFriendCfg = {
+        ...cfg,
+        naturalShare: false,
+        friend: target.name,
+        friendUserId: target.userid || '',
+        friends: [target.name],
+        friendRows: [target],
+      };
+      const res = await sendOne(perFriendCfg, { dryRun: dry }).catch((e) => ({ ok: false, error: e.message }));
+      if (targets.length === 1) singleRaw = res;
+      const ok = Boolean(res && res.ok);
+      const entry = {
+        friend: target.name,
+        userid: target.userid || '',
+        ok,
+        title: (res && (res.title || (res.video && res.video.title))) || '',
+        toast: (res && res.toast) || '',
+        error: ok ? '' : ((res && (res.error || res.reason)) || '发送失败'),
+        code: (res && res.code) || '',
+      };
+      sendJob.results.push(entry);
+      sendJob.completed += 1;
+      if (ok) sendJob.sentCount += 1;
+      else sendJob.failedCount += 1;
+
+      const fatal = !ok && (MANUAL_ABORT_CODES.has(entry.code) || entry.error === 'captcha');
+      if (fatal && i + 1 < targets.length) {
+        for (const rest of targets.slice(i + 1)) {
+          sendJob.results.push({
+            friend: rest.name,
+            userid: rest.userid || '',
+            ok: false,
+            title: '',
+            toast: '',
+            error: entry.error,
+            code: entry.code,
+          });
+          sendJob.completed += 1;
+          sendJob.failedCount += 1;
+        }
+        break;
+      }
+    }
+
+    sendJob.currentFriend = '';
+    const sentNames = sendJob.results.filter((r) => r.ok).map((r) => r.friend);
+    const failedItems = sendJob.results.filter((r) => !r.ok);
+    const failSummary = failedItems.map((r) => `${r.friend}：${r.error}`).join('；');
+
+    if (targets.length === 1) {
+      sendJob.result = {
+        ...(singleRaw || {}),
+        ok: sendJob.sentCount === 1,
+        target: (singleRaw && singleRaw.target) || { name: targets[0].name },
+        total: 1,
+        sentCount: sendJob.sentCount,
+        failedCount: sendJob.failedCount,
+        results: sendJob.results,
+      };
+      sendJob.status = sendJob.sentCount === 1 ? 'done' : 'failed';
+    } else {
+      const allOk = sendJob.sentCount === targets.length;
+      const partial = sendJob.sentCount > 0 && sendJob.failedCount > 0;
+      sendJob.result = {
+        ok: sendJob.sentCount > 0,
+        partial,
+        total: targets.length,
+        sentCount: sendJob.sentCount,
+        failedCount: sendJob.failedCount,
+        target: { name: sentNames.join('、') || targets.map((t) => t.name).join('、') },
+        toast: allOk
+          ? `共 ${targets.length} 位好友全部成功`
+          : (partial ? `成功 ${sendJob.sentCount}/${targets.length}，失败 ${sendJob.failedCount}` : '全部发送失败'),
+        error: failSummary || undefined,
+        results: sendJob.results,
+      };
+      sendJob.status = sendJob.sentCount > 0 ? 'done' : 'failed';
+    }
   } catch (e) {
-    sendJob.result = { ok: false, error: e.message.split('\n')[0] };
+    sendJob.currentFriend = '';
+    sendJob.result = { ok: false, error: e.message.split('\n')[0], total: targets.length, sentCount: sendJob.sentCount, failedCount: sendJob.failedCount, results: sendJob.results };
     sendJob.status = 'failed';
   }
-  repos.logEvent('manual-send', { account: sendJob.account, dry, status: sendJob.status, result: sendJob.result });
+  repos.logEvent('manual-send', {
+    account: sendJob.account,
+    dry,
+    status: sendJob.status,
+    total: sendJob.total,
+    sentCount: sendJob.sentCount,
+    failedCount: sendJob.failedCount,
+    result: sendJob.result,
+  });
   return sendJob;
 }
 
@@ -1520,6 +1672,6 @@ function startServer({ host = env.dashboard.host, port = env.dashboard.port } = 
 }
 
 module.exports = {
-  startServer, configFromDb, dataFromDb, persist, sanitize,
+  startServer, configFromDb, dataFromDb, persist, sanitize, runSendJob,
   syncFriendNamesFromMutual, syncMutualFriends, runMutualSyncTick, ensureMutualAutoSync,
 };

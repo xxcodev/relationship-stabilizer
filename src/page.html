@@ -1865,6 +1865,79 @@ html[data-theme="light"] .slow-panel .slow-friend-note{background:rgba(255,255,2
     .login-dialog-head,.login-dialog-body,.login-dialog-actions{padding:12px}
     .login-dialog-actions .btn{min-height:40px}
   }
+
+  /* home tabs + today planned video queue */
+  .home-tabs{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+  .home-tab{display:inline-flex;align-items:center;gap:6px;padding:8px 15px;border-radius:11px;border:1px solid var(--line);
+    background:rgba(255,255,255,.03);color:var(--dim);font-size:13px;font-weight:500;cursor:pointer;transition:.16s}
+  .home-tab:hover{color:var(--txt);border-color:var(--line2);background:rgba(255,255,255,.06)}
+  .home-tab.active{background:linear-gradient(135deg,rgba(74,125,255,.22),rgba(111,131,255,.16));border-color:rgba(120,156,255,.55);color:#e6eeff;font-weight:600}
+  .home-tab b{font-weight:600;font-size:11.5px;padding:1px 7px;border-radius:999px;background:rgba(255,255,255,.1);color:inherit;font-variant-numeric:tabular-nums}
+  .vq-toolbar{display:flex;flex-direction:column;gap:12px;margin-bottom:16px}
+  .vq-toolbar-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .vq-toolbar-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .vq-filter-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-top:12px;border-top:1px solid var(--line)}
+  .vq-pills{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .vq-pill{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1px solid var(--line);
+    background:rgba(255,255,255,.025);color:var(--dim);font-size:12px;cursor:pointer;transition:.15s}
+  .vq-pill:hover{color:var(--txt);border-color:var(--line2)}
+  .vq-pill.active{background:rgba(91,140,255,.18);border-color:rgba(120,156,255,.55);color:#dce7ff;font-weight:600}
+  .vq-pill b{font-weight:600;opacity:.85;font-variant-numeric:tabular-nums}
+  .vq-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .vq-search-wrap{position:relative;display:inline-flex;align-items:center}
+  .vq-search-wrap input{width:240px;max-width:100%;padding:7px 26px 7px 11px;border-radius:9px;border:1px solid var(--line2);
+    background:rgba(255,255,255,.03);color:var(--txt);font-size:12.5px}
+  .vq-search-wrap input:focus{outline:none;border-color:var(--acc)}
+  .vq-search-clear{position:absolute;right:6px;border:0;background:transparent;color:var(--dim2);cursor:pointer;font-size:12px;padding:2px 4px}
+  .vq-search-clear:hover{color:var(--txt)}
+  .vq-select{padding:6px 10px;border-radius:9px;border:1px solid var(--line2);background:var(--card2);color:var(--txt);font-size:12.5px;cursor:pointer}
+  .vq-status-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--dim)}
+  .vq-status-pills{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .vq-status-btn{padding:3px 9px;border-radius:7px;border:1px solid var(--line);background:transparent;color:var(--dim);font-size:12px;cursor:pointer}
+  .vq-status-btn.active{background:rgba(255,255,255,.09);border-color:var(--line2);color:var(--txt);font-weight:600}
+  .vq-meta-counts{display:flex;align-items:center;gap:12px}
+  .vq-meta-counts b{color:var(--txt);font-variant-numeric:tabular-nums}
+  .vq-timeline{display:flex;flex-direction:column;gap:14px}
+  .vq-point{display:flex;flex-direction:column;gap:10px}
+  .vq-point-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+  .vq-point-title{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .vq-point-clock{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:14px;font-weight:700}
+  .vq-slots{display:flex;flex-direction:column;gap:10px}
+  .vq-slot{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px;border-radius:12px;
+    border:1px solid var(--line);background:rgba(255,255,255,.02)}
+  .vq-slot.sent{opacity:.72}
+  .vq-slot.empty{border-style:dashed;background:transparent}
+  .vq-slot-main{display:flex;align-items:flex-start;gap:12px;min-width:0;flex:1}
+  .vq-cover{width:64px;height:86px;flex:0 0 64px;border-radius:9px;overflow:hidden;position:relative;border:1px solid var(--line);
+    background:linear-gradient(135deg,rgba(91,140,255,.22),rgba(198,202,255,.14));display:grid;place-items:center;color:var(--dim);font-size:11px;text-decoration:none}
+  .vq-cover img{width:100%;height:100%;object-fit:cover;display:block}
+  .vq-cover-dur{position:absolute;right:4px;bottom:4px;padding:1px 5px;border-radius:5px;background:rgba(0,0,0,.68);color:#fff;font-size:10.5px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;line-height:1.3}
+  .vq-info{min-width:0;flex:1;display:flex;flex-direction:column;gap:5px}
+  .vq-tags{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11.5px}
+  .vq-tag{padding:2px 7px;border-radius:6px;background:rgba(91,140,255,.14);color:#c7d8ff;font-weight:500}
+  .vq-tag.friend{background:rgba(255,255,255,.06);border:1px solid var(--line2);color:var(--txt)}
+  .vq-tag.lock{background:rgba(245,165,36,.14);border:1px solid rgba(245,165,36,.38);color:var(--warn)}
+  .vq-title{font-size:13.5px;font-weight:500;color:var(--txt);line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .vq-title:hover{color:var(--acc);text-decoration:none}
+  .vq-meta{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--dim)}
+  .vq-side{display:flex;flex-direction:column;align-items:flex-end;gap:8px;flex:0 0 auto}
+  .vq-btns{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .vq-empty-box{padding:28px 16px;text-align:center;color:var(--dim);font-size:13px;display:flex;flex-direction:column;align-items:center;gap:8px}
+  [data-theme="light"] .home-tab{background:rgba(255,255,255,.72);border-color:rgba(15,23,42,.1);color:#475569}
+  [data-theme="light"] .home-tab:hover{background:#fff;color:#0f172a}
+  [data-theme="light"] .home-tab.active{background:linear-gradient(135deg,#4a7dff,#5b8cff);border-color:#4a7dff;color:#fff}
+  [data-theme="light"] .vq-pill{background:rgba(255,255,255,.75);border-color:rgba(15,23,42,.12);color:#475569}
+  [data-theme="light"] .vq-pill.active{background:rgba(74,125,255,.14);border-color:rgba(74,125,255,.45);color:#1d4ed8}
+  [data-theme="light"] .vq-search-wrap input,[data-theme="light"] .vq-select{background:#fff;border-color:rgba(15,23,42,.14);color:#0f172a}
+  [data-theme="light"] .vq-slot{background:rgba(255,255,255,.68);border-color:rgba(15,23,42,.09)}
+  [data-theme="light"] .vq-tag{background:rgba(74,125,255,.12);color:#1d4ed8}
+  [data-theme="light"] .vq-tag.friend{background:rgba(15,23,42,.04);border-color:rgba(15,23,42,.12);color:#0f172a}
+  [data-theme="light"] .vq-status-btn.active{background:rgba(15,23,42,.08);color:#0f172a}
+  @media (max-width:680px){
+    .vq-slot{flex-direction:column;align-items:stretch}
+    .vq-side{flex-direction:row;align-items:center;justify-content:space-between;padding-top:8px;border-top:1px solid var(--line)}
+    .vq-search-wrap input{width:100%}
+  }
 </style>
 
 </head>
@@ -1933,6 +2006,12 @@ html[data-theme="light"] .slow-panel .slow-friend-note{background:rgba(255,255,2
 
     <!-- ================= 首页 ================= -->
     <section class="view" id="view-home" data-view-panel="home">
+      <div class="home-tabs" id="homeTabs" role="tablist" aria-label="首页标签页">
+        <button class="home-tab active" type="button" role="tab" data-home-tab="overview" aria-selected="true">总览与好友</button>
+        <button class="home-tab" type="button" role="tab" data-home-tab="queue" aria-selected="false">今日待发视频 <b id="homeQueueBadge">-</b></button>
+      </div>
+
+      <div id="homeTabOverview">
       <div class="card slow-card" id="slowCard">
         <div class="slow-card-icon" aria-hidden="true">☾</div>
         <div class="slow-card-copy">
@@ -2138,6 +2217,54 @@ html[data-theme="light"] .slow-panel .slow-friend-note{background:rgba(255,255,2
       <div class="card">
         <div class="card-head"><div class="eyebrow">最近事件</div><div class="card-actions" style="margin:0"><button class="btn ghost sm" data-goto="diagnostics">排查中心</button><button class="btn ghost sm" id="homeEventsRefresh">刷新</button></div></div>
         <div class="events-mini diag-mini-list" id="homeEvents"><span class="muted">加载中…</span></div>
+      </div>
+      </div>
+
+      <div id="homeTabQueue" hidden>
+        <div class="card vq-toolbar">
+          <div class="vq-toolbar-head">
+            <div>
+              <div class="eyebrow">今日待发视频队列</div>
+              <div class="section-sub">提前预览每个排班点位要分享的视频与接收好友；不满意可随时换一条或调整收件人。</div>
+            </div>
+            <div class="vq-toolbar-actions">
+              <button class="btn primary sm" id="btnQueuePrepare" type="button">一键预选今日视频</button>
+              <button class="btn soft sm" id="btnQueueSwapAll" type="button">全部换一批</button>
+              <button class="btn ghost sm" id="btnQueueRefresh" type="button">刷新</button>
+            </div>
+          </div>
+
+          <div class="vq-filter-row">
+            <div class="vq-pills" id="queueFriendPills"></div>
+            <div class="vq-controls">
+              <span class="vq-search-wrap">
+                <input id="queueSearch" type="text" placeholder="搜索接收好友 / UID / 标题 / 作者…" autocomplete="off">
+                <button class="vq-search-clear" id="queueSearchClear" type="button" hidden title="清空搜索">✕</button>
+              </span>
+              <select class="vq-select" id="queuePoolSelect" aria-label="换片偏好分类">
+                <option value="">换片：任意分类</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="vq-status-row">
+            <div class="vq-status-pills" id="queueStatusPills">
+              <span>状态：</span>
+              <button class="vq-status-btn active" type="button" data-q-status="all">全部</button>
+              <button class="vq-status-btn" type="button" data-q-status="pending">仅未发</button>
+              <button class="vq-status-btn" type="button" data-q-status="unpicked">仅未预选</button>
+              <button class="vq-status-btn" type="button" data-q-status="locked">已锁定</button>
+            </div>
+            <div class="vq-meta-counts">
+              <span>本地缓存 <b id="queueCacheCount">0</b> 条</span>
+              <span>今日淘汰 <b id="queueRejectedCount">0</b> 条</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="vq-timeline" id="queueTimeline">
+          <div class="card vq-empty-box">加载今日排班视频中…</div>
+        </div>
       </div>
     </section>
 
@@ -3080,6 +3207,7 @@ const state = {
   mutualTab: 'mutual', mutualSearch: '', friendRows: null,
   poolOpen: new Set(), poolFilter: 'all',
   poolBatch: false, poolPick: new Set(),
+  homeTab: 'overview', queueData: null, queueFriendFilter: 'all', queueStatusFilter: 'all', queueSearch: '', queueBusy: false,
 };
 
 // Every account may be deleted, including the last one. Everything that needs an account is
@@ -4202,12 +4330,15 @@ async function loadHome() {
     if (previousAccount && data.account !== previousAccount) {
       resetMutualView();
       state.autoReadDraft = null;
+      state.queueData = null;
+      state.queueFriendFilter = 'all';
     }
     renderHome();
     loadHomeEvents();
     loadFriends().catch(() => {});
     loadMutualCacheOnly().catch(() => {});
     loadAutoRead().catch(() => {});
+    if (!state.queueBusy) loadTodayVideos().catch(() => {});
   } catch (e) {
     if (e.status === 409 && e.result && e.result.code === 'no-account') {
       // Another tab deleted every account: fall back to the 账户 page empty state quietly.
@@ -4534,7 +4665,8 @@ async function triggerSendNow() {
   try {
     const out = await postJSON('/api/send-now', {});
     if (!out.ok) throw new Error(out.error || '触发失败');
-    toast('已触发发送，正在执行…', 'ok');
+    const total = (out.job && out.job.total) || (state.data && Array.isArray(state.data.friends) ? state.data.friends.length : 0);
+    toast(total > 1 ? `已触发发送，将依次发给 ${total} 位好友…` : '已触发发送，正在执行…', 'ok');
     pollSendJob();
   } catch (e) {
     setSendButtonsDisabled(false);
@@ -4545,20 +4677,39 @@ async function pollSendJob() {
   if (state.sendJobPolling) return;
   state.sendJobPolling = true;
   setSendButtonsDisabled(true);
+  const btn = $('#btnSendNow');
   try {
-    for (let i = 0; i < 80; i++) {
+    let maxLoops = 80;
+    for (let i = 0; i < maxLoops; i++) {
       const d = await getJSON('/api/send-now');
       const j = d.job || {};
-      if (j.status === 'running') { await new Promise((r) => setTimeout(r, 2500)); continue; }
+      if (j.total > 1) maxLoops = Math.max(maxLoops, j.total * 40);
+      if (j.status === 'running') {
+        if (btn) {
+          btn.textContent = j.total > 1
+            ? `发送中 (${Math.min(j.completed + 1, j.total)}/${j.total})…`
+            : '发送中…';
+        }
+        await new Promise((r) => setTimeout(r, 2500));
+        continue;
+      }
       if (j.status === 'done') {
-        const t = (j.result && j.result.target && j.result.target.name) || '';
-        toast('已发送' + (t ? '给 ' + t : '') + ' · ' + ((j.result && j.result.toast) || '成功'), 'ok');
+        const r = j.result || {};
+        const t = (r.target && r.target.name) || '';
+        if (r.total > 1 && r.partial) {
+          toast(`已发 ${r.sentCount}/${r.total} 位好友（${t}），失败 ${r.failedCount} 位：${r.error || '部分失败'}`, 'bad');
+        } else if (r.total > 1) {
+          toast(`已发送给 ${r.sentCount} 位好友（${t}）`, 'ok');
+        } else {
+          toast('已发送' + (t ? '给 ' + t : '') + ' · ' + (r.toast || '成功'), 'ok');
+        }
       } else if (j.status === 'failed') {
         toast('发送失败：' + ((j.result && (j.result.error || j.result.reason)) || '未知原因'), 'bad');
       }
       break;
     }
   } catch (e) { /* ignore */ }
+  if (btn) btn.textContent = '立即发送一次';
   setSendButtonsDisabled(false);
   state.sendJobPolling = false;
   loadHome();
@@ -10515,6 +10666,366 @@ function bindRecordsActions() {
   if ($('#readRefresh')) $('#readRefresh').onclick = loadReadRecords;
 }
 
+/* ================= 首页 · 今日待发视频队列 ================= */
+function formatDurText(ms) {
+  const sec = Math.max(0, Math.round((Number(ms) || 0) / 1000));
+  if (!sec) return '';
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+}
+function formatCompactCount(n) {
+  const v = Number(n) || 0;
+  if (v >= 10000) return (v / 10000).toFixed(1) + 'w';
+  return String(v);
+}
+function switchHomeTab(tab) {
+  const next = tab === 'queue' ? 'queue' : 'overview';
+  state.homeTab = next;
+  const overview = $('#homeTabOverview');
+  const queue = $('#homeTabQueue');
+  if (overview) overview.hidden = next !== 'overview';
+  if (queue) queue.hidden = next !== 'queue';
+  $$('#homeTabs [data-home-tab]').forEach((btn) => {
+    const on = btn.dataset.homeTab === next;
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  if (next === 'queue') {
+    if (state.queueData) renderTodayVideos();
+    loadTodayVideos().catch(() => {});
+  }
+}
+function queueSlotMatches(slot, friends) {
+  if (state.queueFriendFilter !== 'all' && slot.friend !== state.queueFriendFilter) return false;
+  if (state.queueStatusFilter === 'pending' && slot.status !== 'pending') return false;
+  if (state.queueStatusFilter === 'unpicked' && (slot.status !== 'pending' || slot.video)) return false;
+  if (state.queueStatusFilter === 'locked' && (slot.status !== 'pending' || !slot.locked)) return false;
+  const q = String(state.queueSearch || '').trim().toLowerCase();
+  if (q) {
+    const fObj = (friends || []).find((f) => f.name === slot.friend);
+    const friendHay = slot.friend === 'auto'
+      ? '自动轮换'
+      : `${slot.friend} ${slot.friendUid || ''} ${fObj ? fObj.userid + ' ' + fObj.shortUid : ''}`;
+    const v = slot.video;
+    const videoHay = v ? `${v.title || ''} ${v.author || ''} ${v.bucket || ''} ${v.awemeId || ''}` : '尚未预选 自动选片';
+    if (!`${friendHay} ${videoHay}`.toLowerCase().includes(q)) return false;
+  }
+  return true;
+}
+function syncQueuePoolOptions(pools) {
+  const sel = $('#queuePoolSelect');
+  if (!sel) return;
+  const prev = sel.value;
+  const names = [...new Set([...(Array.isArray(pools) ? pools : []), '默认推荐'])];
+  sel.innerHTML = '<option value="">换片：任意分类</option>'
+    + names.map((n) => `<option value="${esc(n)}">换片：${esc(n)}</option>`).join('');
+  if (prev && names.includes(prev)) sel.value = prev;
+}
+function setQueueBusy(busy) {
+  state.queueBusy = !!busy;
+  for (const id of ['#btnQueuePrepare', '#btnQueueSwapAll', '#btnQueueRefresh']) {
+    if ($(id)) $(id).disabled = state.queueBusy;
+  }
+}
+function renderTodayVideos() {
+  const d = state.queueData;
+  const badge = $('#homeQueueBadge');
+  if (!d) {
+    if (badge) badge.textContent = '-';
+    return;
+  }
+  const sum = d.summary || {};
+  if (badge) badge.textContent = `${sum.prepared || 0}/${sum.pendingTotal || 0}`;
+  if ($('#queueCacheCount')) $('#queueCacheCount').textContent = sum.cacheCount ?? 0;
+  if ($('#queueRejectedCount')) $('#queueRejectedCount').textContent = sum.rejectedCount ?? 0;
+  syncQueuePoolOptions(d.pools);
+
+  const friends = Array.isArray(d.friends) ? d.friends : [];
+  const points = Array.isArray(d.points) ? d.points : [];
+  const counts = { all: 0, auto: 0 };
+  for (const f of friends) counts[f.name] = 0;
+  for (const p of points) {
+    for (const s of p.slots || []) {
+      counts.all += 1;
+      if (s.friend === 'auto') counts.auto += 1;
+      else counts[s.friend] = (counts[s.friend] || 0) + 1;
+    }
+  }
+  const friendPills = [
+    { key: 'all', label: '全部用户', count: counts.all },
+    ...friends.map((f) => ({ key: f.name, label: f.shortUid ? `${f.name} (${f.shortUid})` : f.name, count: counts[f.name] || 0 })),
+    { key: 'auto', label: '自动轮换', count: counts.auto },
+  ];
+  const pillsBox = $('#queueFriendPills');
+  if (pillsBox) {
+    pillsBox.innerHTML = friendPills.map((item) => `
+      <button type="button" class="vq-pill ${state.queueFriendFilter === item.key ? 'active' : ''}" data-q-friend="${esc(item.key)}">
+        <span>${esc(item.label)}</span><b>${item.count}</b>
+      </button>
+    `).join('');
+  }
+  $$('#queueStatusPills [data-q-status]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.qStatus === state.queueStatusFilter);
+  });
+
+  const timeline = $('#queueTimeline');
+  if (!timeline) return;
+  const sections = [];
+  for (const p of points) {
+    const matched = (p.slots || []).filter((s) => queueSlotMatches(s, friends));
+    if (!matched.length) continue;
+    const isDone = p.status === 'done';
+    const isInactive = isDone || p.status === 'skipped' || p.status === 'aborted';
+    const statusText = isDone ? '已发送 ✓' : (p.status === 'skipped' ? '已跳过' : (p.status === 'aborted' ? '已中止' : `待发送 · ${matched.length}/${p.count} 条`));
+    const statusClass = isDone ? 'pill ok' : 'pill';
+    const timeHtml = p.mode === 'random' && p.resolvedTime
+      ? `${esc(p.label)} <span class="muted" style="font-weight:400;font-size:12px">（随机落点 ${esc(p.resolvedTime)}）</span>`
+      : esc(p.label);
+
+    const slotsHtml = matched.map((s) => {
+      const fObj = friends.find((f) => f.name === s.friend);
+      const isSent = s.status === 'sent';
+      const canEdit = s.status === 'pending' && !isInactive;
+      const friendOpts = [
+        `<option value="auto" ${s.friend === 'auto' ? 'selected' : ''}>自动轮换</option>`,
+        ...friends.map((f) => `<option value="${esc(f.name)}" ${s.friend === f.name ? 'selected' : ''}>发给 ${esc(f.name)}${f.shortUid ? ' (' + esc(f.shortUid) + ')' : ''}</option>`),
+      ].join('');
+
+      if (!s.video) {
+        return `
+          <div class="vq-slot empty ${isSent ? 'sent' : ''}">
+            <div class="vq-slot-main">
+              <div class="vq-cover">${isSent ? '已发' : '待选'}</div>
+              <div class="vq-info">
+                <div class="vq-title">第 ${s.slot + 1} 条 · ${isSent ? '已发送' : '尚未预选视频'}</div>
+                <div class="vq-meta">${isSent ? '该条已完成投递' : '不手动预选时，到点将按当前配置自动选片'}</div>
+              </div>
+            </div>
+            <div class="vq-side">
+              ${canEdit ? `
+                <select class="vq-select" data-q-action="friend" data-pid="${esc(p.id)}" data-slot="${s.slot}" aria-label="指定接收好友">${friendOpts}</select>
+                <div class="vq-btns">
+                  <button class="btn primary sm" type="button" data-q-action="swap" data-pid="${esc(p.id)}" data-slot="${s.slot}" ${state.queueBusy ? 'disabled' : ''}>选一条预览</button>
+                </div>
+              ` : `<span class="pill">${s.friend === 'auto' ? '自动轮换' : esc(s.friend)}</span>`}
+            </div>
+          </div>
+        `;
+      }
+
+      const v = s.video;
+      const dur = formatDurText(v.durationMs);
+      const coverSrc = v.coverUrl ? `/api/video-cover?url=${encodeURIComponent(v.coverUrl)}` : '';
+      const coverInner = coverSrc
+        ? `<img src="${esc(coverSrc)}" alt="" loading="lazy" onerror="this.style.display='none'">`
+        : '<span>视频</span>';
+      return `
+        <div class="vq-slot ${isSent ? 'sent' : ''}">
+          <div class="vq-slot-main">
+            <a class="vq-cover" href="${esc(v.url)}" target="_blank" rel="noopener noreferrer" title="新标签打开抖音原视频">
+              ${coverInner}
+              ${dur ? `<span class="vq-cover-dur">${esc(dur)}</span>` : ''}
+            </a>
+            <div class="vq-info">
+              <div class="vq-tags">
+                ${v.bucket ? `<span class="vq-tag">${esc(v.bucket)}</span>` : ''}
+                <span class="vq-tag friend">→ ${s.friend === 'auto' ? '自动轮换' : esc(s.friend) + (fObj && fObj.shortUid ? ' ' + esc(fObj.shortUid) : '')}</span>
+                ${s.locked && canEdit ? '<span class="vq-tag lock">已锁定</span>' : ''}
+              </div>
+              <a class="vq-title" href="${esc(v.url)}" target="_blank" rel="noopener noreferrer">${esc(v.title || '无标题视频')}</a>
+              <div class="vq-meta">
+                ${v.author ? `<span>@${esc(v.author)}</span>` : ''}
+                <span>❤ ${formatCompactCount(v.likes)}</span>
+                ${v.comments ? `<span>💬 ${formatCompactCount(v.comments)}</span>` : ''}
+                <a href="${esc(v.url)}" target="_blank" rel="noopener noreferrer">看原视频 ↗</a>
+              </div>
+            </div>
+          </div>
+          <div class="vq-side">
+            ${canEdit ? `
+              <select class="vq-select" data-q-action="friend" data-pid="${esc(p.id)}" data-slot="${s.slot}" aria-label="指定接收好友">${friendOpts}</select>
+              <div class="vq-btns">
+                <button class="btn soft sm" type="button" data-q-action="swap" data-pid="${esc(p.id)}" data-slot="${s.slot}" ${state.queueBusy ? 'disabled' : ''}>换一条</button>
+                <button class="btn ghost sm" type="button" data-q-action="lock" data-pid="${esc(p.id)}" data-slot="${s.slot}" ${state.queueBusy ? 'disabled' : ''}>${s.locked ? '取消锁' : '锁定'}</button>
+                <button class="btn ghost sm" type="button" data-q-action="clear" data-pid="${esc(p.id)}" data-slot="${s.slot}" ${state.queueBusy ? 'disabled' : ''}>清除</button>
+              </div>
+            ` : `<span class="pill ${isSent ? 'ok' : ''}">${isSent ? '已发给 ' : ''}${s.friend === 'auto' ? '自动轮换' : esc(s.friend)}</span>`}
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    sections.push(`
+      <div class="card vq-point">
+        <div class="vq-point-head">
+          <div class="vq-point-title">
+            <span class="vq-point-clock">${timeHtml}</span>
+            <span class="${statusClass}">${statusText}</span>
+          </div>
+          ${!isInactive ? `<button class="btn ghost sm" type="button" data-q-action="swap-point" data-pid="${esc(p.id)}" ${state.queueBusy ? 'disabled' : ''}>↻ 换本时段</button>` : ''}
+        </div>
+        <div class="vq-slots">${slotsHtml}</div>
+      </div>
+    `);
+  }
+
+  timeline.innerHTML = sections.length
+    ? sections.join('')
+    : `<div class="card vq-empty-box">
+        <div>当前筛选条件下没有待发视频</div>
+        <button class="btn soft sm" type="button" id="btnQueueResetFilter">重置筛选</button>
+      </div>`;
+  if ($('#btnQueueResetFilter')) {
+    $('#btnQueueResetFilter').onclick = () => {
+      state.queueFriendFilter = 'all';
+      state.queueStatusFilter = 'all';
+      state.queueSearch = '';
+      if ($('#queueSearch')) $('#queueSearch').value = '';
+      if ($('#queueSearchClear')) $('#queueSearchClear').hidden = true;
+      renderTodayVideos();
+    };
+  }
+}
+async function loadTodayVideos() {
+  if (!hasAccounts()) return;
+  const acc = state.data && state.data.account ? `?account=${encodeURIComponent(state.data.account)}` : '';
+  const data = await getJSON('/api/today/videos' + acc);
+  state.queueData = data;
+  renderTodayVideos();
+}
+async function prepareTodayVideos({ pointId = null, replaceUnlocked = false } = {}) {
+  if (state.queueBusy) return;
+  setQueueBusy(true);
+  renderTodayVideos();
+  try {
+    const pool = $('#queuePoolSelect') ? $('#queuePoolSelect').value : '';
+    const out = await postJSON('/api/today/videos/prepare', {
+      account: state.data && state.data.account,
+      pointId,
+      pool,
+      replaceUnlocked,
+      friendFilter: replaceUnlocked ? state.queueFriendFilter : 'all',
+    });
+    state.queueData = out;
+    renderTodayVideos();
+    if (out.changed > 0) {
+      toast(replaceUnlocked ? `已更换 ${out.changed} 条未锁定视频` : `已预选 ${out.changed} 条今日待发视频`, 'ok');
+    } else if (out.errors && out.errors.length) {
+      toast('预选失败：' + out.errors[0], 'bad');
+    } else {
+      toast(replaceUnlocked ? '当前筛选下没有可更换的未锁定视频' : '今日所有待发槽位均已预选', 'ok');
+    }
+  } catch (e) {
+    toast('预选失败：' + e.message, 'bad');
+  } finally {
+    setQueueBusy(false);
+    renderTodayVideos();
+  }
+}
+async function swapTodayVideo(pointId, slot) {
+  if (state.queueBusy) return;
+  setQueueBusy(true);
+  renderTodayVideos();
+  try {
+    const pool = $('#queuePoolSelect') ? $('#queuePoolSelect').value : '';
+    const out = await postJSON('/api/today/videos/swap', {
+      account: state.data && state.data.account,
+      pointId,
+      slot,
+      pool,
+    });
+    state.queueData = out;
+    toast(out.fromCache ? '已从缓存秒换一条新视频' : '已换一条新视频', 'ok');
+  } catch (e) {
+    toast('换片失败：' + e.message, 'bad');
+  } finally {
+    setQueueBusy(false);
+    renderTodayVideos();
+  }
+}
+async function updateTodayVideoSlot(pointId, slot, patch) {
+  try {
+    const out = await postJSON('/api/today/videos', {
+      account: state.data && state.data.account,
+      pointId,
+      slot,
+      ...patch,
+    }, 'PATCH');
+    state.queueData = out;
+    renderTodayVideos();
+    if (patch.clear) toast('已清除预选，到点自动现选', 'ok');
+    else if (patch.locked !== undefined) toast(patch.locked ? '已锁定该条视频' : '已取消锁定', 'ok');
+    else if (patch.friend !== undefined) toast(`已调整收件人为：${patch.friend === 'auto' ? '自动轮换' : patch.friend}`, 'ok');
+  } catch (e) {
+    toast('更新失败：' + e.message, 'bad');
+  }
+}
+function bindHomeVideoQueue() {
+  if ($('#homeTabs')) {
+    $('#homeTabs').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-home-tab]');
+      if (btn) switchHomeTab(btn.dataset.homeTab);
+    });
+  }
+  if ($('#btnQueuePrepare')) $('#btnQueuePrepare').onclick = () => prepareTodayVideos({ replaceUnlocked: false });
+  if ($('#btnQueueSwapAll')) $('#btnQueueSwapAll').onclick = () => prepareTodayVideos({ replaceUnlocked: true });
+  if ($('#btnQueueRefresh')) $('#btnQueueRefresh').onclick = () => loadTodayVideos().then(() => toast('已刷新待发队列', 'ok')).catch((e) => toast('刷新失败：' + e.message, 'bad'));
+  if ($('#queueFriendPills')) {
+    $('#queueFriendPills').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-q-friend]');
+      if (!btn) return;
+      state.queueFriendFilter = btn.dataset.qFriend;
+      renderTodayVideos();
+    });
+  }
+  if ($('#queueStatusPills')) {
+    $('#queueStatusPills').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-q-status]');
+      if (!btn) return;
+      state.queueStatusFilter = btn.dataset.qStatus;
+      renderTodayVideos();
+    });
+  }
+  if ($('#queueSearch')) {
+    $('#queueSearch').addEventListener('input', (e) => {
+      state.queueSearch = e.target.value;
+      if ($('#queueSearchClear')) $('#queueSearchClear').hidden = !state.queueSearch.trim();
+      renderTodayVideos();
+    });
+  }
+  if ($('#queueSearchClear')) {
+    $('#queueSearchClear').onclick = () => {
+      state.queueSearch = '';
+      if ($('#queueSearch')) $('#queueSearch').value = '';
+      $('#queueSearchClear').hidden = true;
+      renderTodayVideos();
+    };
+  }
+  if ($('#queueTimeline')) {
+    $('#queueTimeline').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-q-action]');
+      if (!btn || btn.tagName === 'SELECT') return;
+      const action = btn.dataset.qAction;
+      const pid = btn.dataset.pid;
+      const slot = Number(btn.dataset.slot);
+      if (action === 'swap') swapTodayVideo(pid, slot);
+      else if (action === 'swap-point') prepareTodayVideos({ pointId: pid, replaceUnlocked: true });
+      else if (action === 'clear') updateTodayVideoSlot(pid, slot, { clear: true });
+      else if (action === 'lock') {
+        const pt = state.queueData && (state.queueData.points || []).find((x) => String(x.id) === String(pid));
+        const sl = pt && (pt.slots || []).find((x) => Number(x.slot) === slot);
+        updateTodayVideoSlot(pid, slot, { locked: !(sl && sl.locked) });
+      }
+    });
+    $('#queueTimeline').addEventListener('change', (e) => {
+      const sel = e.target.closest('select[data-q-action="friend"]');
+      if (!sel) return;
+      updateTodayVideoSlot(sel.dataset.pid, Number(sel.dataset.slot), { friend: sel.value });
+    });
+  }
+}
+
 function bindHeaderExpand() {
   const bar = document.querySelector('.topbar');
   if (!bar) return;
@@ -10553,7 +11064,7 @@ function bindAmbientBackground() {
 }
 
 async function init() {
-  bindNav(); bindSideAccount(); bindHomeActions(); bindConfigActions(); bindRecordsActions(); bindAIChat(); bindHintTips(); bindDiagnosticsActions();
+  bindNav(); bindSideAccount(); bindHomeActions(); bindHomeVideoQueue(); bindConfigActions(); bindRecordsActions(); bindAIChat(); bindHintTips(); bindDiagnosticsActions();
   bindHeaderExpand();
   bindAmbientBackground();
   applyTheme(document.documentElement.dataset.theme || 'dark', false);

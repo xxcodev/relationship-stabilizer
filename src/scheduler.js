@@ -21,6 +21,7 @@ const videoPicker = require('./video-picker');
 const aiRanker = require('./ai/ranker');
 const commentReader = require('./comments');
 const naturalAi = require('./ai/natural');
+const planVideos = require('./plan-videos');
 
 const sleep = picker.sleep;
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -406,7 +407,7 @@ async function pickPoolVideo(cfg, session, pool, history) {
  * The recommendation source is API-only: its failures are returned as final results, never
  * delegated to the browser.
  */
-async function apiAttempt(cfg, { dryRun = false } = {}) {
+async function apiAttempt(cfg, { dryRun = false, preselectedVideo = null, preselectedFriend = null } = {}) {
   const source = cfg.videoSource === 'recommend' ? 'recommend' : 'pool';
   const apiOnly = source === 'recommend';
   const fail = (error, code = '') => ({ ok: false, error: error || '纯 API 发送失败', source, noFallback: true, code });
@@ -426,13 +427,75 @@ async function apiAttempt(cfg, { dryRun = false } = {}) {
     repos.logEvent('api-fallback-friend', { account: cfg.accountLabel, friends: cfg.friends });
     return fail('没有可用于纯 API 的收件人（好友不在会话里且没有 userid）', 'friend');
   }
-  const picked = chooseFriendToday(cfg, rows);
+  let picked = null;
+  if (preselectedFriend && (preselectedFriend.name || preselectedFriend.userid)) {
+    picked = rows.find((r) => (
+      (preselectedFriend.userid && String(r.userid || '') === String(preselectedFriend.userid))
+      || (preselectedFriend.name && r.name === preselectedFriend.name)
+    )) || null;
+  }
+  if (!picked) picked = chooseFriendToday(cfg, rows);
   if (!picked) return fail('没有可用好友', 'friend');
   cfg.friend = picked.name;
   cfg.friendUserId = picked.userid || '';
   const row = picked;
   const friend = row.name;
   const toUserId = row.userid || cfg.friendUserId || null;
+
+  if (preselectedVideo && preselectedVideo.awemeId) {
+    const preSource = preselectedVideo.source || source;
+    const preBucket = preselectedVideo.bucket || (preSource === 'recommend' ? '默认推荐' : '预选视频');
+    if (dryRun) {
+      repos.logEvent('api-dry-run', { account: cfg.accountLabel, friend, title: preselectedVideo.title, pool: preBucket, source: preSource, preselected: true });
+      return {
+        ok: true, dryRun: true, api: true, source: preSource, bucket: preBucket,
+        title: preselectedVideo.title, author: preselectedVideo.author || '', likes: Number(preselectedVideo.likes) || 0,
+        awemeId: preselectedVideo.awemeId, friend, video: preselectedVideo, durationMs: Number(preselectedVideo.durationMs) || 0,
+      };
+    }
+    try {
+      const res = await apiSender.sendVideo(session, preselectedVideo, { friend, toUserId });
+      if (res && res.ok) {
+        repos.insertSend({
+          accountId: cfg.accountId,
+          ts: new Date().toISOString(),
+          day: ymd(new Date()),
+          bucket: preBucket,
+          title: preselectedVideo.title || '',
+          author: preselectedVideo.author || '',
+          likes: Number(preselectedVideo.likes) || 0,
+          friend: cfg.friend,
+          ok: true,
+          toast: 'HTTP API',
+          shot: null,
+          videoId: preselectedVideo.awemeId,
+          source: preSource,
+        });
+        repos.logEvent('sent-api', {
+          account: cfg.accountLabel, pool: preBucket, source: preSource, friend,
+          title: preselectedVideo.title, serverMessageId: res.serverMessageId, preselected: true,
+        });
+        return {
+          ok: true, api: true, preselected: true, source: preSource, bucket: preBucket,
+          title: preselectedVideo.title || '', author: preselectedVideo.author || '', likes: Number(preselectedVideo.likes) || 0,
+          awemeId: preselectedVideo.awemeId, friend, toast: 'HTTP API',
+          serverMessageId: res.serverMessageId,
+          conversationId: res.conversationId || null,
+          conversationShortId: res.conversationShortId || null,
+          durationMs: Number(preselectedVideo.durationMs) || 0,
+        };
+      }
+      const errMsg = (res && (res.statusMessage || res.error)) || `发送失败（${res && (res.statusCode ?? res.httpStatus) || '原因未知'}）`;
+      repos.logEvent('preselected-video-fallback', {
+        account: cfg.accountLabel, friend, awemeId: preselectedVideo.awemeId, title: preselectedVideo.title, error: errMsg,
+      });
+    } catch (preErr) {
+      repos.logEvent('preselected-video-fallback', {
+        account: cfg.accountLabel, friend, awemeId: preselectedVideo.awemeId, title: preselectedVideo.title,
+        error: String((preErr && preErr.message) || preErr).slice(0, 140),
+      });
+    }
+  }
 
   const enabledPools = apiOnly ? [] : cfg.pools.filter((p) => p.enabled);
   const canFeedFallback = !!(session && session.feedUrl);
@@ -518,7 +581,9 @@ async function apiAttempt(cfg, { dryRun = false } = {}) {
       });
       repos.logEvent('sent-api', { account: cfg.accountLabel, pool: bucket, source: effectiveSource, friend, title: video.title, serverMessageId: res.serverMessageId });
       return {
-        ok: true, api: true, source: effectiveSource, bucket, title: video.title, friend, toast: 'HTTP API',
+        ok: true, api: true, source: effectiveSource, bucket, title: video.title,
+        author: video.author || '', likes: Number(video.likes) || 0, awemeId: video.awemeId || '',
+        friend, toast: 'HTTP API',
         serverMessageId: res.serverMessageId,
         conversationId: res.conversationId || null,
         conversationShortId: res.conversationShortId || null,
@@ -562,17 +627,24 @@ async function apiAttempt(cfg, { dryRun = false } = {}) {
   }
 }
 
-async function sendOne(cfg, { dryRun = false } = {}) {
+async function sendOne(cfg, { dryRun = false, preselectedVideo = null, preselectedFriend = null } = {}) {
   if (!Array.isArray(cfg.friends) || !cfg.friends.length) return { ok: false, error: 'no friend configured', code: 'no-friend' };
   const rows = (Array.isArray(cfg.friendRows) && cfg.friendRows.length)
     ? cfg.friendRows
     : cfg.friends.map((name) => ({ name, userid: '' }));
-  const picked = chooseFriendToday(cfg, rows);
+  let picked = null;
+  if (preselectedFriend && (preselectedFriend.name || preselectedFriend.userid)) {
+    picked = rows.find((r) => (
+      (preselectedFriend.userid && String(r.userid || '') === String(preselectedFriend.userid))
+      || (preselectedFriend.name && r.name === preselectedFriend.name)
+    )) || null;
+  }
+  if (!picked) picked = chooseFriendToday(cfg, rows);
   if (picked) {
     cfg.friend = picked.name;
     cfg.friendUserId = picked.userid || '';
   }
-  const api = await apiAttempt(cfg, { dryRun });
+  const api = await apiAttempt(cfg, { dryRun, preselectedVideo, preselectedFriend });
   return api || { ok: false, error: '纯 API 发送失败（已移除浏览器回退）', noFallback: true, code: 'api-only' };
 }
 
@@ -827,7 +899,12 @@ async function runSchedule(
     }
 
     const startedAt = nowMs();
-    let res = await sendOne(cfg).catch((e) => ({ ok: false, error: e.message }));
+    const slotIndex = Math.max(0, Number(point.sent) || 0);
+    const planned = planVideos.getPlannedForExecution(point, slotIndex);
+    const sendOpts = {};
+    if (planned.video) sendOpts.preselectedVideo = planned.video;
+    if (planned.friend) sendOpts.preselectedFriend = planned.friend;
+    let res = await sendOne(cfg, sendOpts).catch((e) => ({ ok: false, error: e.message }));
     if (!res || !res.ok) {
       repos.logEvent('schedule-retry', {
         account: cfg.accountLabel, day, trigger, sent: point.sent,
@@ -836,7 +913,8 @@ async function runSchedule(
       if (retryDelayMs > 0 && !(await interruptibleWait(retryDelayMs, cfg))) return scheduleResult(state, { paused: true });
       const again = refreshConfig(cfg);
       cfg = { ...again, naturalShare: false };
-      res = await sendOne(cfg).catch((e) => ({ ok: false, error: e.message }));
+      const retryOpts = planned.friend ? { preselectedFriend: planned.friend } : {};
+      res = await sendOne(cfg, retryOpts).catch((e) => ({ ok: false, error: e.message }));
     }
     if (!res || !res.ok) {
       if (res && res.error === 'captcha') repos.logEvent('captcha-blocked', { account: cfg.accountLabel, day, trigger, mode: 'schedule' });
@@ -892,6 +970,14 @@ async function runSchedule(
     }
 
     const durationMs = Math.max(0, Number(res.durationMs) || 0);
+    planVideos.markPlannedSlotSent(point, slotIndex, {
+      awemeId: res.awemeId || (planned.video && planned.video.awemeId) || '',
+      title: res.title || (planned.video && planned.video.title) || '',
+      author: res.author || (planned.video && planned.video.author) || '',
+      bucket: res.bucket || (planned.video && planned.video.bucket) || '',
+      friend: res.friend || (planned.friend && planned.friend.name) || '',
+      likes: res.likes != null ? res.likes : (planned.video ? planned.video.likes : 0),
+    });
     point.sent += 1;
     point.windowRetries = 0;
     point.status = 'running';

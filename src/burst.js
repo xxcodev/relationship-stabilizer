@@ -960,6 +960,10 @@ function applyCustomTodayPlan(existingState, incomingPoints, { day, burst, nowMs
     while (usedIds.has(id)) id += '_n';
     usedIds.add(id);
 
+    const prevPlanned = prev && Array.isArray(prev.plannedVideos)
+      ? prev.plannedVideos.filter((v) => v && Number.isInteger(Number(v.slot)) && Number(v.slot) >= 0 && Number(v.slot) < count)
+      : undefined;
+
     editable.push({
       id,
       groupId,
@@ -981,6 +985,7 @@ function applyCustomTodayPlan(existingState, incomingPoints, { day, burst, nowMs
       lastDurationMs: 0,
       lastTitle: '',
       lastError,
+      ...(prevPlanned && prevPlanned.length ? { plannedVideos: prevPlanned } : {}),
     });
   });
 
