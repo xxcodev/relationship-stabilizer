@@ -879,3 +879,38 @@ test('config read/save stay within a small number of database round trips', asyn
     db.open = realOpen;
   }
 });
+
+test('changing sqliteFile under the same driver flags restartRequired and restoring clears it', async () => {
+  const otherDb = path.join(tmp, 'other.db');
+  const changed = await post('/api/database', { driver: 'sqlite', sqliteFile: otherDb });
+  assert.equal(changed.ok, true);
+  assert.equal(changed.restartRequired, true);
+  const status = await get('/api/database');
+  assert.equal(status.restartRequired, true);
+
+  const restored = await post('/api/database', { driver: 'sqlite', sqliteFile: process.env.DB_FILE });
+  assert.equal(restored.ok, true);
+  assert.equal(restored.restartRequired, false);
+});
+
+test('POST endpoints return 400 on invalid JSON and 413 on oversized bodies', async () => {
+  const badRes = await fetch(url + '/api/config', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{invalid-json',
+  });
+  assert.equal(badRes.status, 400);
+  const badJson = await badRes.json();
+  assert.equal(badJson.ok, false);
+  assert.match(badJson.error, /请求格式不正确/);
+
+  const hugeRes = await fetch(url + '/api/config', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ pad: 'a'.repeat(1024 * 1024 + 64) }),
+  });
+  assert.equal(hugeRes.status, 413);
+  const hugeJson = await hugeRes.json();
+  assert.equal(hugeJson.ok, false);
+  assert.match(hugeJson.error, /请求内容过大/);
+});

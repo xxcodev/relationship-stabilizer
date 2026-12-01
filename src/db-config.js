@@ -157,6 +157,31 @@ function external(cfg = load()) {
   return cfg.driver === 'mysql' || cfg.driver === 'postgres';
 }
 
+function sameTarget(a, b) {
+  if (!a || !b) return false;
+  if (a.driver !== b.driver) return false;
+  if (a.driver === 'sqlite') {
+    const normFile = (v) => {
+      const s = String(v || env.DB_FILE).trim();
+      return s === ':memory:' ? ':memory:' : path.resolve(s);
+    };
+    return normFile(a.sqliteFile) === normFile(b.sqliteFile);
+  }
+  const urlA = String(a.url || '').trim();
+  const urlB = String(b.url || '').trim();
+  if (urlA || urlB) {
+    return urlA === urlB && Boolean(a.ssl) === Boolean(b.ssl);
+  }
+  const hpA = splitHostPort(a.host, a.port, a.driver);
+  const hpB = splitHostPort(b.host, b.port, b.driver);
+  return hpA.host === hpB.host
+    && hpA.port === hpB.port
+    && String(a.database || '').trim() === String(b.database || '').trim()
+    && String(a.user || '').trim() === String(b.user || '').trim()
+    && String(a.password || '') === String(b.password || '')
+    && Boolean(a.ssl) === Boolean(b.ssl);
+}
+
 function connectionOptions(cfg = load()) {
   if (cfg.url) return { url: cfg.url, ssl: cfg.ssl };
   const hp = splitHostPort(cfg.host, cfg.port, cfg.driver);
@@ -402,6 +427,7 @@ module.exports = {
   save,
   publicConfig,
   external,
+  sameTarget,
   connectionOptions,
   buildPgClientConfig,
   buildMysqlConnectionConfig,

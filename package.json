@@ -19,6 +19,7 @@
     "doctor": "node src/index.js doctor",
     "verify": "node src/verify.js",
     "backup": "node src/backup.js",
+    "check": "node scripts/check-syntax.js",
     "test": "node --test \"test/*.test.js\"",
     "app:dev": "node scripts/run-electron.js",
     "app:pack": "node scripts/build-app.js --variant standard --platform dir",

@@ -81,6 +81,9 @@ test('deleteAccount quotes reserved key column for mysql and postgres', () => {
       const sqls = [];
       db.dialect = driver;
       db.open = () => ({
+        exec(sql) {
+          sqls.push(sql);
+        },
         prepare(sql) {
           sqls.push(sql);
           return {
@@ -101,6 +104,7 @@ test('deleteAccount quotes reserved key column for mysql and postgres', () => {
       });
       const res = repos.deleteAccount('A');
       assert.equal(res.deleted, true);
+      assert.ok(sqls.includes('BEGIN') && sqls.includes('COMMIT'), `${driver}: missing tx`);
       assert.ok(sqls.some((s) => s.includes(`DELETE FROM settings WHERE ${expected} = ?`)), `${driver}: ${sqls.join(' | ')}`);
       assert.ok(!sqls.some((s) => /WHERE\s+key\s*=/.test(s)), `${driver} unquoted key`);
     }
@@ -218,4 +222,33 @@ test('connectPg and connectMysql auto-retry with SSL and localhost IPv4 fallback
   }, { mysqlModule: fakeMysqlPath });
   assert.equal(mysqlConn.host, '127.0.0.1');
   assert.deepEqual(require(fakeMysqlPath).hosts, ['localhost', '127.0.0.1']);
+});
+
+test('sameTarget detects same-driver target changes across sqlite, postgres and mysql', () => {
+  assert.equal(
+    dbConfig.sameTarget(
+      { driver: 'sqlite', sqliteFile: path.join(tmpData, 'app.db') },
+      { driver: 'sqlite', sqliteFile: path.join(tmpData, '.', 'app.db') }
+    ),
+    true
+  );
+  assert.equal(
+    dbConfig.sameTarget(
+      { driver: 'sqlite', sqliteFile: path.join(tmpData, 'app.db') },
+      { driver: 'sqlite', sqliteFile: path.join(tmpData, 'other.db') }
+    ),
+    false
+  );
+  const pgBase = { driver: 'postgres', host: '127.0.0.1', port: 5432, database: 'df', user: 'df', password: 'secret', ssl: false, url: '' };
+  assert.equal(dbConfig.sameTarget(pgBase, { ...pgBase, host: '127.0.0.1:5432' }), true);
+  assert.equal(dbConfig.sameTarget(pgBase, { ...pgBase, host: '10.0.0.2' }), false);
+  assert.equal(dbConfig.sameTarget(pgBase, { ...pgBase, password: 'new-secret' }), false);
+  assert.equal(dbConfig.sameTarget(pgBase, { ...pgBase, ssl: true }), false);
+  assert.equal(
+    dbConfig.sameTarget(
+      { driver: 'mysql', url: 'mysql://u:p@127.0.0.1:3306/a', ssl: false },
+      { driver: 'mysql', url: 'mysql://u:p@127.0.0.1:3306/b', ssl: false }
+    ),
+    false
+  );
 });

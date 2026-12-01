@@ -45,6 +45,9 @@ async function createConnection() {
       throw new Error("Can't add new command when connection is in closed state");
     }
     if (sql.includes('SELECT value FROM settings')) {
+      if (st.oversizedReply) {
+        return [[{ value: 'x'.repeat(9 * 1024 * 1024) }], []];
+      }
       return [[{ value: JSON.stringify({ connId: id, param: params[0] }) }], []];
     }
     return [{ affectedRows: 1, insertId: 1 }, []];
@@ -102,4 +105,12 @@ test('MySQL worker transparently reconnects after closed-state error outside tra
   fs.writeFileSync(statePath, JSON.stringify({}));
   const third = conn.prepare('SELECT value FROM settings WHERE `key` = ?').get('d');
   assert.equal(JSON.parse(third.value).connId, 3);
+
+  // Oversized replies must report a clear error instead of truncating JSON in SharedArrayBuffer.
+  fs.writeFileSync(statePath, JSON.stringify({ oversizedReply: true }));
+  assert.throws(
+    () => conn.prepare('SELECT value FROM settings WHERE `key` = ?').get('huge'),
+    /返回结果过大/
+  );
+  fs.writeFileSync(statePath, JSON.stringify({}));
 });

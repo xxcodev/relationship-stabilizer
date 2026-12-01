@@ -22,7 +22,7 @@ async function main() {
     const db = require('./db');
     const conn = db.open();
     repos = require('./repos');
-    const needed = ['accounts', 'bands', 'plans', 'pools', 'sends', 'settings', 'events', 'friends', 'account_settings', 'account_pools'];
+    const needed = ['accounts', 'bands', 'plans', 'pools', 'pool_hierarchy', 'sends', 'settings', 'events', 'friends', 'account_settings', 'account_pools'];
     const missing = [];
     for (const table of needed) {
       try { conn.prepare(`SELECT 1 FROM ${table} LIMIT 1`).all(); } catch (e) { missing.push(table); }

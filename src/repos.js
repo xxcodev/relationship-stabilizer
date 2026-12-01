@@ -242,20 +242,29 @@ function deleteAccount(label) {
   const conn = db.open();
   const acc = getAccount(clean);
   if (!acc) return { deleted: false };
-  const remaining = listAccounts().filter((row) => row.id !== acc.id);
-  for (const table of ['bands', 'plans', 'sends', 'friends', 'account_settings', 'account_pools']) {
-    conn.prepare(`DELETE FROM ${table} WHERE account_id = ?`).run(acc.id);
-  }
-  deleteSetting(`mutualFriends:${acc.label}`);
-  conn.prepare('DELETE FROM accounts WHERE id = ?').run(acc.id);
-  let nextActive = getSetting('activeAccount', null);
-  if (nextActive === acc.label || !getAccount(nextActive)) {
-    const next = remaining[0] || null;
-    nextActive = next ? next.label : null;
-    // Deleting every account is allowed: clear the pointer so the panel can show its empty state
-    // and the next added account becomes active again.
-    if (nextActive) setSetting('activeAccount', nextActive);
-    else deleteSetting('activeAccount');
+  let nextActive = null;
+  const hasTx = typeof conn.exec === 'function';
+  if (hasTx) conn.exec('BEGIN');
+  try {
+    const remaining = listAccounts().filter((row) => row.id !== acc.id);
+    for (const table of ['bands', 'plans', 'sends', 'friends', 'account_settings', 'account_pools']) {
+      conn.prepare(`DELETE FROM ${table} WHERE account_id = ?`).run(acc.id);
+    }
+    deleteSetting(`mutualFriends:${acc.label}`);
+    conn.prepare('DELETE FROM accounts WHERE id = ?').run(acc.id);
+    nextActive = getSetting('activeAccount', null);
+    if (nextActive === acc.label || !getAccount(nextActive)) {
+      const next = remaining[0] || null;
+      nextActive = next ? next.label : null;
+      // Deleting every account is allowed: clear the pointer so the panel can show its empty state
+      // and the next added account becomes active again.
+      if (nextActive) setSetting('activeAccount', nextActive);
+      else deleteSetting('activeAccount');
+    }
+    if (hasTx) conn.exec('COMMIT');
+  } catch (e) {
+    if (hasTx) conn.exec('ROLLBACK');
+    throw e;
   }
   return {
     deleted: true,
@@ -755,6 +764,13 @@ function listReadEvents(limit = 500) {
     .all(...READ_EVENT_TYPES, safeLimit);
 }
 
+function pruneOldEvents(retentionDays = 90, nowMs = Date.now()) {
+  const days = Math.max(1, Math.round(Number(retentionDays) || 90));
+  const cutoff = new Date(nowMs - days * 86400000).toISOString();
+  const res = db.open().prepare('DELETE FROM events WHERE ts < ?').run(cutoff);
+  return { removed: Number(res && res.changes) || 0, cutoff };
+}
+
 module.exports = {
   nowIso,
   getSetting, setSetting, deleteSetting,
@@ -772,5 +788,5 @@ module.exports = {
   getPlan, savePlan,
   insertSend, listSends, countSends, countSendsByAccount, querySends, listSendBuckets,
   countSendsByDay, friendSendCounts, listRecentSentVideos, bucketStats,
-  logEvent, listEvents, listReadEvents, READ_EVENT_TYPES,
+  logEvent, listEvents, listReadEvents, pruneOldEvents, READ_EVENT_TYPES,
 };

@@ -165,22 +165,33 @@ async function exec(sql) {
   }
 }
 
+function writeReplyBuffer(msg, buf) {
+  const maxBytes = msg.result.byteLength - 4;
+  const length = Math.min(buf.length, maxBytes);
+  const out = new Uint8Array(msg.result, 4, length);
+  out.set(buf.subarray(0, length));
+  new Int32Array(msg.result, 0, 1)[0] = length;
+  Atomics.store(new Int32Array(msg.signal), 0, 1);
+  Atomics.notify(new Int32Array(msg.signal), 0);
+}
+
 function reply(msg, payload) {
   try {
+    const maxBytes = msg.result.byteLength - 4;
     const json = Buffer.from(JSON.stringify(payload));
-    const length = Math.min(json.length, msg.result.byteLength - 4);
-    const out = new Uint8Array(msg.result, 4, length);
-    out.set(json.subarray(0, length));
-    new Int32Array(msg.result, 0, 1)[0] = length;
-    Atomics.store(new Int32Array(msg.signal), 0, 1);
-    Atomics.notify(new Int32Array(msg.signal), 0);
+    if (json.length > maxBytes) {
+      const overflow = Buffer.from(JSON.stringify({
+        ok: false,
+        error: `数据库返回结果过大（${json.length} bytes，超过 ${maxBytes} bytes 上限）`,
+      }));
+      writeReplyBuffer(msg, overflow);
+      return;
+    }
+    writeReplyBuffer(msg, json);
   } catch (e) {
     try {
-      const json = Buffer.from(JSON.stringify({ ok: false, error: 'worker reply failed: ' + e.message }));
-      new Uint8Array(msg.result, 4, Math.min(json.length, msg.result.byteLength - 4)).set(json.subarray(0, msg.result.byteLength - 4));
-      new Int32Array(msg.result, 0, 1)[0] = Math.min(json.length, msg.result.byteLength - 4);
-      Atomics.store(new Int32Array(msg.signal), 0, 1);
-      Atomics.notify(new Int32Array(msg.signal), 0);
+      const errBuf = Buffer.from(JSON.stringify({ ok: false, error: 'worker reply failed: ' + e.message }));
+      writeReplyBuffer(msg, errBuf);
     } catch (e2) {}
   }
 }

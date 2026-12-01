@@ -9,8 +9,11 @@ const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const sessionRefresh = require('./session-refresh');
+const maintenance = require('./maintenance');
 
 const ROOT = path.resolve(__dirname, '..');
+const MAINTENANCE_INITIAL_DELAY_MS = 60 * 1000;
+const MAINTENANCE_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function readAccounts(dataDir, onError = null) {
@@ -62,6 +65,8 @@ class Host {
     this.shutdownGraceMs = shutdownGraceMs;
     this.children = {};
     this.timers = [];
+    this.timeouts = [];
+    this.maintenanceRunning = false;
     this.stopping = false;
     this.owned = false;
     this.intentional = new Set();
@@ -91,7 +96,9 @@ class Host {
       return existing;
     }
     fs.mkdirSync(this.logDir, { recursive: true });
-    const out = fs.openSync(path.join(this.logDir, `${name}.log`), 'a');
+    const logPath = path.join(this.logDir, `${name}.log`);
+    try { maintenance.rotateLogFile(logPath, { copyTruncate: false }); } catch (e) {}
+    const out = fs.openSync(logPath, 'a');
     const child = spawn(process.execPath, args, {
       cwd: ROOT,
       env: extraEnv ? { ...this.env, ...extraEnv } : this.env,
@@ -122,9 +129,17 @@ class Host {
     return child;
   }
 
-  runOnce(args) {
+  runOnce(args, logName = 'init.log') {
     fs.mkdirSync(this.logDir, { recursive: true });
-    const out = fs.openSync(path.join(this.logDir, 'init.log'), 'a');
+    const logPath = path.join(this.logDir, logName);
+    try { maintenance.rotateLogFile(logPath, { copyTruncate: false }); } catch (e) {}
+    const out = fs.openSync(logPath, 'a');
+    let closed = false;
+    const closeOut = () => {
+      if (closed) return;
+      closed = true;
+      try { fs.closeSync(out); } catch (e) {}
+    };
     return new Promise((resolve, reject) => {
       const child = spawn(process.execPath, args, {
         cwd: ROOT,
@@ -132,13 +147,37 @@ class Host {
         windowsHide: true,
         stdio: ['ignore', out, out],
       });
-      child.on('error', reject);
+      child.on('error', (err) => {
+        closeOut();
+        reject(err);
+      });
       child.on('close', (code) => {
-        fs.closeSync(out);
+        closeOut();
         if (code === 0) resolve();
-        else reject(new Error(`${args.join(' ')} exited ${code}; see ${path.join(this.logDir, 'init.log')}`));
+        else reject(new Error(`${args.join(' ')} exited ${code}; see ${logPath}`));
       });
     });
+  }
+
+  async runMaintenanceTick() {
+    if (this.stopping || this.maintenanceRunning) return;
+    this.maintenanceRunning = true;
+    try {
+      const report = await maintenance.runMaintenance({
+        dataDir: this.dataDir,
+        logDir: this.logDir,
+        shotsDir: this.env.SHOTS_DIR,
+        backupDir: path.join(this.dataDir, 'backups'),
+        runBackupFn: () => this.runOnce(['src/backup.js'], 'maintenance.log'),
+        pruneEventsFn: (days) => this.runOnce(['src/maintenance.js', 'prune-events', String(days)], 'maintenance.log'),
+        onLog: (msg) => this.log(msg),
+      });
+      if (report.errors.length) this.log(`maintenance warnings: ${report.errors.join('; ')}`);
+    } catch (e) {
+      this.log(`maintenance failed: ${e.message}`);
+    } finally {
+      this.maintenanceRunning = false;
+    }
   }
 
   async start() {
@@ -181,6 +220,12 @@ class Host {
     this.spawnChild('dashboard', ['src/index.js', 'dashboard', '--port', String(this.port)]);
     this.spawnSchedules();
     this.timers.push(setInterval(() => this.control(), 2000));
+    const initialMaint = setTimeout(() => { void this.runMaintenanceTick(); }, MAINTENANCE_INITIAL_DELAY_MS);
+    if (initialMaint.unref) initialMaint.unref();
+    this.timeouts.push(initialMaint);
+    const periodicMaint = setInterval(() => { void this.runMaintenanceTick(); }, MAINTENANCE_INTERVAL_MS);
+    if (periodicMaint.unref) periodicMaint.unref();
+    this.timers.push(periodicMaint);
     await this.waitReady(30000);
     this.log(`ready at http://127.0.0.1:${this.port}`);
   }
@@ -265,6 +310,8 @@ class Host {
     this.intentional.clear();
     this.timers.forEach(clearInterval);
     this.timers = [];
+    this.timeouts.forEach(clearTimeout);
+    this.timeouts = [];
     Object.values(this.restartTimers).forEach(clearTimeout);
     this.restartTimers = {};
     this.releaseFiles();

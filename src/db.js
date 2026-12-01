@@ -18,6 +18,7 @@ const RESULT_BYTES = 8 * 1024 * 1024;
 
 const INITIAL_CONFIG = dbConfig.load();
 let db = null;
+let activeConfig = null;
 let worker = null;
 let workerError = null;
 // Calls are serialized by the synchronous main thread, so one buffer pair is enough and avoids
@@ -97,6 +98,7 @@ function open(file = process.env.DB_FILE || env.DB_FILE) {
       throw new Error(`连接 ${config.driver} 失败：${dbConfig.formatDbError(e)}`);
     }
     db = facade;
+    activeConfig = { ...config };
     return db;
   }
 
@@ -116,6 +118,7 @@ function open(file = process.env.DB_FILE || env.DB_FILE) {
   db.exec('PRAGMA journal_mode = WAL;');
   db.exec('PRAGMA foreign_keys = ON;');
   migrate(db);
+  activeConfig = { ...config, driver: 'sqlite', sqliteFile: target };
   return db;
 }
 
@@ -146,6 +149,10 @@ function migrate(conn) {
   }
 }
 
+function getActiveConfig() {
+  return activeConfig ? { ...activeConfig } : { ...INITIAL_CONFIG };
+}
+
 function close() {
   if (!db) return;
   if (db.isExternal) {
@@ -153,10 +160,12 @@ function close() {
     try { worker.terminate(); } catch (e) {}
     worker = null;
     db = null;
+    activeConfig = null;
     return;
   }
   db.close();
   db = null;
+  activeConfig = null;
 }
 
-module.exports = { open, close, migrate, dialect: INITIAL_CONFIG.driver };
+module.exports = { open, close, migrate, getActiveConfig, dialect: INITIAL_CONFIG.driver };
