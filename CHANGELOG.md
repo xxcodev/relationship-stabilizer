@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.32.25 — 2026-12-01
+
+- **数据库与备份健壮性加固**：
+  - `backup.js` 与 `verify.js` 补齐 `pool_hierarchy` 表；`repos.deleteAccount()` 改用事务保证多表删除原子性。
+  - `db-worker.js` 在结果超过 8MB 缓冲区时返回明确错误，避免静默截断 JSON。
+  - `db-config.js` / `db.js` / `dashboard.js` 新增同驱动配置对比，修改主机、端口、库名、密码、SSL 或 SQLite 路径时准确提示需要重启。
+- **通用面板鉴权与 HTTP 请求体加固**：
+  - 抽离 `src/http-auth.js`，宿主机/非 Docker 部署只要设置 `DASH_PASSWORD` 或 `DASH_PASSWORD_FILE` 即自动开启 Basic Auth 与同源保护，监听非回环地址未设密码时输出安全警告。
+  - 统一 `dashboard.js` 全部 POST 接口的 `readJsonBody()` 请求体解析，增加大小上限（413）与格式校验（400）；`docker-web.js` 关闭桌面子进程增加超时 `SIGKILL` 兜底。
+- **自动运维与路由模块化**：
+  - 新增 `src/maintenance.js` 并接入 `src/host.js`，支持日志大小轮转、过期截图与 `events` 清理、以及每日一次自动备份与快照保留。
+  - 将 `src/dashboard.js` 路由按业务域拆分为 `src/routes/*` 9 个子模块。
+- **CI 与自动构建完善**：
+  - 新增 `npm run check` 全量语法检查，CI 改为运行全部单测；`docker.yml` 新增 `main` 分支自动构建、离线冒烟测试并发布版本标签与 `:latest` 多架构镜像。
+
 ## 0.32.24 — 2026-11-30
 
 - **账户可以全部删除**（[repos.js](file:///Users/xcodev/Code/JavaProject/xcodev/relationship-stabilizer/src/repos.js)、[dashboard.js](file:///Users/xcodev/Code/JavaProject/xcodev/relationship-stabilizer/src/dashboard.js)、[page.html](file:///Users/xcodev/Code/JavaProject/xcodev/relationship-stabilizer/src/page.html)、[scheduler.js](file:///Users/xcodev/Code/JavaProject/xcodev/relationship-stabilizer/src/scheduler.js)、[docker-login.js](file:///Users/xcodev/Code/JavaProject/xcodev/relationship-stabilizer/src/docker-login.js)）：
