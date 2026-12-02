@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.32.31 — 2026-12-02
+
+- **纯 API 会话（Cookie 与发送模板）按抖音 UID 持久化入库**（`schema/009_api_sessions.sql`、`src/external-schema.js`、`src/repos.js`、`src/api-session.js`、`src/docker-login.js`、`src/api-export.js`、`app/main.js`）：
+  - 新增 `api_sessions` 表（SQLite / MySQL / PostgreSQL 自动建表，MySQL 采用 `MEDIUMTEXT`），以抖音 UID（`uid:<douyin_uid>`）作为主标识保存会话，同时保留本地 0600 缓存与自动迁移兼容，解决更新/重建容器或换机时丢失 Cookie 的问题。
+  - 支持环境变量 `SESSION_ENCRYPTION_KEY` 开启 AES-256-GCM 加密落库；`/api/api-session` 新增返回 `douyinUid` 与 `storage`（`db`/`file`），删除账户时同步清理数据库会话。
+- **容器重建与跨端浏览器恢复加固**（`src/browser-server.js`、`compose.yaml`、`docs/docker.md`）：
+  - 启动浏览器前自动确保 profile 目录存在并清理残留 `SingletonLock`/`SingletonCookie`/`SingletonSocket`，避免容器重建后 `hostname` 变化锁死 Chromium；升级 Cookie 回灌逻辑，空 profile 或 `sessionid` 更新时自动同步数据库最新 Cookie。
+  - `compose.yaml` 固定默认 `hostname` 并透传可选 `DB_*` 与 `SESSION_ENCRYPTION_KEY` 环境变量。
+
 ## 0.32.30 — 2026-12-02
 
 - **Docker 镜像分层缓存优化**（`Dockerfile`）：

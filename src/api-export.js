@@ -535,19 +535,31 @@ async function exportSession({
       cookies: bundle.cookies,
     };
 
-    // derive the account nickname from the captured self user id (the second user in the
-    // conversation/create template also appears in the recent-friends list under its nickname)
+    // derive the account nickname and Douyin UID from the captured self user id (the second user
+    // in the conversation/create template also appears in the recent-friends list under its nickname)
     let accountName = '';
+    let derivedUid = apiSession.normalizeUid(expectedUid) || apiSession.extractUid(prevSession);
     try {
       if (session.createTemplate && session.createTemplate.bodyB64) {
         const { createTemplateUsers } = require('./api-proto');
         const users = createTemplateUsers(session.createTemplate.bodyB64);
+        if (!derivedUid) derivedUid = apiSession.normalizeUid(users[1]);
         const self = friends.find((f) => f.userid === users[1]);
         if (self) accountName = self.name;
       }
     } catch (e) {}
+    if (!derivedUid) {
+      try {
+        const identity = await browserIdentity(port);
+        if (identity && identity.loggedIn) {
+          derivedUid = apiSession.normalizeUid(identity.uid);
+          if (!accountName && identity.nickname) accountName = String(identity.nickname).trim();
+        }
+      } catch (e) {}
+    }
+    if (derivedUid) session.douyinUid = derivedUid;
     session.accountName = accountName || acc.display_name || acc.label;
-    const file = commit ? apiSession.save(session, acc.label) : null;
+    const file = commit ? apiSession.save(session, acc.label, { uid: derivedUid }) : null;
     if (commit && !acc.display_name && accountName) {
       repos.updateAccountDisplayName(acc.id, accountName);
       log(logger, `账户显示名已更新为「${accountName}」`);

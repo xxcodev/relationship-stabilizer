@@ -99,6 +99,17 @@ function postgres() {
       pool_id INTEGER PRIMARY KEY REFERENCES pools(id) ON DELETE CASCADE,
       parent_id INTEGER NOT NULL REFERENCES pools(id) ON DELETE CASCADE
     )`,
+    `CREATE TABLE IF NOT EXISTS api_sessions (
+      session_key TEXT PRIMARY KEY,
+      douyin_uid TEXT NOT NULL DEFAULT '',
+      account_label TEXT NOT NULL DEFAULT '',
+      account_name TEXT NOT NULL DEFAULT '',
+      payload_json TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT '',
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_api_sessions_uid ON api_sessions(douyin_uid)`,
+    `CREATE INDEX IF NOT EXISTS idx_api_sessions_label ON api_sessions(account_label)`,
   ];
 }
 
@@ -204,6 +215,17 @@ function mysql() {
       parent_id INT NOT NULL,
       FOREIGN KEY (pool_id) REFERENCES pools(id) ON DELETE CASCADE,
       FOREIGN KEY (parent_id) REFERENCES pools(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB`,
+    `CREATE TABLE IF NOT EXISTS api_sessions (
+      session_key VARCHAR(128) NOT NULL PRIMARY KEY,
+      douyin_uid VARCHAR(64) NOT NULL DEFAULT '',
+      account_label VARCHAR(255) NOT NULL DEFAULT '',
+      account_name VARCHAR(255) NOT NULL DEFAULT '',
+      payload_json MEDIUMTEXT NOT NULL,
+      created_at VARCHAR(40) NOT NULL DEFAULT '',
+      updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      INDEX idx_api_sessions_uid (douyin_uid),
+      INDEX idx_api_sessions_label (account_label)
     ) ENGINE=InnoDB`,
   ];
 }

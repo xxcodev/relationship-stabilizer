@@ -78,11 +78,21 @@ test('MySQL schema + account/config/send repositories round-trip', { skip: !enab
     assert.equal(repos.listEvents(20).filter((e) => e.event === 'mysql-test').length, 1);
 
     repos.upsertAccount({ label: 'N', profileDir: '/tmp/n', port: 9336, friend: 'Other', enabled: true });
+    repos.upsertApiSession({
+      sessionKey: 'uid:777000111',
+      douyinUid: '777000111',
+      accountLabel: 'M',
+      accountName: 'MySQL号',
+      payloadJson: JSON.stringify({ cookies: [{ name: 'sessionid', value: 'mysql-sid' }] }),
+      createdAt: ts,
+    });
+    assert.equal(repos.getApiSession({ douyinUid: '777000111' }).account_label, 'M');
     repos.setSetting('mutualFriends:M', { list: [] });
     const del = repos.deleteAccount('M');
     assert.equal(del.deleted, true);
     assert.equal(repos.getAccount('M'), null);
     assert.equal(repos.getSetting('mutualFriends:M', null), null);
+    assert.equal(repos.getApiSession({ douyinUid: '777000111' }), null);
   } finally {
     try { if (db) db.close(); } catch (e) {}
     await server.stop();

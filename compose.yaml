@@ -2,6 +2,7 @@ services:
   app:
     image: ${DOCKER_IMAGE:-alonemanxiao/douyin-forwarder:0.32.23}
     build: .
+    hostname: ${DOCKER_HOSTNAME:-douyin-forwarder}
     restart: unless-stopped
     stop_grace_period: 30s
     shm_size: 512m
@@ -12,6 +13,17 @@ services:
       DASH_PASSWORD_FILE: ${DASH_PASSWORD_FILE:-}
       # 浏览器指纹：windows（默认，模拟 Windows 桌面 Chrome）/ mac / off
       DF_DEVICE_PROFILE: ${DF_DEVICE_PROFILE:-windows}
+      # 可选：为存入数据库的 Cookie 会话启用 AES-256-GCM 加密
+      SESSION_ENCRYPTION_KEY: ${SESSION_ENCRYPTION_KEY:-}
+      # 可选：外部数据库（MySQL / PostgreSQL）；配置后会话会按抖音 UID 自动入库，重建容器不丢 Cookie
+      DB_DRIVER: ${DB_DRIVER:-}
+      DB_URL: ${DB_URL:-}
+      DB_HOST: ${DB_HOST:-}
+      DB_PORT: ${DB_PORT:-}
+      DB_NAME: ${DB_NAME:-}
+      DB_USER: ${DB_USER:-}
+      DB_PASSWORD: ${DB_PASSWORD:-}
+      DB_SSL: ${DB_SSL:-}
     ports:
       - "127.0.0.1:${DOCKER_HOST_PORT:-9400}:9400"
     volumes:

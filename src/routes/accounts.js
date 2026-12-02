@@ -170,7 +170,7 @@ module.exports = async function handleAccountRoutes(req, res, u, ctx) {
       return true;
     }
     if (!out.deleted) { send(res, 404, { ok: false, error: '账户不存在' }); return true; }
-    apiSession.clearAccount(out.label);
+    apiSession.clearAccount(out.label, { uid: out.douyinUid });
     if (process.env.DF_APP_BRIDGE_URL) {
       await fetch(`${process.env.DF_APP_BRIDGE_URL}/clear-partition`, {
         method: 'POST',

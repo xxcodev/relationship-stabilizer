@@ -78,4 +78,16 @@ test('PostgreSQL schema and account/config/send repositories round-trip', () => 
   repos.logEvent('pg-test', { a: 1 }, ts);
   const events = repos.listEvents(20).filter((e) => e.event === 'pg-test');
   assert.equal(events.length, 1);
+
+  repos.upsertApiSession({
+    sessionKey: 'uid:888000111',
+    douyinUid: '888000111',
+    accountLabel: 'PG',
+    accountName: 'PG号',
+    payloadJson: JSON.stringify({ cookies: [{ name: 'sessionid', value: 'pg-sid' }] }),
+    createdAt: ts,
+  });
+  assert.equal(repos.getApiSession({ douyinUid: '888000111' }).account_label, 'PG');
+  repos.deleteApiSession({ douyinUid: '888000111' });
+  assert.equal(repos.getApiSession({ douyinUid: '888000111' }), null);
 });

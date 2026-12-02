@@ -32,6 +32,8 @@ docker compose ps
 
 `database.json`、`ai.json`、会话文件和浏览器目录可能含凭据。它们保存在数据卷中，镜像只包含应用文件。迁移时使用新的数据目录，避开桌面版留下的 PID 文件和浏览器锁。
 
+纯 API 会话（Cookie 与发送模板）会自动按抖音 UID 持久化到当前数据库的 `api_sessions` 表中（兼容 SQLite / MySQL / PostgreSQL）。若使用外部 MySQL 或 PostgreSQL，并把 `DB_DRIVER` / `DB_HOST`（或 `DB_URL`）配置在 `.env` 中，后续更新或重建容器会自动从数据库按 UID 恢复 Cookie，并在刷新时自动回灌到新浏览器目录，不再因容器重建丢失登录态。可通过环境变量 `SESSION_ENCRYPTION_KEY` 为入库会话启用 AES-256-GCM 加密。
+
 ## 扫码、重登和续期
 
 账户页的「扫码添加账户」和「重新登录」都会打开登录工作区。用抖音 App 扫码，遇到人工验证时点「打开验证画面」。保存时会核对抖音 UID，再生成当前视频来源需要的发送会话。首次为旧记录绑定 UID 且旧会话无法用于核对时，面板会显示 UID 供确认。扫码对象与已绑定 UID 不符时，旧会话会保留。

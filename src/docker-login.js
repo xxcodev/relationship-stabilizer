@@ -174,10 +174,10 @@ function createDockerLogin({
         throw problem('目标账号已变化，请重新登录');
       }
       repos.setAccountSetting(saved.id, BOUND_UID, JSON.stringify(uid));
-      const payload = { ...session, account: saved.label, dockerLoginUid: uid };
+      const payload = { ...session, account: saved.label, dockerLoginUid: uid, douyinUid: uid };
       if (validProfileRef(profileRef)) payload.profileRef = profileRef;
       else delete payload.profileRef;
-      apiSession.save(payload, saved.label);
+      apiSession.save(payload, saved.label, { uid });
       wroteSession = true;
       conn.exec('COMMIT');
     } catch (error) {
@@ -439,6 +439,7 @@ function createDockerLogin({
       try {
         const uid = await existingUid(acc, old);
         if (!uid) throw Object.assign(new Error('无法确认原账号身份，请重新扫码并确认账号'), { code: 'NEEDS_LOGIN' });
+        fs.mkdirSync(PROFILE_ROOT, { recursive: true, mode: 0o700 });
         const { session } = await exportSession({
           account: acc, expectedUid: uid, profileDir: profileFor(acc, old), commit: false,
           videoSource: videoSource(acc),

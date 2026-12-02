@@ -32,6 +32,8 @@ module.exports = async function handleApiSessionRoutes(req, res, u, ctx) {
       createdAt: (session && session.createdAt) || null,
       account: acc.label,
       accountName: (session && session.accountName) || acc.display_name || acc.label,
+      douyinUid: apiSession.extractUid(session) || null,
+      storage: (session && session._source) || null,
       friend: (session && session.friend) || null,
       defaultFriend: (session && session.friend) || repos.listEnabledFriendNames(acc.id)[0] || acc.friend,
       accountFriends: repos.listEnabledFriendNames(acc.id),

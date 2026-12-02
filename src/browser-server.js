@@ -4,6 +4,7 @@
 // Multi-account Douyin control server.
 // Usage: node serve.js <profileDir> <port>
 const http = require('http');
+const os = require('os');
 const path = require('path');
 const { chromium } = require('playwright-core');
 
@@ -496,10 +497,81 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+const SINGLETON_LOCKS = ['SingletonLock', 'SingletonCookie', 'SingletonSocket'];
+
+/**
+ * Remove stale Chromium profile singleton lock files left behind by a killed process or a
+ * recreated Docker container (where the container hostname changes on every image update).
+ */
+function cleanStaleProfileLocks(profileDir, { isDocker = process.env.DF_DOCKER === '1', hostname = os.hostname() } = {}) {
+  const lockPath = path.join(profileDir, 'SingletonLock');
+  let stat;
+  try {
+    stat = fs.lstatSync(lockPath);
+  } catch (e) {
+    return false;
+  }
+  let stale = false;
+  if (stat.isSymbolicLink()) {
+    try {
+      const target = fs.readlinkSync(lockPath);
+      const match = /^(.+)-(\d+)$/.exec(target);
+      if (!match) {
+        stale = true;
+      } else {
+        const [, lockHost, pidStr] = match;
+        const pid = Number(pidStr);
+        if (lockHost !== hostname) {
+          stale = Boolean(isDocker);
+        } else if (!Number.isInteger(pid) || pid <= 0) {
+          stale = true;
+        } else {
+          try {
+            process.kill(pid, 0);
+            stale = false;
+          } catch (err) {
+            stale = err && err.code === 'ESRCH';
+          }
+        }
+      }
+    } catch (e) {
+      stale = true;
+    }
+  } else {
+    stale = Boolean(isDocker);
+  }
+  if (!stale) return false;
+  for (const name of SINGLETON_LOCKS) {
+    try { fs.rmSync(path.join(profileDir, name), { force: true }); } catch (e) {}
+  }
+  return true;
+}
+
+function shouldSeedCookies(existing = [], seed = []) {
+  if (!Array.isArray(seed) || !seed.length) return false;
+  const authOf = (list) => {
+    const map = new Map();
+    for (const c of list || []) {
+      if (c && AUTH_COOKIE.test(c.name) && c.value) map.set(c.name, String(c.value));
+    }
+    return map;
+  };
+  const current = authOf(existing);
+  if (!current.size) return true;
+  const incoming = authOf(seed);
+  if (!incoming.size) return false;
+  for (const name of ['sessionid', 'sessionid_ss', 'sid_tt']) {
+    if (incoming.has(name) && current.get(name) !== incoming.get(name)) return true;
+  }
+  return false;
+}
+
 if (require.main === module) {
   for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, closeBrowser);
   if (process.send) process.once('disconnect', closeBrowser);
   (async () => {
+    fs.mkdirSync(PROFILE, { recursive: true });
+    cleanStaleProfileLocks(PROFILE);
     const readOnlyLaunch = {
       headless: LOGIN_WORKSPACE ? false : env.browser.headless,
       viewport: { width: env.browser.viewportWidth, height: env.browser.viewportHeight },
@@ -530,16 +602,13 @@ if (require.main === module) {
   if (seedCookiesFile && fs.existsSync(seedCookiesFile)) {
     try {
       const existing = await ctx.cookies('https://www.douyin.com');
-      const hasAuth = existing.some((c) => /^(sessionid|sessionid_ss|uid_tt|sid_tt)$/.test(c.name) && c.value);
-      if (!hasAuth) {
-        const seed = JSON.parse(fs.readFileSync(seedCookiesFile, 'utf8'));
-        if (Array.isArray(seed) && seed.length) {
-          try {
-            await ctx.addCookies(seed);
-          } catch (e) {
-            for (const c of seed) {
-              await ctx.addCookies([c]).catch(() => {});
-            }
+      const seed = JSON.parse(fs.readFileSync(seedCookiesFile, 'utf8'));
+      if (shouldSeedCookies(existing, seed)) {
+        try {
+          await ctx.addCookies(seed);
+        } catch (e) {
+          for (const c of seed) {
+            await ctx.addCookies([c]).catch(() => {});
           }
         }
       }
@@ -583,4 +652,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { shouldAbortSendUrl, SEND_ABORT_RE, openSharePanel, clickShareTarget };
+module.exports = { shouldAbortSendUrl, SEND_ABORT_RE, openSharePanel, clickShareTarget, cleanStaleProfileLocks, shouldSeedCookies };

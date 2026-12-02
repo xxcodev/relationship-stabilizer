@@ -242,6 +242,10 @@ function deleteAccount(label) {
   const conn = db.open();
   const acc = getAccount(clean);
   if (!acc) return { deleted: false };
+  const boundUidRow = conn
+    .prepare("SELECT value FROM account_settings WHERE account_id = ? AND name = 'dockerLoginUid'")
+    .get(acc.id);
+  const douyinUid = boundUidRow ? String(parseValue(boundUidRow.value) || '').trim() : '';
   let nextActive = null;
   const hasTx = typeof conn.exec === 'function';
   if (hasTx) conn.exec('BEGIN');
@@ -249,6 +253,11 @@ function deleteAccount(label) {
     const remaining = listAccounts().filter((row) => row.id !== acc.id);
     for (const table of ['bands', 'plans', 'sends', 'friends', 'account_settings', 'account_pools']) {
       conn.prepare(`DELETE FROM ${table} WHERE account_id = ?`).run(acc.id);
+    }
+    if (douyinUid) {
+      conn.prepare('DELETE FROM api_sessions WHERE douyin_uid = ? OR account_label = ?').run(douyinUid, acc.label);
+    } else {
+      conn.prepare('DELETE FROM api_sessions WHERE account_label = ?').run(acc.label);
     }
     deleteSetting(`mutualFriends:${acc.label}`);
     conn.prepare('DELETE FROM accounts WHERE id = ?').run(acc.id);
@@ -272,6 +281,7 @@ function deleteAccount(label) {
     label: acc.label,
     name: acc.display_name || acc.label,
     profileDir: acc.profile_dir,
+    douyinUid,
     nextActive,
   };
 }
@@ -771,6 +781,83 @@ function pruneOldEvents(retentionDays = 90, nowMs = Date.now()) {
   return { removed: Number(res && res.changes) || 0, cutoff };
 }
 
+// ---------- api sessions (UID-keyed persistent cookies & templates) ----------
+function upsertApiSession({
+  sessionKey,
+  douyinUid = '',
+  accountLabel = '',
+  accountName = '',
+  payloadJson,
+  createdAt = '',
+}) {
+  const key = String(sessionKey || '').trim();
+  if (!key) throw new Error('sessionKey required');
+  const uid = String(douyinUid || '').trim();
+  const label = String(accountLabel || '').trim();
+  const name = String(accountName || '').trim();
+  const created = String(createdAt || '').trim();
+  const conn = db.open();
+  // When a label-keyed legacy record upgrades to a UID-keyed record, drop the stale fallback row.
+  if (uid && label) {
+    const legacyKey = `label:${label}`;
+    if (legacyKey !== key) {
+      conn.prepare('DELETE FROM api_sessions WHERE session_key = ?').run(legacyKey);
+    }
+  }
+  const sql = isMysql()
+    ? `INSERT INTO api_sessions (session_key, douyin_uid, account_label, account_name, payload_json, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ${nowSql()})
+       ON DUPLICATE KEY UPDATE douyin_uid = VALUES(douyin_uid), account_label = VALUES(account_label),
+         account_name = VALUES(account_name), payload_json = VALUES(payload_json),
+         created_at = VALUES(created_at), updated_at = VALUES(updated_at)`
+    : `INSERT INTO api_sessions (session_key, douyin_uid, account_label, account_name, payload_json, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ${nowSql()})
+       ON CONFLICT(session_key) DO UPDATE SET douyin_uid = excluded.douyin_uid,
+         account_label = excluded.account_label, account_name = excluded.account_name,
+         payload_json = excluded.payload_json, created_at = excluded.created_at,
+         updated_at = excluded.updated_at`;
+  conn.prepare(sql).run(key, uid, label, name, String(payloadJson || ''), created);
+}
+
+function getApiSession({ douyinUid = '', accountLabel = '' } = {}) {
+  const conn = db.open();
+  const uid = String(douyinUid || '').trim();
+  const label = String(accountLabel || '').trim();
+  if (uid) {
+    const byUid = conn
+      .prepare('SELECT * FROM api_sessions WHERE douyin_uid = ? ORDER BY updated_at DESC LIMIT 1')
+      .get(uid);
+    if (byUid) return byUid;
+  }
+  if (label) {
+    const byLabel = conn
+      .prepare('SELECT * FROM api_sessions WHERE account_label = ? ORDER BY updated_at DESC LIMIT 1')
+      .get(label);
+    if (byLabel) return byLabel;
+  }
+  return null;
+}
+
+function deleteApiSession({ douyinUid = '', accountLabel = '' } = {}) {
+  const conn = db.open();
+  const uid = String(douyinUid || '').trim();
+  const label = String(accountLabel || '').trim();
+  if (uid && label) {
+    conn.prepare('DELETE FROM api_sessions WHERE douyin_uid = ? OR account_label = ?').run(uid, label);
+  } else if (uid) {
+    conn.prepare('DELETE FROM api_sessions WHERE douyin_uid = ?').run(uid);
+  } else if (label) {
+    conn.prepare('DELETE FROM api_sessions WHERE account_label = ?').run(label);
+  }
+}
+
+function listApiSessions() {
+  return db
+    .open()
+    .prepare('SELECT session_key, douyin_uid, account_label, account_name, created_at, updated_at FROM api_sessions ORDER BY updated_at DESC')
+    .all();
+}
+
 module.exports = {
   nowIso,
   getSetting, setSetting, deleteSetting,
@@ -789,4 +876,5 @@ module.exports = {
   insertSend, listSends, countSends, countSendsByAccount, querySends, listSendBuckets,
   countSendsByDay, friendSendCounts, listRecentSentVideos, bucketStats,
   logEvent, listEvents, listReadEvents, pruneOldEvents, READ_EVENT_TYPES,
+  upsertApiSession, getApiSession, deleteApiSession, listApiSessions,
 };

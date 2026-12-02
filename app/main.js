@@ -848,6 +848,7 @@ async function openInAppLogin({ label = null, name = '', friend = '', isNew = fa
         createdAt: new Date().toISOString(),
         account: freshAcc.label,
         accountName: st.nickname || freshAcc.display_name || freshAcc.label,
+        douyinUid: st.uid || prev.douyinUid || prev.dockerLoginUid || '',
         friend: friend || prev.friend || freshAcc.friend || '',
         searchUrl: capturedSearchUrl || prev.searchUrl || null,
         feedUrl: (capturedFeed && capturedFeed.url) || prev.feedUrl || null,
@@ -859,7 +860,7 @@ async function openInAppLogin({ label = null, name = '', friend = '', isNew = fa
         friends: Array.isArray(prev.friends) ? prev.friends : [],
         cookies: finalCookies,
       };
-      apiSession.save(nextSession, freshAcc.label);
+      apiSession.save(nextSession, freshAcc.label, { uid: st.uid });
 
       st.hasCookies = finalCookies.length > 0;
       st.hasFeed = !!nextSession.feedUrl;
