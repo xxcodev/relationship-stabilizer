@@ -4,6 +4,38 @@
 
 :root {
   --page-gutter: clamp(16px, 2vw, 32px);
+  --mobile-bar-bg: rgba(15, 21, 33, 0.92);
+  --mobile-tabbar-shadow: 0 -8px 24px rgba(0, 0, 0, 0.16);
+  --mobile-btn-bg: rgba(255, 255, 255, 0.05);
+  --diag-box-bg: rgba(255, 255, 255, 0.025);
+  --diag-pre-bg: rgba(0, 0, 0, 0.18);
+}
+
+html[data-theme="light"] {
+  --mobile-bar-bg: rgba(255, 255, 255, 0.92);
+  --mobile-tabbar-shadow: 0 -6px 20px rgba(31, 53, 89, 0.08);
+  --mobile-btn-bg: rgba(23, 32, 51, 0.04);
+  --diag-box-bg: #f6f9ff;
+  --diag-pre-bg: #f7f9fd;
+}
+
+html[data-theme="light"] .switch {
+  background: #d5deec;
+  border-color: #c3d0e3;
+}
+
+html[data-theme="light"] .switch::after {
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.22);
+}
+
+html[data-theme="light"] .switch.on {
+  background: rgba(18, 138, 70, 0.2);
+  border-color: rgba(18, 138, 70, 0.45);
+}
+
+html[data-theme="light"] .switch.on::after {
+  background: var(--ok);
 }
 
 html, body {
@@ -148,8 +180,38 @@ html[data-theme="light"] .diag-item.is-selected {
   flex: 1;
 }
 
+/* AI pet transparent fallback gentle float */
+.ai-pet-video,
+.ai-pet-fallback {
+  background: transparent;
+}
+
+.ai-pet-fallback {
+  animation: hbPetFloat 3.4s ease-in-out infinite;
+}
+
+@keyframes hbPetFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-pet-fallback {
+    animation: none;
+  }
+}
+
 /* 4. Mobile-First Responsive Shell (<= 860px) */
 @media (max-width: 860px) {
+  :root {
+    --mobile-header-h: calc(56px + env(safe-area-inset-top, 0px));
+  }
+
+  /* Unwrap mount host so .hb-mobile-header sticks across the full .app scroll height */
+  #vue-mobile-chrome {
+    display: contents;
+  }
+
   .app {
     flex-direction: column;
   }
@@ -161,17 +223,46 @@ html[data-theme="light"] .diag-item.is-selected {
 
   .main {
     width: 100%;
-    padding: 12px 12px calc(88px + env(safe-area-inset-bottom, 0px));
+    padding: 12px 12px calc(92px + env(safe-area-inset-bottom, 0px));
   }
 
-  /* Hide redundant desktop title/buttons in topbar; keep config tabs visible when on config page */
+  button,
+  .switch,
+  .u-switch,
+  .hint-tip,
+  summary {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Prevent iOS Safari auto-zoom on form focus (<16px triggers viewport zoom) */
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+
+  /* Dock config tabs cleanly right below the sticky mobile header */
   .topbar {
     position: sticky;
-    top: 58px;
-    z-index: 18;
+    top: var(--mobile-header-h);
+    z-index: 28;
     width: calc(100% + 24px);
     margin: -12px -12px 12px;
-    padding: 0 12px;
+    padding: 0 10px;
+    gap: 0;
+  }
+
+  .topbar::before {
+    background: var(--mobile-bar-bg);
+    border-bottom: 1px solid var(--line);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+  }
+
+  html[data-theme="light"] .topbar::before {
+    background: var(--mobile-bar-bg);
+    border-bottom: 1px solid var(--line);
+    box-shadow: 0 4px 14px rgba(31, 53, 89, 0.06);
   }
 
   .topbar > div:first-child,
@@ -184,12 +275,33 @@ html[data-theme="light"] .diag-item.is-selected {
   }
 
   .topbar .config-tabs:not([hidden]) {
-    padding: 8px 0;
+    width: 100%;
+    min-width: 0;
+    padding: 6px 0;
     margin-top: 0;
+    gap: 4px;
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .topbar .config-tab {
+    flex: 0 0 auto;
+    scroll-snap-align: start;
+    padding: 7px 10px;
+    font-size: 12.5px;
+    min-height: 34px;
+  }
+
+  #sec-plan,
+  #sec-video,
+  #sec-ai,
+  #sec-database,
+  #sec-advanced {
+    scroll-margin-top: calc(var(--mobile-header-h) + 56px);
   }
 
   .card {
-    padding: 14px 14px;
+    padding: 14px;
     border-radius: 14px;
   }
 
@@ -218,12 +330,17 @@ html[data-theme="light"] .diag-item.is-selected {
   }
 
   .config-hero {
-    padding: 16px;
+    padding: 14px;
     gap: 12px;
   }
 
+  .config-hero-main {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+
   .config-hero h2 {
-    font-size: 21px;
+    font-size: 20px;
   }
 
   .config-hero-actions,
@@ -234,6 +351,11 @@ html[data-theme="light"] .diag-item.is-selected {
 
   .cfg-quick-tools select {
     flex: 1 1 150px;
+    min-height: 38px;
+  }
+
+  .cfg-quick-tools .btn {
+    min-height: 38px;
   }
 
   .friends-hub-head,
@@ -246,6 +368,21 @@ html[data-theme="light"] .diag-item.is-selected {
     gap: 10px;
   }
 
+  /* Reset row flex-basis so column layout doesn't turn 320px width into 320px height */
+  .friends-hub-title,
+  .friends-summary-left {
+    flex: 0 0 auto;
+    width: 100%;
+  }
+
+  .friends-hub-title {
+    align-items: flex-start;
+  }
+
+  .friends-hub-right {
+    width: 100%;
+  }
+
   .ar-compact-right,
   .vq-toolbar-actions,
   .vq-controls {
@@ -253,11 +390,16 @@ html[data-theme="light"] .diag-item.is-selected {
     flex-wrap: wrap;
   }
 
+  .home-tab {
+    min-height: 38px;
+  }
+
   .mutual-tabs {
     width: 100%;
     overflow-x: auto;
     flex-wrap: nowrap;
     scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
     padding-bottom: 2px;
   }
 
@@ -265,9 +407,20 @@ html[data-theme="light"] .diag-item.is-selected {
     display: none;
   }
 
+  .mutual-tab {
+    flex: 0 0 auto;
+    min-height: 34px;
+  }
+
   .mutual-tools {
+    flex: 1 1 100%;
     max-width: none;
     width: 100%;
+  }
+
+  .inline-input input {
+    min-width: 0 !important;
+    flex: 1 1 160px;
   }
 
   .toolbar {
@@ -282,19 +435,37 @@ html[data-theme="light"] .diag-item.is-selected {
     -webkit-overflow-scrolling: touch;
   }
 
+  .home-table {
+    min-width: 560px;
+  }
+
+  #recTable {
+    min-width: 680px;
+  }
+
   .diag-list {
     max-height: none;
     padding: 4px 12px 12px;
   }
 
   .diag-hero {
-    padding: 15px 16px;
+    padding: 14px 15px;
   }
 
   /* Keep sticky dirty bar, toasts, and AI pet clear of the bottom tab bar */
   .cfg-dirty-bar {
     bottom: calc(68px + env(safe-area-inset-bottom, 0px));
     padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .cfg-dirty-actions {
+    width: 100%;
+  }
+
+  .cfg-dirty-actions .btn {
+    flex: 1 1 0;
+    min-height: 38px;
   }
 
   .toast {
@@ -309,21 +480,144 @@ html[data-theme="light"] .diag-item.is-selected {
   }
 
   .ai-pet {
-    bottom: calc(74px + env(safe-area-inset-bottom, 0px)) !important;
-    right: 12px !important;
+    width: 88px !important;
+    height: 88px !important;
+    bottom: calc(70px + env(safe-area-inset-bottom, 0px)) !important;
+    right: 8px !important;
+  }
+
+  .ai-pet.open {
+    display: none !important;
+  }
+
+  body.has-dirty-bar .ai-pet {
+    bottom: calc(164px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  .ai-pet-badge {
+    bottom: -2px;
+    padding: 2px 8px;
+    font-size: 10px;
+  }
+
+  .ai-pet-bubble {
+    left: auto;
+    right: 0;
+    transform: translateY(6px);
+    max-width: min(210px, calc(100vw - 24px));
+    font-size: 11px;
+  }
+
+  .ai-pet-bubble.show {
+    transform: translateY(0);
+  }
+
+  .ai-pet-bubble::after {
+    left: auto;
+    right: 28px;
+    transform: translateY(-4px) rotate(45deg);
   }
 
   .ai-chat {
     left: 10px !important;
     right: 10px !important;
     width: auto !important;
-    bottom: calc(72px + env(safe-area-inset-bottom, 0px)) !important;
-    max-height: 70vh !important;
+    z-index: 55 !important;
+    bottom: calc(68px + env(safe-area-inset-bottom, 0px)) !important;
+    height: min(68dvh, calc(100dvh - var(--mobile-header-h) - 82px - env(safe-area-inset-bottom, 0px))) !important;
+    max-height: calc(100dvh - var(--mobile-header-h) - 82px - env(safe-area-inset-bottom, 0px)) !important;
   }
 
   .footer-note {
     margin-top: 18px;
     margin-bottom: 8px;
+  }
+}
+
+@media (max-width: 640px) {
+  /* Reclaim nested horizontal padding on narrow phone screens */
+  .settings-card .section-head,
+  .config-side .settings-card .section-head {
+    padding: 13px 14px;
+    gap: 10px;
+  }
+
+  .settings-card .section-body,
+  .config-side .section-body {
+    padding: 12px 12px 14px;
+  }
+
+  .sub-block {
+    padding: 11px;
+  }
+
+  .tp-card {
+    padding: 11px;
+    gap: 10px;
+  }
+
+  .tp-timeline-box {
+    padding: 10px;
+  }
+
+  .tp-band-label {
+    max-width: calc(100% - 8px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    left: 4px;
+    font-size: 9.5px;
+  }
+
+  .tp-ruler {
+    font-size: 10px;
+  }
+
+  .filter-table th:nth-child(1),
+  .filter-table td:nth-child(1) {
+    width: 32%;
+  }
+
+  .filter-table th:nth-child(2),
+  .filter-table td:nth-child(2) {
+    width: 16%;
+  }
+
+  .filter-table th:nth-child(3),
+  .filter-table td:nth-child(3) {
+    width: 12%;
+  }
+
+  .filter-table td:nth-child(4) {
+    width: 40%;
+  }
+
+  .filter-table input {
+    width: 72px;
+    padding: 5px 6px;
+  }
+
+  .sched-stepper input,
+  .auto-read-step input {
+    font-size: 15px;
+  }
+
+  .mini-table td,
+  .mini-table th,
+  #recTable td,
+  #recTable th {
+    padding: 8px;
+  }
+}
+
+@media (max-width: 560px) {
+  /* Hide numeric prefixes so all 5 config tabs fit cleanly without mid-word clipping */
+  .topbar .config-tab .n {
+    display: none;
+  }
+
+  .topbar .config-tab {
+    padding: 6px 9px;
+    font-size: 12.5px;
   }
 }
 

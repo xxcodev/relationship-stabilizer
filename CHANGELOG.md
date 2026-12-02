@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.32.29 — 2026-12-02
+
+- **手机端视觉与可用性全面优化**（`web/index.html`、`web/src/components/MobileChrome.vue`、`web/src/styles/responsive-modern.css`、`web/src/legacy-runtime.js`）：
+  - **修复 AI 助手背景发黑**：iOS Safari / WebKit 不解码 VP9 WebM 透明通道时默认回退透明 PNG（带轻浮动效），并新增首帧 Canvas 透明探针兜底；移动端缩小挂件尺寸、气泡右对齐防裁切，打开聊天窗自动隐藏挂件避免遮挡发送按钮。
+  - **修复「好友与自动已读」卡片留白过多**：重置列布局下 `.friends-hub-title` / `.friends-summary-left` 的 `flex-basis`，消除 320px 垂直空隙。
+  - **修复配置页 Header 栏错位**：为 `#vue-mobile-chrome` 设置 `display: contents` 并引入 `--mobile-header-h`（含安全区），使顶栏与配置分区栏滚动时无缝吸顶；窄屏隐藏 `01–05` 编号前缀避免 Tab 截断，修正切换 Tab 滚动偏移。
+  - **移动端整体打磨**：表单控件 16px 防 iOS 聚焦放大、窄屏时间轴刻度 6 小时间隔防重叠、压缩嵌套卡片留白、统一浅色模式顶/底栏及开关配色并增强触控热区。
+- **修复退出登录后未停留在登录页的问题**（`src/http-auth.js`、`src/dashboard.js`、`web/src/components/LoginView.vue`、`web/src/components/MobileChrome.vue`、`web/src/components/AuthFooter.vue`）：
+  - 退出登录时清除 `df_session` 并写入 `HttpOnly` 标记 Cookie `df_basic_logout=1`，屏蔽浏览器残留的 `Authorization: Basic` 缓存头直至重新登录，避免 `/login` 与 `/api/auth/me` 自动跳回首页，并为鉴权与跳转响应禁用缓存。
+
 ## 0.32.28 — 2026-12-02
 
 - **「重新登录」与纯 API 会话管理迁移至「账户」页**（`web/index.html`、`web/src/legacy-runtime.js`、`web/src/components/DiagnosticsInspector.vue`）：

@@ -360,6 +360,8 @@ test('dashboard root supports ETag 304 and gzip and ships UI optimizations', asy
   assert.equal(cssRes.status, 200);
   const cssText = await cssRes.text();
   assert.ok(cssText.includes('.hb-mobile-tabbar') || cssText.includes('--page-gutter'));
+  assert.ok(cssText.includes('--mobile-header-h'), 'mobile sticky header height variable should be bundled');
+  assert.ok(html.includes('id="aiPetVideo"') && html.includes('preload="none"'), 'aiPetVideo should start deferred/hidden to prevent iOS Safari black box');
   assert.ok(!html.includes('id="homeBrowserPill"'));
   assert.ok(!html.includes('id="homeScreenCard"'));
   assert.ok(!html.includes('id="apiModeSeg"'));

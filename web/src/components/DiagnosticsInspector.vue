@@ -226,7 +226,7 @@ onUnmounted(() => {
   padding: 12px 13px;
   border-radius: 11px;
   border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.025);
+  background: var(--diag-box-bg, rgba(255, 255, 255, 0.025));
 }
 
 .hb-diag-pre {
@@ -234,7 +234,7 @@ onUnmounted(() => {
   padding: 10px 12px;
   border-radius: 10px;
   border: 1px solid var(--line);
-  background: rgba(0, 0, 0, 0.18);
+  background: var(--diag-pre-bg, rgba(0, 0, 0, 0.18));
   color: var(--dim);
   font: 11.5px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace;
   white-space: pre-wrap;

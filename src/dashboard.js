@@ -1664,7 +1664,7 @@ function startServer({ host = env.dashboard.host, port = env.dashboard.port } = 
       }
       if ((u.pathname === '/login' || u.pathname === '/login/') && ['GET', 'HEAD'].includes(req.method)) {
         if (activeAuth && activeAuth.authenticated(req)) {
-          res.writeHead(302, { Location: '/' }).end();
+          res.writeHead(302, { Location: '/', 'Cache-Control': 'no-store' }).end();
           return;
         }
         const rawLogin = readFrontendHtml('login.html');

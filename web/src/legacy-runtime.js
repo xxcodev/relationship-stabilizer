@@ -3623,7 +3623,9 @@ function activateConfigTab(tab, { scroll = false } = {}) {
   if (scroll) {
     const section = document.getElementById('sec-' + tab);
     const header = document.querySelector('.topbar');
-    const offset = (header ? header.getBoundingClientRect().height : 140) + 16;
+    const mobileHeader = document.querySelector('.hb-mobile-header');
+    const mobileH = mobileHeader ? mobileHeader.getBoundingClientRect().height : 0;
+    const offset = mobileH + (header ? header.getBoundingClientRect().height : 140) + 12;
     if (section) {
       const top = section.getBoundingClientRect().top + window.scrollY - offset;
       window.scrollTo({ top: Math.max(0, top), behavior: 'auto' });
@@ -4075,6 +4077,54 @@ const AI_PET_ASSETS = {
 };
 const AI_PET_POS_KEY = 'heartbeat-ai-pet-pos-v1';
 function petReduceMotion() { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
+function petSupportsAlphaVideo(video) {
+  if (petReduceMotion() || state.aiPetNoAlphaVideo) return false;
+  const ua = navigator.userAgent || '';
+  const isIOS = /iP(ad|hone|od)/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) || /CriOS|FxiOS|EdgiOS/i.test(ua);
+  // WebKit / Safari plays VP9 WebM without alpha channel, rendering transparency as solid black.
+  const isSafari = /Safari/i.test(ua) && !/Chrome|Chromium|Android|Edg|OPR|Firefox/i.test(ua);
+  if (isIOS || isSafari) return false;
+  if (!video || typeof video.canPlayType !== 'function') return false;
+  return Boolean(video.canPlayType('video/webm; codecs="vp9"') || video.canPlayType('video/webm'));
+}
+function fallbackPetToImage() {
+  const { video, fallback } = petElements();
+  if (video) {
+    try { video.pause(); } catch (e) {}
+    video.hidden = true;
+  }
+  if (fallback) fallback.hidden = false;
+}
+function probePetVideoAlpha(video) {
+  if (!video || state.aiPetNoAlphaVideo) return false;
+  if (state.aiPetAlphaVerified) return true;
+  if (!video.videoWidth || !video.videoHeight) return false;
+  try {
+    const c = document.createElement('canvas');
+    c.width = 16;
+    c.height = 9;
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return true;
+    ctx.clearRect(0, 0, 16, 9);
+    ctx.drawImage(video, 0, 0, 16, 9);
+    const data = ctx.getImageData(0, 0, 16, 9).data;
+    const corners = [0, 15, 8 * 16, 8 * 16 + 15];
+    const allOpaqueBlack = corners.every((idx) => {
+      const o = idx * 4;
+      return data[o + 3] >= 250 && data[o] <= 12 && data[o + 1] <= 12 && data[o + 2] <= 12;
+    });
+    if (allOpaqueBlack) {
+      state.aiPetNoAlphaVideo = true;
+      fallbackPetToImage();
+      return false;
+    }
+    state.aiPetAlphaVerified = true;
+    return true;
+  } catch (e) {
+    state.aiPetAlphaVerified = true;
+    return true;
+  }
+}
 function petElements() {
   return { pet: $('#aiFab'), video: $('#aiPetVideo'), fallback: $('#aiPetFallback'), bubble: $('#aiPetBubble'), menu: $('#aiPetMenu') };
 }
@@ -4090,9 +4140,7 @@ function showPetBubble(text, ms = 2800) {
 function playPetAnim(name, { once = false, next = null } = {}) {
   const { video, fallback } = petElements();
   if (!video || !AI_PET_ASSETS[name]) return;
-  if (petReduceMotion()) { if (fallback) fallback.hidden = false; video.hidden = true; return; }
-  video.hidden = false;
-  if (fallback) fallback.hidden = true;
+  if (!petSupportsAlphaVideo(video)) { fallbackPetToImage(); return; }
   const token = ++state.aiPetAnimToken;
   if (video.dataset.anim === name && !once && !video.paused) return;
   video.dataset.anim = name;
@@ -4100,7 +4148,7 @@ function playPetAnim(name, { once = false, next = null } = {}) {
   video.loop = !once;
   video.src = AI_PET_ASSETS[name];
   video.load();
-  video.play().catch(() => {});
+  video.play().catch(() => { fallbackPetToImage(); });
   if (once) {
     video.onended = () => {
       if (token !== state.aiPetAnimToken) return;
@@ -4174,8 +4222,11 @@ function savePetPosition(pet) {
 }
 function clampPetPosition(pet) {
   const r = pet.getBoundingClientRect();
+  const isMobile = window.innerWidth <= 860;
+  const topBound = isMobile ? 64 : 4;
+  const bottomPad = isMobile ? 74 : 4;
   const x = Math.max(4, Math.min(window.innerWidth - r.width - 4, r.left));
-  const y = Math.max(4, Math.min(window.innerHeight - r.height - 4, r.top));
+  const y = Math.max(topBound, Math.min(window.innerHeight - r.height - bottomPad, r.top));
   pet.style.left = Math.round(x) + 'px';
   pet.style.top = Math.round(y) + 'px';
   pet.style.right = 'auto';
@@ -4201,13 +4252,22 @@ function initAIPet() {
       setTimeout(() => clampPetPosition(pet), 0);
     }
   } catch (e) {}
-  if (petReduceMotion()) {
-    if (video) video.hidden = true;
-    if (fallback) fallback.hidden = false;
+  if (!petSupportsAlphaVideo(video)) {
+    fallbackPetToImage();
+    if (!petReduceMotion()) {
+      setTimeout(() => { if (!state.aiChatOpen) showPetBubble('点我聊两句', 2600); }, 1200);
+    }
   } else {
     if (video) {
-      video.addEventListener('error', () => { video.hidden = true; if (fallback) fallback.hidden = false; });
-      video.addEventListener('loadeddata', () => { if (fallback) fallback.hidden = true; });
+      const revealIfTransparent = () => {
+        if (probePetVideoAlpha(video)) {
+          video.hidden = false;
+          if (fallback) fallback.hidden = true;
+        }
+      };
+      video.addEventListener('error', () => { state.aiPetNoAlphaVideo = true; fallbackPetToImage(); });
+      video.addEventListener('loadeddata', revealIfTransparent);
+      video.addEventListener('playing', revealIfTransparent);
     }
     playPetAnim('idle');
     setTimeout(() => { if (!state.aiChatOpen) showPetBubble('点我聊两句', 2600); }, 1200);
@@ -5490,11 +5550,12 @@ function tpRenderTimelineOnly() {
     }
   }
 
-  let stepMin = 180;
-  let subStepMin = 60;
-  if (span <= 180) { stepMin = 30; subStepMin = 10; }
-  else if (span <= 360) { stepMin = 60; subStepMin = 15; }
-  else if (span <= 720) { stepMin = 120; subStepMin = 30; }
+  const narrowTrack = (track.clientWidth || window.innerWidth) < 420;
+  let stepMin = narrowTrack ? 360 : 180;
+  let subStepMin = narrowTrack ? 120 : 60;
+  if (span <= 180) { stepMin = narrowTrack ? 60 : 30; subStepMin = 15; }
+  else if (span <= 360) { stepMin = narrowTrack ? 120 : 60; subStepMin = 30; }
+  else if (span <= 720) { stepMin = narrowTrack ? 180 : 120; subStepMin = narrowTrack ? 60 : 30; }
 
   let gridHtml = '';
   let rulerHtml = '';
@@ -5527,7 +5588,9 @@ function tpRenderTimelineOnly() {
     const width = ((visB - visA) / span) * 100;
     const cls = (b.done ? ' is-done' : (b.active ? ' is-active' : '')) + (b.canResize ? ' is-movable' : '');
     const repId = b.pts[0] ? b.pts[0].id : '';
-    const bandLabel = width > 8 ? (esc(b.from + '–' + b.to) + ' · ' + b.totalCount + '次') : (width > 4 ? (b.totalCount + '次') : '');
+    const bandLabel = narrowTrack
+      ? (width > 24 ? (esc(b.from + '–' + b.to) + ' · ' + b.totalCount + '次') : (width > 10 ? (b.totalCount + '次') : ''))
+      : (width > 8 ? (esc(b.from + '–' + b.to) + ' · ' + b.totalCount + '次') : (width > 4 ? (b.totalCount + '次') : ''));
     bandsHtml += '<div class="tp-band' + cls + '" data-tp-band="' + esc(b.key) + '" data-tp-band-id="' + esc(repId) + '" style="left:' + left.toFixed(2) + '%;width:' + width.toFixed(2) + '%"' + (b.canResize ? ' title="拖动可整体移动时段，拖动左右边缘调整起止，点击可放大"' : '') + '>'
       + (b.canResize && b.a >= view.start ? '<span class="tp-band-edge is-left" data-tp-edge="left" data-tp-band-key="' + esc(b.key) + '" data-tp-band-id="' + esc(repId) + '" title="拖动调整区间开始时间"></span>' : '')
       + (b.canResize && b.b <= view.end ? '<span class="tp-band-edge is-right" data-tp-edge="right" data-tp-band-key="' + esc(b.key) + '" data-tp-band-id="' + esc(repId) + '" title="拖动调整区间结束时间"></span>' : '')

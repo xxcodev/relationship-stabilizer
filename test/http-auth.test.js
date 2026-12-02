@@ -134,10 +134,47 @@ test('non-Docker dashboard enforces Basic Auth when DASH_PASSWORD is set', async
 
     const logoutRes = await fetch(base + '/api/auth/logout', {
       method: 'POST',
-      headers: { Cookie: cookiePair },
+      headers: { Cookie: cookiePair, Authorization: authHeader },
     });
     assert.equal(logoutRes.status, 200);
-    assert.match(logoutRes.headers.get('set-cookie') || '', /Max-Age=0/);
+    const logoutCookies = logoutRes.headers.getSetCookie
+      ? logoutRes.headers.getSetCookie()
+      : [logoutRes.headers.get('set-cookie') || ''];
+    assert.ok(logoutCookies.some((c) => c.includes('df_session=') && c.includes('Max-Age=0')));
+    const basicLogoutPair = (logoutCookies.find((c) => c.startsWith('df_basic_logout=')) || '').split(';')[0];
+    assert.equal(basicLogoutPair, 'df_basic_logout=1');
+
+    // Even if the browser still sends a cached Authorization: Basic header after logout,
+    // /login stays on the login page instead of bouncing back to /, and / redirects to /login.
+    const loginPageAfterLogout = await fetch(base + '/login', {
+      headers: { Accept: 'text/html', Authorization: authHeader, Cookie: basicLogoutPair },
+      redirect: 'manual',
+    });
+    assert.equal(loginPageAfterLogout.status, 200);
+
+    const meAfterLogout = await (await fetch(base + '/api/auth/me', {
+      headers: { Authorization: authHeader, Cookie: basicLogoutPair },
+    })).json();
+    assert.equal(meAfterLogout.authenticated, false);
+
+    const rootAfterLogout = await fetch(base + '/', {
+      headers: { Accept: 'text/html', Authorization: authHeader, Cookie: basicLogoutPair },
+      redirect: 'manual',
+    });
+    assert.equal(rootAfterLogout.status, 302);
+    assert.equal(rootAfterLogout.headers.get('location'), '/login');
+
+    // Logging back in issues df_session and clears df_basic_logout
+    const relogin = await fetch(base + '/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: basicLogoutPair },
+      body: JSON.stringify({ username: 'ops', password: 's3cr3t-password' }),
+    });
+    assert.equal(relogin.status, 200);
+    const reloginCookies = relogin.headers.getSetCookie
+      ? relogin.headers.getSetCookie()
+      : [relogin.headers.get('set-cookie') || ''];
+    assert.ok(reloginCookies.some((c) => c.startsWith('df_basic_logout=') && c.includes('Max-Age=0')));
   } finally {
     if (server) server.close();
     try { db.close(); } catch (e) {}

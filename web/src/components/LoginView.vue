@@ -25,7 +25,7 @@ function toggleTheme() {
 
 onMounted(async () => {
   try {
-    const res = await fetch('/api/auth/me', { credentials: 'same-origin' });
+    const res = await fetch('/api/auth/me', { credentials: 'same-origin', cache: 'no-store' });
     if (res.ok) {
       const data = await res.json();
       if (data.version) version.value = data.version;
@@ -203,7 +203,7 @@ async function submit() {
                 type="text"
                 autocomplete="username"
                 placeholder="默认 admin"
-                class="hb-input w-full rounded-xl px-3.5 py-3 text-sm"
+                class="hb-input w-full rounded-xl px-3.5 py-3 text-base sm:text-sm"
                 :disabled="loading"
               />
             </div>
@@ -219,7 +219,7 @@ async function submit() {
                   :type="showPassword ? 'text' : 'password'"
                   autocomplete="current-password"
                   placeholder="请输入 DASH_PASSWORD"
-                  class="hb-input w-full rounded-xl pl-3.5 pr-16 py-3 text-sm"
+                  class="hb-input w-full rounded-xl pl-3.5 pr-16 py-3 text-base sm:text-sm"
                   :disabled="loading"
                 />
                 <button

@@ -93,8 +93,9 @@ async function switchAccount(label) {
 async function logout() {
   if (loggingOut.value) return;
   loggingOut.value = true;
+  drawerOpen.value = false;
   try {
-    await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+    await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin', cache: 'no-store' });
   } finally {
     window.location.replace('/login');
   }
@@ -109,7 +110,7 @@ onMounted(async () => {
   window.addEventListener('hb:state', syncSnapshot);
   window.addEventListener('keydown', onKeyDown);
   try {
-    const res = await fetch('/api/auth/me', { credentials: 'same-origin' });
+    const res = await fetch('/api/auth/me', { credentials: 'same-origin', cache: 'no-store' });
     if (res.ok) {
       const data = await res.json();
       authEnabled.value = Boolean(data.authEnabled);
@@ -300,22 +301,24 @@ onUnmounted(() => {
     gap: 10px;
     position: sticky;
     top: 0;
-    z-index: 30;
-    min-height: 58px;
+    z-index: 35;
+    box-sizing: border-box;
+    height: var(--mobile-header-h, calc(56px + env(safe-area-inset-top, 0px)));
+    min-height: var(--mobile-header-h, calc(56px + env(safe-area-inset-top, 0px)));
     padding: 8px 12px;
     padding-top: calc(8px + env(safe-area-inset-top, 0px));
-    background: var(--card);
+    background: var(--mobile-bar-bg, var(--card));
     border-bottom: 1px solid var(--line);
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
+    backdrop-filter: blur(18px) saturate(1.3);
+    -webkit-backdrop-filter: blur(18px) saturate(1.3);
   }
 
   .hb-mobile-icon-btn {
-    width: 36px;
-    height: 36px;
+    width: 38px;
+    height: 38px;
     border-radius: 10px;
     border: 1px solid var(--line2);
-    background: rgba(255, 255, 255, 0.04);
+    background: var(--mobile-btn-bg, rgba(255, 255, 255, 0.05));
     color: var(--txt);
     display: inline-flex;
     align-items: center;
@@ -323,6 +326,8 @@ onUnmounted(() => {
     font-size: 16px;
     cursor: pointer;
     flex: 0 0 auto;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
   }
 
   .hb-mobile-tabbar {
@@ -335,11 +340,11 @@ onUnmounted(() => {
     bottom: 0;
     z-index: 40;
     padding: 6px 8px calc(8px + env(safe-area-inset-bottom, 0px));
-    background: var(--card);
+    background: var(--mobile-bar-bg, var(--card));
     border-top: 1px solid var(--line);
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
-    box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.16);
+    backdrop-filter: blur(18px) saturate(1.3);
+    -webkit-backdrop-filter: blur(18px) saturate(1.3);
+    box-shadow: var(--mobile-tabbar-shadow, 0 -8px 24px rgba(0, 0, 0, 0.14));
   }
 
   .hb-mobile-tab {
@@ -348,12 +353,15 @@ onUnmounted(() => {
     flex-direction: column;
     align-items: center;
     justify-content: center;
+    min-height: 46px;
     padding: 6px 2px;
     border-radius: 10px;
     border: 1px solid transparent;
     background: transparent;
     color: var(--dim);
     cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
     transition: background 0.15s ease, color 0.15s ease;
   }
 
@@ -406,15 +414,18 @@ onUnmounted(() => {
 
 .hb-drawer-acct {
   width: 100%;
+  min-height: 44px;
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 9px 10px;
   border-radius: 10px;
   border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--mobile-btn-bg, rgba(255, 255, 255, 0.03));
   color: var(--txt);
   cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .hb-drawer-acct.is-active {

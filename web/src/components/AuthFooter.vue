@@ -7,7 +7,7 @@ const loggingOut = ref(false);
 
 onMounted(async () => {
   try {
-    const res = await fetch('/api/auth/me', { credentials: 'same-origin' });
+    const res = await fetch('/api/auth/me', { credentials: 'same-origin', cache: 'no-store' });
     if (res.ok) {
       const data = await res.json();
       authEnabled.value = Boolean(data.authEnabled);
@@ -20,7 +20,7 @@ async function logout() {
   if (loggingOut.value) return;
   loggingOut.value = true;
   try {
-    await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+    await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin', cache: 'no-store' });
   } finally {
     window.location.replace('/login');
   }

@@ -9,6 +9,7 @@ const fs = require('node:fs');
 
 const HEALTH_METHODS = new Set(['GET', 'HEAD']);
 const SESSION_COOKIE = 'df_session';
+const BASIC_LOGOUT_COOKIE = 'df_basic_logout';
 const SESSION_TTL_DEFAULT_MS = 24 * 3600 * 1000;
 const SESSION_TTL_REMEMBER_MS = 7 * 24 * 3600 * 1000;
 const RATE_WINDOW_MS = 15 * 60 * 1000;
@@ -61,7 +62,8 @@ function isPublicPath(req) {
 
 function wantsHtmlLoginRedirect(req) {
   if (req.method !== 'GET') return false;
-  if (req.headers && req.headers.authorization) return false;
+  const loggedOutBasic = parseCookie(req?.headers?.cookie || '', BASIC_LOGOUT_COOKIE) === '1';
+  if (req.headers && req.headers.authorization && !loggedOutBasic) return false;
   const pathname = pathnameOf(req);
   if (pathname.startsWith('/api/') || pathname.startsWith('/login-desktop/')) return false;
   return String(req.headers?.accept || '').includes('text/html');
@@ -173,25 +175,37 @@ function createAuth({ envObj = process.env, required = false } = {}) {
 
   function setSessionCookie(req, res, { remember = false } = {}) {
     const { token, maxAgeSec } = signSession({ remember });
+    const secure = isSecureRequest(req);
     const parts = [`${SESSION_COOKIE}=${token}`, 'Path=/', 'HttpOnly', 'SameSite=Lax'];
     if (maxAgeSec) parts.push(`Max-Age=${maxAgeSec}`);
-    if (isSecureRequest(req)) parts.push('Secure');
+    if (secure) parts.push('Secure');
     appendSetCookie(res, parts.join('; '));
+    const clearLogout = [`${BASIC_LOGOUT_COOKIE}=`, 'Path=/', 'HttpOnly', 'SameSite=Lax', 'Max-Age=0', 'Expires=Thu, 01 Jan 1970 00:00:00 GMT'];
+    if (secure) clearLogout.push('Secure');
+    appendSetCookie(res, clearLogout.join('; '));
   }
 
   function clearSessionCookie(req, res) {
-    const parts = [`${SESSION_COOKIE}=`, 'Path=/', 'HttpOnly', 'SameSite=Lax', 'Max-Age=0'];
-    if (isSecureRequest(req)) parts.push('Secure');
+    const secure = isSecureRequest(req);
+    const parts = [`${SESSION_COOKIE}=`, 'Path=/', 'HttpOnly', 'SameSite=Lax', 'Max-Age=0', 'Expires=Thu, 01 Jan 1970 00:00:00 GMT'];
+    if (secure) parts.push('Secure');
     appendSetCookie(res, parts.join('; '));
+    // Suppress stale browser-cached Authorization: Basic headers until the user logs in again.
+    const markLogout = [`${BASIC_LOGOUT_COOKIE}=1`, 'Path=/', 'HttpOnly', 'SameSite=Lax'];
+    if (secure) markLogout.push('Secure');
+    appendSetCookie(res, markLogout.join('; '));
   }
 
   function authenticated(req) {
+    const cookieHeader = req?.headers?.cookie || '';
+    const cookieToken = parseCookie(cookieHeader, SESSION_COOKIE);
+    if (verifySessionToken(cookieToken)) return true;
+    if (parseCookie(cookieHeader, BASIC_LOGOUT_COOKIE) === '1') return false;
     const match = /^Basic ([\w+/]+=*)$/i.exec(req?.headers?.authorization || '');
     if (match) {
       if (crypto.timingSafeEqual(credentials, digest(Buffer.from(match[1], 'base64')))) return true;
     }
-    const cookieToken = parseCookie(req?.headers?.cookie || '', SESSION_COOKIE);
-    return verifySessionToken(cookieToken);
+    return false;
   }
 
   function authorize(req, res) {
