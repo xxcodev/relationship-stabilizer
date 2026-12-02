@@ -1,0 +1,327 @@
+/* ==========================================================================
+   High-Resolution Widescreen Fluid Layout + Mobile Responsive Overhaul
+   ========================================================================== */
+
+:root {
+  --page-gutter: clamp(16px, 2vw, 32px);
+}
+
+html, body {
+  overflow-x: clip;
+}
+
+/* 1. High-resolution fluid full-width layout (eliminates wide-screen blank side margins) */
+.main {
+  padding: 0 var(--page-gutter) 120px;
+  max-width: none;
+  width: 100%;
+}
+
+.topbar {
+  width: calc(100% + var(--page-gutter) * 2);
+  margin: 0 calc(var(--page-gutter) * -1) 20px;
+  padding: 14px var(--page-gutter);
+}
+
+.view,
+.alert,
+.footer-note,
+.config-hero,
+.config-grid,
+#eventsCfg,
+.cfg-dirty-bar {
+  max-width: none;
+  width: 100%;
+  margin-left: 0;
+  margin-right: 0;
+}
+
+/* Balanced multi-column grid on wide screens (2K / 4K / ultrawide) */
+@media (min-width: 1480px) {
+  .home-wide-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1.25fr) minmax(420px, 0.95fr);
+    gap: 16px;
+    align-items: start;
+  }
+  .home-wide-split > .card,
+  .home-wide-split .home-wide-side > .card {
+    margin-bottom: 16px;
+  }
+  .home-wide-split > #sec-friends {
+    margin-bottom: 0;
+  }
+  .home-wide-side > .card:last-child {
+    margin-bottom: 0;
+  }
+  .hero-grid {
+    grid-template-columns: 1.35fr 1fr;
+  }
+  .account-layout {
+    grid-template-columns: minmax(0, 1.4fr) minmax(360px, 0.85fr);
+  }
+  .form {
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  }
+  .field-grid {
+    grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+  }
+}
+
+/* 2. Diagnostics Master-Detail Split Layout */
+.diag-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(350px, 0.85fr);
+  gap: 16px;
+  align-items: start;
+  margin-bottom: 84px;
+}
+
+.diag-layout .diag-card {
+  margin-bottom: 0;
+}
+
+.diag-inspector-slot {
+  position: sticky;
+  top: 86px;
+  min-width: 0;
+}
+
+.diag-item {
+  cursor: pointer;
+  border-radius: 10px;
+  padding: 13px 12px;
+  margin: 0 -6px;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.diag-item:hover {
+  background: rgba(91, 140, 255, 0.06);
+}
+
+.diag-item.is-selected {
+  background: rgba(91, 140, 255, 0.12);
+  box-shadow: inset 3px 0 0 var(--acc);
+}
+
+html[data-theme="light"] .diag-item:hover {
+  background: rgba(47, 107, 255, 0.05);
+}
+
+html[data-theme="light"] .diag-item.is-selected {
+  background: rgba(47, 107, 255, 0.09);
+  box-shadow: inset 3px 0 0 #3b6ff5;
+}
+
+@media (max-width: 1120px) {
+  .diag-layout {
+    grid-template-columns: 1fr;
+    margin-bottom: 64px;
+  }
+  .diag-inspector-slot {
+    position: static;
+  }
+}
+
+/* 3. Desktop sidebar auth footer row */
+.side-foot-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.side-foot-row .side-theme {
+  flex: 1;
+}
+
+/* 4. Mobile-First Responsive Shell (<= 860px) */
+@media (max-width: 860px) {
+  .app {
+    flex-direction: column;
+  }
+
+  /* Vue MobileChrome replaces the cramped horizontal sidebar on phones/tablets */
+  .sidebar {
+    display: none !important;
+  }
+
+  .main {
+    width: 100%;
+    padding: 12px 12px calc(88px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* Hide redundant desktop title/buttons in topbar; keep config tabs visible when on config page */
+  .topbar {
+    position: sticky;
+    top: 58px;
+    z-index: 18;
+    width: calc(100% + 24px);
+    margin: -12px -12px 12px;
+    padding: 0 12px;
+  }
+
+  .topbar > div:first-child,
+  .topbar > .top-actions {
+    display: none !important;
+  }
+
+  .topbar:has(.config-tabs[hidden]) {
+    display: none !important;
+  }
+
+  .topbar .config-tabs:not([hidden]) {
+    padding: 8px 0;
+    margin-top: 0;
+  }
+
+  .card {
+    padding: 14px 14px;
+    border-radius: 14px;
+  }
+
+  .hero-grid,
+  .two-col,
+  .grid-2,
+  .rhythm-grid,
+  .source-grid,
+  .account-layout,
+  .kv-grid,
+  .slow-field-row {
+    grid-template-columns: 1fr !important;
+  }
+
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px;
+  }
+
+  .stat .v {
+    font-size: 22px;
+  }
+
+  .hero-num {
+    font-size: 32px;
+  }
+
+  .config-hero {
+    padding: 16px;
+    gap: 12px;
+  }
+
+  .config-hero h2 {
+    font-size: 21px;
+  }
+
+  .config-hero-actions,
+  .cfg-quick-tools {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .cfg-quick-tools select {
+    flex: 1 1 150px;
+  }
+
+  .friends-hub-head,
+  .friends-summary-strip,
+  .ar-compact-bar,
+  .vq-toolbar-head,
+  .vq-status-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .ar-compact-right,
+  .vq-toolbar-actions,
+  .vq-controls {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .mutual-tabs {
+    width: 100%;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+
+  .mutual-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .mutual-tools {
+    max-width: none;
+    width: 100%;
+  }
+
+  .toolbar {
+    gap: 8px;
+  }
+
+  .toolbar .grow {
+    flex: 1 1 100%;
+  }
+
+  .table-wrap {
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .diag-list {
+    max-height: none;
+    padding: 4px 12px 12px;
+  }
+
+  .diag-hero {
+    padding: 15px 16px;
+  }
+
+  /* Keep sticky dirty bar, toasts, and AI pet clear of the bottom tab bar */
+  .cfg-dirty-bar {
+    bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+    padding: 10px 12px;
+  }
+
+  .toast {
+    left: 12px;
+    right: 12px;
+    bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+    align-items: stretch;
+  }
+
+  .toast .t {
+    max-width: none;
+  }
+
+  .ai-pet {
+    bottom: calc(74px + env(safe-area-inset-bottom, 0px)) !important;
+    right: 12px !important;
+  }
+
+  .ai-chat {
+    left: 10px !important;
+    right: 10px !important;
+    width: auto !important;
+    bottom: calc(72px + env(safe-area-inset-bottom, 0px)) !important;
+    max-height: 70vh !important;
+  }
+
+  .footer-note {
+    margin-top: 18px;
+    margin-bottom: 8px;
+  }
+}
+
+@media (max-width: 420px) {
+  .stats {
+    gap: 8px;
+  }
+  .card {
+    padding: 12px;
+  }
+  .btn {
+    padding: 8px 11px;
+    font-size: 12.5px;
+  }
+}

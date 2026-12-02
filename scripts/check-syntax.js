@@ -11,6 +11,7 @@ const DIRS = ['src', 'app', 'scripts', 'test'];
 function collectJsFiles(dir, out = []) {
   if (!fs.existsSync(dir)) return out;
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isDirectory() && entry.name === 'public' && path.basename(dir) === 'src') continue;
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) collectJsFiles(full, out);
     else if (entry.isFile() && entry.name.endsWith('.js')) out.push(full);

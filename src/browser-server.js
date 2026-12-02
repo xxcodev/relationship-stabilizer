@@ -17,7 +17,10 @@ const argOf = (name, fallback) => {
 const PROFILE = argOf('--profile', 'profile-b');
 const PORT = Number(argOf('--port', '9334'));
 const LOGIN_WORKSPACE = process.argv.includes('--login-workspace');
-const POS = argOf('--pos', LOGIN_WORKSPACE ? env.browser.visiblePosition : env.browser.windowPosition);
+// Docker runs inside an invisible Xvfb display; keep the window on-screen and unminimized
+// so X11/fluxbox does not suspend paint/hover events during background session refreshes.
+const DOCKER_DISPLAY = process.env.DF_DOCKER === '1';
+const POS = argOf('--pos', (LOGIN_WORKSPACE || DOCKER_DISPLAY) ? env.browser.visiblePosition : env.browser.windowPosition);
 const fs = require('fs');
 const TAG = path.basename(PROFILE);
 const SHOT_DIR = path.resolve(env.ROOT, process.env.SHOTS_DIR || path.join('data', 'shots'));
@@ -239,10 +242,12 @@ true;
 const visibleFriendButtons = (p) => p.locator('[data-userid]:visible');
 
 async function openSharePanel(p) {
-  const heading = p.getByText('分享给朋友', { exact: true }).filter({ visible: true }).first();
-  const panel = p.getByText(/^(分享给朋友|复制链接)$/).filter({ visible: true }).first();
+  const heading = p.getByText(/^(分享给朋友|分享给好友|站内分享|私信给朋友)$/).filter({ visible: true }).first();
+  const panel = p.getByText(/^(分享给朋友|分享给好友|站内分享|私信给朋友|复制链接)$/).filter({ visible: true }).first();
   if (!(await panel.isVisible())) {
     const buttons = p.locator('[data-e2e="video-player-share"]:visible');
+    const count = await buttons.count();
+    if (!count) return false;
     const inViewport = await buttons.evaluateAll((items) => items.findIndex((item) => {
       const { x, y, width, height } = item.getBoundingClientRect();
       const centerX = x + width / 2;
@@ -251,10 +256,13 @@ async function openSharePanel(p) {
     }));
     const trigger = buttons.nth(Math.max(0, inViewport));
     await trigger.hover({ timeout: 2500 }).catch(() => {});
-    const openedOnHover = await panel.waitFor({ state: 'visible', timeout: 700 }).then(() => true, () => false);
+    const openedOnHover = await panel.waitFor({ state: 'visible', timeout: 1000 }).then(() => true, () => false);
     if (!openedOnHover) await trigger.click({ timeout: 2500 }).catch(() => {});
   }
-  return heading.waitFor({ state: 'visible', timeout: 6000 }).then(() => true, () => false);
+  return Promise.any([
+    heading.waitFor({ state: 'visible', timeout: 7000 }).then(() => true),
+    visibleFriendButtons(p).first().waitFor({ state: 'visible', timeout: 7000 }).then(() => true),
+  ]).catch(() => false);
 }
 
 async function shareRows(p) {
@@ -354,16 +362,22 @@ const server = http.createServer(async (req, res) => {
     }
     if (u.pathname === '/openshare' && req.method === 'POST') {
       const p = await cur();
-      const tut = p.getByText('我知道了', { exact: true });
-      if (await tut.count()) {
-        await tut.first().click({ timeout: 3000 }).catch(() => {});
-        await p.waitForTimeout(900);
+      for (const dismissText of ['我知道了', '暂不', '以后再说']) {
+        const tut = p.getByText(dismissText, { exact: true });
+        if (await tut.count()) {
+          await tut.first().click({ timeout: 2000 }).catch(() => {});
+          await p.waitForTimeout(500);
+        }
       }
+      const shareButtonCount = await p.locator('[data-e2e="video-player-share"]:visible').count().catch(() => 0);
       const open = await openSharePanel(p);
       if (!open) {
         const file = path.join(SHOT_DIR, `sharefail-${TAG}-${Date.now()}.png`);
-        await p.screenshot({ path: file });
-        return res.end(JSON.stringify({ ok: false, error: 'share panel did not open', shot: file }));
+        await p.screenshot({ path: file }).catch(() => {});
+        const title = await p.title().catch(() => '');
+        return res.end(JSON.stringify({
+          ok: false, error: 'share panel did not open', shot: file, url: p.url(), title, shareButtonCount,
+        }));
       }
       await visibleFriendButtons(p).first().waitFor({ state: 'visible', timeout: 4000 }).catch(() => {});
       const rows = await shareRows(p);
@@ -543,7 +557,8 @@ if (require.main === module) {
   }
   // hidden mode: an off-screen x/y is clamped by macOS/AppKit to the nearest display edge and can
   // leave a sliver visible on multi-monitor setups, so minimize before navigating instead.
-  if (!LOGIN_WORKSPACE && !env.browser.headless) {
+  // Skip minimizing in Docker because Xvfb :99 is already off-screen and minimizing suspends X11 paint/hover.
+  if (!LOGIN_WORKSPACE && !DOCKER_DISPLAY && !env.browser.headless) {
     try {
       const cdp = await ctx.newCDPSession(page);
       const { windowId } = await cdp.send('Browser.getWindowForTarget');

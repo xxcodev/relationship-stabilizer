@@ -351,7 +351,15 @@ test('dashboard root supports ETag 304 and gzip and ships UI optimizations', asy
   assert.ok(html.includes('id="cfgPresetSelect"'));
   assert.ok(html.includes('id="cfgCopyFrom"'));
   assert.ok(html.includes('id="apiImportJson"'));
-  assert.ok(html.includes('width:calc(100% + 64px)'));
+  assert.ok(html.includes('id="vue-mobile-chrome"'));
+  assert.ok(html.includes('id="vue-diag-inspector"'));
+  const cssMatch = /href="(\/assets\/index-[^"]+\.css)"/.exec(html);
+  const jsMatch = /src="(\/assets\/index-[^"]+\.js)"/.exec(html);
+  assert.ok(cssMatch && jsMatch, 'index.html should reference Vite-built CSS and JS bundles');
+  const cssRes = await fetch(url + cssMatch[1]);
+  assert.equal(cssRes.status, 200);
+  const cssText = await cssRes.text();
+  assert.ok(cssText.includes('.hb-mobile-tabbar') || cssText.includes('--page-gutter'));
   assert.ok(!html.includes('id="homeBrowserPill"'));
   assert.ok(!html.includes('id="homeScreenCard"'));
   assert.ok(!html.includes('id="apiModeSeg"'));
@@ -359,6 +367,11 @@ test('dashboard root supports ETag 304 and gzip and ships UI optimizations', asy
   assert.ok(!html.includes('active.bands'));
   assert.ok(!html.includes('05 AI'));
   assert.ok(html.includes('来源方式'));
+
+  const loginRes = await fetch(url + '/login');
+  assert.equal(loginRes.status, 200);
+  const loginHtml = await loginRes.text();
+  assert.ok(loginHtml.includes('id="login-app"'));
 
   const res304 = await fetch(url + '/', { headers: { 'if-none-match': etag } });
   assert.equal(res304.status, 304);
@@ -632,7 +645,10 @@ test('data exposes unified nextSend across active slow-mail and schedule, and we
 test('today plan API pre-generates, re-rolls keeping manual edits, and locks customized time points', async () => {
   const html = await (await fetch(url + '/')).text();
   assert.ok(html.includes('id="previewBox"'));
-  assert.ok(html.includes('tpHydrate'));
+  const jsMatch = /src="(\/assets\/index-[^"]+\.js)"/.exec(html);
+  assert.ok(jsMatch);
+  const bundle = await (await fetch(url + jsMatch[1])).text();
+  assert.ok(bundle.includes('/api/today/plan'));
 
   const cfgSaved = await post('/api/config', {
     account: 'A',
@@ -696,9 +712,7 @@ test('today plan API pre-generates, re-rolls keeping manual edits, and locks cus
 
 test('spread random interval saves 6 distinct points via /api/config and /api/today/plan', async () => {
   const html = await (await fetch(url + '/')).text();
-  assert.ok(html.includes('tpConfirmDraftBrush'));
-  assert.ok(html.includes('tpSpreadMinutes'));
-  assert.ok(html.includes('updateDirtyBar'));
+  assert.ok(html.includes('id="cfgDirtyBar"'));
   assert.ok(html.includes('id="ai_save"'));
   assert.ok(html.includes('id="db_clear_url"'));
 

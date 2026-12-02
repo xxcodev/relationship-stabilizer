@@ -451,6 +451,7 @@ function createDockerLogin({
       } catch (error) {
         job.ok = false;
         job.error = error.message;
+        job.detail = error.detail || null;
         job.needsLogin = ['NEEDS_LOGIN', 'UID_MISMATCH'].includes(error.code);
         job.failures = (previousJob?.failures || 0) + 1;
         job.retryAt = Date.now() + Math.min(30, 2 ** job.failures) * 60 * 1000;
@@ -459,7 +460,12 @@ function createDockerLogin({
         job.running = false;
         exporting = false;
         operations.delete(acc.label);
-        try { repos.logEvent('docker-session-refresh', { account: acc.label, automatic, ok: job.ok, error: job.error }); } catch {}
+        try {
+          repos.logEvent('docker-session-refresh', {
+            account: acc.label, automatic, ok: job.ok, error: job.error,
+            ...(job.detail ? { detail: job.detail } : {}),
+          });
+        } catch {}
       }
     })().catch(() => {});
     return { ok: true, started: true, account: acc.label };

@@ -4,6 +4,9 @@
 !README.md
 !package.json
 !package-lock.json
+!vite.config.mjs
+!web/
+!web/**
 !app/
 !app/viewer.html
 !schema/

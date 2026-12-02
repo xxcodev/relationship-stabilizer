@@ -8,9 +8,63 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 
 const HEALTH_METHODS = new Set(['GET', 'HEAD']);
+const SESSION_COOKIE = 'df_session';
+const SESSION_TTL_DEFAULT_MS = 24 * 3600 * 1000;
+const SESSION_TTL_REMEMBER_MS = 7 * 24 * 3600 * 1000;
+const RATE_WINDOW_MS = 15 * 60 * 1000;
+const RATE_MAX_FAILURES = 10;
 
 function digest(value) {
   return crypto.createHash('sha256').update(value).digest();
+}
+
+function parseCookie(header, name) {
+  if (!header) return '';
+  for (const part of String(header).split(';')) {
+    const idx = part.indexOf('=');
+    if (idx <= 0) continue;
+    if (part.slice(0, idx).trim() === name) return part.slice(idx + 1).trim();
+  }
+  return '';
+}
+
+function isSecureRequest(req) {
+  const proto = String(req?.headers?.['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+  return Boolean(req?.socket?.encrypted || proto === 'https');
+}
+
+function appendSetCookie(res, value) {
+  const prev = res.getHeader('Set-Cookie');
+  if (!prev) res.setHeader('Set-Cookie', value);
+  else if (Array.isArray(prev)) res.setHeader('Set-Cookie', [...prev, value]);
+  else res.setHeader('Set-Cookie', [prev, value]);
+}
+
+function pathnameOf(req) {
+  try {
+    return new URL(req.url || '/', 'http://127.0.0.1').pathname;
+  } catch {
+    return '/';
+  }
+}
+
+function isPublicPath(req) {
+  const pathname = pathnameOf(req);
+  if (HEALTH_METHODS.has(req.method)) {
+    if (pathname === '/login' || pathname === '/login/' || pathname === '/favicon.ico') return true;
+    if (pathname.startsWith('/assets/')) return true;
+  }
+  if (pathname === '/api/auth/me' && req.method === 'GET') return true;
+  if ((pathname === '/api/auth/login' || pathname === '/api/auth/logout') && req.method === 'POST') return true;
+  return false;
+}
+
+function wantsHtmlLoginRedirect(req) {
+  if (req.method !== 'GET') return false;
+  if (req.headers && req.headers.authorization) return false;
+  const pathname = pathnameOf(req);
+  if (pathname.startsWith('/api/') || pathname.startsWith('/login-desktop/')) return false;
+  return String(req.headers?.accept || '').includes('text/html');
 }
 
 function hasPasswordConfig(envObj = process.env) {
@@ -50,12 +104,94 @@ function resolveCredentials(envObj = process.env) {
 
 function createAuth({ envObj = process.env, required = false } = {}) {
   if (!required && !hasPasswordConfig(envObj)) return null;
+  const username = envObj.DASH_USERNAME || 'admin';
   const credentials = resolveCredentials(envObj);
+  // Derive session signing key from credentials so password rotation immediately revokes all cookies.
+  const sessionKey = crypto.createHmac('sha256', credentials).update('heartbeat-session-v1').digest();
+  const failures = new Map();
+
+  function clientKey(req) {
+    return String(req?.socket?.remoteAddress || 'local');
+  }
+
+  function isRateLimited(req) {
+    const key = clientKey(req);
+    const entry = failures.get(key);
+    if (!entry) return false;
+    if (Date.now() - entry.firstAt > RATE_WINDOW_MS) {
+      failures.delete(key);
+      return false;
+    }
+    return entry.count >= RATE_MAX_FAILURES;
+  }
+
+  function recordFailure(req) {
+    const key = clientKey(req);
+    const now = Date.now();
+    const entry = failures.get(key);
+    if (!entry || now - entry.firstAt > RATE_WINDOW_MS) {
+      failures.set(key, { count: 1, firstAt: now });
+    } else {
+      entry.count += 1;
+    }
+  }
+
+  function clearFailures(req) {
+    failures.delete(clientKey(req));
+  }
+
+  function verifyCredentials(inputUser, inputPassword) {
+    if (typeof inputUser !== 'string' || typeof inputPassword !== 'string') return false;
+    if (!inputUser || !inputPassword || inputUser.includes(':')) return false;
+    return crypto.timingSafeEqual(credentials, digest(`${inputUser}:${inputPassword}`));
+  }
+
+  function signSession({ remember = false } = {}) {
+    const ttlMs = remember ? SESSION_TTL_REMEMBER_MS : SESSION_TTL_DEFAULT_MS;
+    const payload = Buffer.from(JSON.stringify({ u: username, exp: Date.now() + ttlMs }), 'utf8').toString('base64url');
+    const sig = crypto.createHmac('sha256', sessionKey).update(payload).digest('base64url');
+    return { token: `${payload}.${sig}`, maxAgeSec: remember ? Math.floor(ttlMs / 1000) : null };
+  }
+
+  function verifySessionToken(token) {
+    if (typeof token !== 'string' || !token.includes('.')) return false;
+    const dot = token.indexOf('.');
+    const payload = token.slice(0, dot);
+    const sig = token.slice(dot + 1);
+    if (!payload || !sig || sig.includes('.')) return false;
+    const expected = crypto.createHmac('sha256', sessionKey).update(payload).digest('base64url');
+    const a = Buffer.from(sig, 'utf8');
+    const b = Buffer.from(expected, 'utf8');
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return false;
+    try {
+      const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+      return parsed && parsed.u === username && Number(parsed.exp) > Date.now();
+    } catch {
+      return false;
+    }
+  }
+
+  function setSessionCookie(req, res, { remember = false } = {}) {
+    const { token, maxAgeSec } = signSession({ remember });
+    const parts = [`${SESSION_COOKIE}=${token}`, 'Path=/', 'HttpOnly', 'SameSite=Lax'];
+    if (maxAgeSec) parts.push(`Max-Age=${maxAgeSec}`);
+    if (isSecureRequest(req)) parts.push('Secure');
+    appendSetCookie(res, parts.join('; '));
+  }
+
+  function clearSessionCookie(req, res) {
+    const parts = [`${SESSION_COOKIE}=`, 'Path=/', 'HttpOnly', 'SameSite=Lax', 'Max-Age=0'];
+    if (isSecureRequest(req)) parts.push('Secure');
+    appendSetCookie(res, parts.join('; '));
+  }
 
   function authenticated(req) {
-    const match = /^Basic ([\w+/]+=*)$/i.exec(req.headers.authorization || '');
-    if (!match) return false;
-    return crypto.timingSafeEqual(credentials, digest(Buffer.from(match[1], 'base64')));
+    const match = /^Basic ([\w+/]+=*)$/i.exec(req?.headers?.authorization || '');
+    if (match) {
+      if (crypto.timingSafeEqual(credentials, digest(Buffer.from(match[1], 'base64')))) return true;
+    }
+    const cookieToken = parseCookie(req?.headers?.cookie || '', SESSION_COOKIE);
+    return verifySessionToken(cookieToken);
   }
 
   function authorize(req, res) {
@@ -69,7 +205,15 @@ function createAuth({ envObj = process.env, required = false } = {}) {
       res.writeHead(403, { 'Cache-Control': 'no-store' }).end('Origin denied');
       return false;
     }
+    if (isPublicPath(req)) return true;
     if (!authenticated(req)) {
+      if (wantsHtmlLoginRedirect(req)) {
+        res.writeHead(302, {
+          'Cache-Control': 'no-store',
+          Location: '/login',
+        }).end();
+        return false;
+      }
       res.writeHead(401, {
         'Cache-Control': 'no-store',
         'WWW-Authenticate': 'Basic realm="Heartbeat Delivery", charset="UTF-8"',
@@ -79,7 +223,19 @@ function createAuth({ envObj = process.env, required = false } = {}) {
     return true;
   }
 
-  return { credentials, authenticated, sameOrigin, authorize };
+  return {
+    username,
+    credentials,
+    authenticated,
+    sameOrigin,
+    authorize,
+    verifyCredentials,
+    setSessionCookie,
+    clearSessionCookie,
+    isRateLimited,
+    recordFailure,
+    clearFailures,
+  };
 }
 
 module.exports = {

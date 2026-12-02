@@ -1,4 +1,12 @@
 ARG NODE_BASE_IMAGE=node:24-bookworm-slim
+FROM ${NODE_BASE_IMAGE} AS web-build
+
+WORKDIR /app
+COPY package.json package-lock.json vite.config.mjs ./
+COPY web ./web
+RUN npm ci --no-audit --no-fund --ignore-scripts \
+    && npm run web:build
+
 FROM ${NODE_BASE_IMAGE}
 
 ENV NODE_ENV=production \
@@ -35,6 +43,7 @@ RUN apt-get update \
     && chmod -R a+rX "$PLAYWRIGHT_BROWSERS_PATH"
 
 COPY src ./src
+COPY --from=web-build /app/src/public ./src/public
 COPY schema ./schema
 COPY app/viewer.html ./app/viewer.html
 COPY LICENSE README.md ./

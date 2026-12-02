@@ -133,3 +133,48 @@ test('Docker export rechecks login and uses recommendation for the template when
   assert.equal(result.hasSearchCards, false);
   assert.equal(result.sent.ok, true);
 });
+
+test('driveShare dismisses overlays, advances past non-shareable items, and preserves diagnostic detail on failure', async (t) => {
+  const setTimer = globalThis.setTimeout;
+  t.mock.method(globalThis, 'setTimeout', (fn, delay, ...args) => setTimer(fn, Math.min(delay, 5), ...args));
+  const keys = [];
+  let openAttempts = 0;
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    const { pathname } = new URL(url);
+    const input = options?.body ? JSON.parse(options.body) : {};
+    if (pathname === '/press') keys.push(input.key);
+    if (pathname === '/openshare') {
+      openAttempts += 1;
+      if (openAttempts === 1) {
+        return { json: async () => ({ ok: false, error: 'share panel did not open', url: 'https://www.douyin.com/', shareButtonCount: 1 }) };
+      }
+      return { json: async () => ({ ok: true, rows: [{ name: '测试好友', userid: '123' }] }) };
+    }
+    return { json: async () => ({ ok: true, out: { x: 80, y: 120 } }) };
+  });
+  const ok = await driveShare({ port: 4000, keyword: '', logger() {} });
+  assert.equal(ok.sent.ok, true);
+  assert.equal(openAttempts, 2);
+  assert.deepEqual(keys, ['Escape', 'ArrowDown']);
+
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    const { pathname } = new URL(url);
+    if (pathname === '/openshare') {
+      return {
+        json: async () => ({
+          ok: false, error: 'share panel did not open',
+          url: 'https://www.douyin.com/jingxuan', title: '抖音精选',
+          shot: '/data/shots/sharefail-demo.png', shareButtonCount: 0,
+        }),
+      };
+    }
+    return { json: async () => ({ ok: true, out: null }) };
+  });
+  await assert.rejects(
+    driveShare({ port: 4000, keyword: '', logger() {} }),
+    (err) => err.message.includes('没有等到抖音分享面板加载完成')
+      && err.detail?.url === 'https://www.douyin.com/jingxuan'
+      && err.detail?.shot === 'sharefail-demo.png'
+      && err.detail?.shareButtonCount === 0
+  );
+});

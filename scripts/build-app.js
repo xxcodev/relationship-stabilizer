@@ -37,6 +37,17 @@ if (!['mac', 'win', 'dir'].includes(platform)) {
 
 // always start clean so a stale marker can never leak into the standard build
 fs.rmSync(marker, { force: true });
+
+// ensure Vue + Tailwind frontend bundle in src/public is up to date before packaging
+const viteBin = path.join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js');
+if (fs.existsSync(viteBin)) {
+  const webBuild = spawnSync(process.execPath, [viteBin, 'build', '--config', 'vite.config.mjs'], {
+    cwd: ROOT,
+    stdio: 'inherit',
+    env: { ...process.env },
+  });
+  if (webBuild.status !== 0) process.exit(webBuild.status === null ? 1 : webBuild.status);
+}
 // never pack the browser cache inside app.asar: the standard build doesn't use it at all, and
 // the bundled build copies it to Resources/playwright-browsers via extraResources
 config.files = [...(config.files || []), '!node_modules/playwright-core/.local-browsers/**'];

@@ -1,6 +1,6 @@
 {
   "name": "douyin-forwarder",
-  "version": "0.32.26",
+  "version": "0.32.27",
   "productName": "心动投递",
   "private": true,
   "type": "commonjs",
@@ -21,6 +21,8 @@
     "backup": "node src/backup.js",
     "check": "node scripts/check-syntax.js",
     "test": "node --test \"test/*.test.js\"",
+    "web:dev": "vite --config vite.config.mjs",
+    "web:build": "vite build --config vite.config.mjs",
     "app:dev": "node scripts/run-electron.js",
     "app:pack": "node scripts/build-app.js --variant standard --platform dir",
     "app:dist:mac": "node scripts/build-app.js --variant standard --platform mac",
@@ -38,11 +40,16 @@
     "playwright-core": "^1.65.1"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@vitejs/plugin-vue": "^6.1.0",
     "electron": "^45.4.1",
     "electron-builder": "^26.18.0",
     "mysql-memory-server": "^1.18.0",
     "pg-mem": "^3.0.14",
-    "postgres-memory-server": "^0.3.0"
+    "postgres-memory-server": "^0.3.0",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.0",
+    "vue": "^3.5.46"
   },
   "keywords": [
     "douyin",

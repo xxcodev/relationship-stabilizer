@@ -118,7 +118,7 @@ const RECOMMEND_TAB_JS = `(() => {
   const nodes = [...document.querySelectorAll('a,div,span')].filter((e) => {
     if (norm(e.textContent) !== '推荐') return false;
     const r = e.getBoundingClientRect();
-    return r.width > 0 && r.height > 0 && r.y < 200 && r.y >= 0;
+    return r.width > 0 && r.height > 0 && r.y < 520 && r.y >= 0;
   });
   if (!nodes.length) return null;
   const link = nodes.find((e) => e.tagName === 'A');
@@ -126,6 +126,18 @@ const RECOMMEND_TAB_JS = `(() => {
   el.scrollIntoView({ block: 'center' });
   const r = el.getBoundingClientRect();
   return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + Math.min(r.height / 2, 20)), text: norm(el.textContent) };
+})()`;
+
+const OPEN_GRID_VIDEO_JS = `(() => {
+  const links = [...document.querySelectorAll('a[href*="/video/"]')].filter((a) => {
+    const r = a.getBoundingClientRect();
+    return r.width >= 120 && r.height >= 120 && r.top >= 0 && r.top < window.innerHeight;
+  });
+  const el = links[0];
+  if (!el) return null;
+  el.scrollIntoView({ block: 'center' });
+  const r = el.getBoundingClientRect();
+  return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2), href: el.getAttribute('href') || '' };
 })()`;
 
 async function openRecommendation(base, logger) {
@@ -200,11 +212,40 @@ async function driveShare({ port, friend, keyword, logger, verifyIdentity }) {
   }
 
   let share = null;
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 4; i++) {
+    if (i > 0) {
+      await postJson(base, '/press', { key: 'Escape' }).catch(() => ({}));
+      await sleep(300);
+      const onGrid = /\/jingxuan(?:[/?#]|$)/.test(String(share?.url || '')) || share?.shareButtonCount === 0;
+      let recovered = false;
+      if (onGrid) {
+        const card = await postJson(base, '/eval', { js: OPEN_GRID_VIDEO_JS }).catch(() => null);
+        if (card?.out) {
+          log(logger, `当前页未找到视频分享按钮，尝试打开视频卡片 (${card.out.x},${card.out.y})…`);
+          await postJson(base, '/click', { x: card.out.x, y: card.out.y }).catch(() => ({}));
+          await sleep(2500);
+          recovered = true;
+        }
+      }
+      if (!recovered) {
+        log(logger, `第 ${i} 次未打开分享面板，切换到下一条视频重试…`);
+        await postJson(base, '/press', { key: 'ArrowDown' }).catch(() => ({}));
+        await sleep(2000);
+      }
+    }
     share = await postJson(base, '/openshare', {}, 24000);
     if (share?.ok) break;
   }
-  if (!share?.ok) throw new Error('没有等到抖音分享面板加载完成，请重试保存会话');
+  if (!share?.ok) {
+    const err = new Error('没有等到抖音分享面板加载完成，请重试保存会话');
+    err.detail = {
+      url: share?.url || '',
+      title: share?.title || '',
+      shot: share?.shot ? path.basename(share.shot) : '',
+      shareButtonCount: share?.shareButtonCount ?? null,
+    };
+    throw err;
+  }
   const rows = Array.isArray(share.rows) ? share.rows : [];
   const first = rows.find((r) => r && (r.name || r.userid));
   if (!first) throw new Error('分享面板里没有可选好友，请先确认抖音里有可分享的好友');

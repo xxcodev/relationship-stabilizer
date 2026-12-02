@@ -90,6 +90,54 @@ test('non-Docker dashboard enforces Basic Auth when DASH_PASSWORD is set', async
     assert.equal(ok.status, 200);
     const data = await ok.json();
     assert.equal(data.account, 'A');
+
+    // Browser HTML request without credentials redirects to /login instead of showing Basic popup
+    const htmlRedirect = await fetch(base + '/', {
+      headers: { Accept: 'text/html,application/xhtml+xml' },
+      redirect: 'manual',
+    });
+    assert.equal(htmlRedirect.status, 302);
+    assert.equal(htmlRedirect.headers.get('location'), '/login');
+
+    // /api/auth/me is public and reflects current auth state
+    const meBefore = await (await fetch(base + '/api/auth/me')).json();
+    assert.equal(meBefore.authEnabled, true);
+    assert.equal(meBefore.authenticated, false);
+
+    // Wrong credentials return 401
+    const badLogin = await fetch(base + '/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'ops', password: 'wrong' }),
+    });
+    assert.equal(badLogin.status, 401);
+
+    // Valid credentials issue HttpOnly df_session cookie that unlocks both API and HTML
+    const goodLogin = await fetch(base + '/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'ops', password: 's3cr3t-password', remember: true }),
+    });
+    assert.equal(goodLogin.status, 200);
+    const setCookie = goodLogin.headers.get('set-cookie') || '';
+    assert.match(setCookie, /df_session=/);
+    assert.match(setCookie, /HttpOnly/i);
+    assert.match(setCookie, /Max-Age=604800/);
+    const cookiePair = setCookie.split(';')[0];
+
+    const meAfter = await (await fetch(base + '/api/auth/me', { headers: { Cookie: cookiePair } })).json();
+    assert.equal(meAfter.authenticated, true);
+    assert.equal(meAfter.username, 'ops');
+
+    const apiWithCookie = await fetch(base + '/api/status', { headers: { Cookie: cookiePair } });
+    assert.equal(apiWithCookie.status, 200);
+
+    const logoutRes = await fetch(base + '/api/auth/logout', {
+      method: 'POST',
+      headers: { Cookie: cookiePair },
+    });
+    assert.equal(logoutRes.status, 200);
+    assert.match(logoutRes.headers.get('set-cookie') || '', /Max-Age=0/);
   } finally {
     if (server) server.close();
     try { db.close(); } catch (e) {}

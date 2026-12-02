@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.32.27 — 2026-12-02
+
+- **修复 Docker/纯 API 定时会话自动刷新失败**（`src/browser-server.js`、`src/api-export.js`、`src/docker-login.js`）：
+  - Docker（Xvfb）环境下后台刷新不再移出屏幕或最小化窗口，避免 X11 挂起渲染与悬浮事件导致分享面板超时。
+  - 放宽「推荐」Tab 定位范围并在落入 `/jingxuan` 网格页时自动点开视频卡片；`/openshare` 失败重试时自动按 `Esc` 关弹窗并按 `ArrowDown` 切换下一条视频，失败日志保留页面 URL 与截图名用于排查。
+- **独立登录页面与 HttpOnly Cookie 会话认证**（`src/http-auth.js`、`src/dashboard.js`、`web/src/components/LoginView.vue`）：
+  - 新增 `/login` 登录页面与 `/api/auth/{me,login,logout}` 接口，支持 7 天免登、密码显隐、防爆破限流、侧栏/抽屉退出登录，并保持 100% 向下兼容 HTTP Basic Auth。
+- **Vue 3 + Tailwind CSS v4 + Vite 前端重构、宽屏流式布局与手机端全面适配**（`web/`、`vite.config.mjs`、`Dockerfile`）：
+  - 取消高分辨率宽屏下 1440px/1100px 窄孤岛留白，首页与排查中心支持宽屏多栏与右侧粘性自动归因面板。
+  - 手机端新增顶部吸顶栏、底部 5 Tab 导航栏（适配安全区）、左侧滑出抽屉（含账户切换、服务/慢递控制与退出登录）及排查详情 Bottom Sheet。
+
 ## 0.32.26 — 2026-12-01
 
 - **首页新增「今日待发视频」预选与换片标签页**（`src/plan-videos.js`、`src/routes/plan-videos.js`、`src/scheduler.js`、`src/page.html`）：

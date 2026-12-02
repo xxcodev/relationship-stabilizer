@@ -1462,8 +1462,73 @@ function autoReadView(acc = currentAccount()) {
   return autoRead.view(acc, { friends: slow.friends, api: slow.api });
 }
 
-const PAGE = fs.readFileSync(path.join(__dirname, 'page.html'), 'utf8');
+const PUBLIC_DIR = path.join(__dirname, 'public');
+const LEGACY_PAGE_FILE = path.join(__dirname, 'page.html');
 const APP_VERSION = require('../package.json').version;
+const STATIC_MIME = {
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.html': 'text/html; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.woff2': 'font/woff2',
+  '.json': 'application/json; charset=utf-8',
+};
+
+function readFrontendHtml(name) {
+  const built = path.join(PUBLIC_DIR, name);
+  if (fs.existsSync(built)) return fs.readFileSync(built, 'utf8');
+  if (name === 'index.html' && fs.existsSync(LEGACY_PAGE_FILE)) {
+    return fs.readFileSync(LEGACY_PAGE_FILE, 'utf8');
+  }
+  return null;
+}
+
+function serveHtml(req, res, html) {
+  const etag = '"' + crypto.createHash('sha1').update(html).digest('hex').slice(0, 16) + '"';
+  res.setHeader('ETag', etag);
+  res.setHeader('Cache-Control', 'no-cache');
+  if (req.headers['if-none-match'] === etag) {
+    res.statusCode = 304;
+    return res.end();
+  }
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  if (String(req.headers['accept-encoding'] || '').includes('gzip')) {
+    res.setHeader('Content-Encoding', 'gzip');
+    res.setHeader('Vary', 'Accept-Encoding');
+    return res.end(zlib.gzipSync(Buffer.from(html, 'utf8')));
+  }
+  return res.end(html);
+}
+
+function tryServePublicAsset(req, res, pathname) {
+  if (!['GET', 'HEAD'].includes(req.method) || !pathname.startsWith('/assets/')) return false;
+  const rel = pathname.slice('/assets/'.length);
+  if (!rel || rel.includes('\0') || rel.split('/').some((part) => !part || part === '.' || part === '..')) return false;
+  const assetsRoot = path.resolve(PUBLIC_DIR, 'assets');
+  const full = path.resolve(assetsRoot, rel);
+  if (!full.startsWith(assetsRoot + path.sep) || !fs.existsSync(full) || !fs.statSync(full).isFile()) return false;
+  const ext = path.extname(full).toLowerCase();
+  res.setHeader('Content-Type', STATIC_MIME[ext] || 'application/octet-stream');
+  res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+  if (req.method === 'HEAD') {
+    res.statusCode = 200;
+    res.end();
+    return true;
+  }
+  const buf = fs.readFileSync(full);
+  if (['.js', '.mjs', '.css', '.svg', '.json'].includes(ext) && String(req.headers['accept-encoding'] || '').includes('gzip')) {
+    res.setHeader('Content-Encoding', 'gzip');
+    res.setHeader('Vary', 'Accept-Encoding');
+    res.end(zlib.gzipSync(buf));
+    return true;
+  }
+  res.end(buf);
+  return true;
+}
 
 function send(res, code, obj) {
   res.statusCode = code;
@@ -1561,12 +1626,53 @@ function startServer({ host = env.dashboard.host, port = env.dashboard.port } = 
     fetchDouyinWebJson,
     SHOTS_DIR,
   };
+  const activeAuth = dockerWeb ? dockerWeb.getAuth() : optionalAuth;
   const server = http.createServer(async (req, res) => {
     const u = new URL(req.url, `http://${host}`);
     res.setHeader('Cache-Control', 'no-store');
     try {
       if (dockerWeb && (!dockerWeb.authorize(req, res) || dockerWeb.handle(req, res, loginAccess))) return;
       if (optionalAuth && !optionalAuth.authorize(req, res)) return;
+      if (u.pathname === '/api/auth/me' && req.method === 'GET') {
+        return send(res, 200, {
+          ok: true,
+          authEnabled: Boolean(activeAuth),
+          authenticated: activeAuth ? activeAuth.authenticated(req) : true,
+          username: activeAuth && activeAuth.authenticated(req) ? activeAuth.username : '',
+          version: APP_VERSION,
+        });
+      }
+      if (u.pathname === '/api/auth/login' && req.method === 'POST') {
+        if (!activeAuth) return send(res, 200, { ok: true, authEnabled: false, username: '' });
+        if (activeAuth.isRateLimited(req)) {
+          return send(res, 429, { ok: false, error: '尝试次数过多，请 15 分钟后再试' });
+        }
+        const input = await readLoginRequest(req);
+        const user = String(input.username || '').trim();
+        const pass = String(input.password || '');
+        if (!activeAuth.verifyCredentials(user, pass)) {
+          activeAuth.recordFailure(req);
+          return send(res, 401, { ok: false, error: '账号或密码不正确' });
+        }
+        activeAuth.clearFailures(req);
+        activeAuth.setSessionCookie(req, res, { remember: Boolean(input.remember) });
+        return send(res, 200, { ok: true, authEnabled: true, username: activeAuth.username });
+      }
+      if (u.pathname === '/api/auth/logout' && req.method === 'POST') {
+        if (activeAuth) activeAuth.clearSessionCookie(req, res);
+        return send(res, 200, { ok: true });
+      }
+      if ((u.pathname === '/login' || u.pathname === '/login/') && ['GET', 'HEAD'].includes(req.method)) {
+        if (activeAuth && activeAuth.authenticated(req)) {
+          res.writeHead(302, { Location: '/' }).end();
+          return;
+        }
+        const rawLogin = readFrontendHtml('login.html');
+        if (rawLogin) {
+          return serveHtml(req, res, rawLogin.replaceAll('__APP_VERSION__', APP_VERSION));
+        }
+        return send(res, 404, { error: 'login page not built' });
+      }
       if (loginWorkspace && u.pathname.startsWith('/api/login-workspace/')) {
         if (u.pathname === '/api/login-workspace/status' && req.method === 'GET') {
           return send(res, 200, await loginWorkspace.status(u.searchParams.get('id')));
@@ -1623,23 +1729,13 @@ function startServer({ host = env.dashboard.host, port = env.dashboard.port } = 
           return res.end(fs.readFileSync(file));
         }
       }
+      if (tryServePublicAsset(req, res, u.pathname)) return;
       if (u.pathname === '/') {
         const pools = repos.listPools().map((p) => p.name);
-        const html = PAGE.replace('__POOL_NAMES__', JSON.stringify(pools)).replaceAll('__APP_VERSION__', APP_VERSION);
-        const etag = '"' + crypto.createHash('sha1').update(html).digest('hex').slice(0, 16) + '"';
-        res.setHeader('ETag', etag);
-        res.setHeader('Cache-Control', 'no-cache');
-        if (req.headers['if-none-match'] === etag) {
-          res.statusCode = 304;
-          return res.end();
-        }
-        res.setHeader('Content-Type', 'text/html; charset=utf-8');
-        if (String(req.headers['accept-encoding'] || '').includes('gzip')) {
-          res.setHeader('Content-Encoding', 'gzip');
-          res.setHeader('Vary', 'Accept-Encoding');
-          return res.end(zlib.gzipSync(Buffer.from(html, 'utf8')));
-        }
-        return res.end(html);
+        const raw = readFrontendHtml('index.html');
+        if (!raw) return send(res, 500, { error: 'dashboard page not available' });
+        const html = raw.replace('__POOL_NAMES__', JSON.stringify(pools)).replaceAll('__APP_VERSION__', APP_VERSION);
+        return serveHtml(req, res, html);
       }
       // Every account can be deleted (the last one too). Until a new account is added the panel
       // and account-admin endpoints keep working; account-scoped data endpoints answer 409 so the

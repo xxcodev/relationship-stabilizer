@@ -14,6 +14,7 @@ jobs:
         with:
           node-version: 24
       - run: npm install
+      - run: npm run web:build
       - run: npm run check
       # Runs the full unit & integration test suite (opt-in real MySQL/PG tests auto-skip on CI)
       - run: npm test

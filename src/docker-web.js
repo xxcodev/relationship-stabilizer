@@ -209,4 +209,4 @@ function attach(server, { canView }) {
   });
 }
 
-module.exports = { loadCredentials, authorize, handle, attach };
+module.exports = { loadCredentials, getAuth, authorize, handle, attach };
