@@ -1,11 +1,40 @@
 ARG NODE_BASE_IMAGE=node:24-bookworm-slim
-FROM ${NODE_BASE_IMAGE} AS web-build
 
+# Normalize version to 0.0.0 with pinned mtime so version bumps alone never
+# invalidate cached npm dependencies or the ~320MB Playwright Chromium layer.
+FROM ${NODE_BASE_IMAGE} AS deps-manifest
+WORKDIR /src
+COPY package.json package-lock.json ./
+RUN node -e '\
+  const fs = require("node:fs"); \
+  const pkg = JSON.parse(fs.readFileSync("package.json", "utf8")); \
+  const lock = JSON.parse(fs.readFileSync("package-lock.json", "utf8")); \
+  pkg.version = "0.0.0"; \
+  delete pkg.build; \
+  lock.version = "0.0.0"; \
+  if (lock.packages && lock.packages[""]) lock.packages[""].version = "0.0.0"; \
+  fs.mkdirSync("/deps", { recursive: true }); \
+  for (const [name, obj] of [["package.json", pkg], ["package-lock.json", lock]]) { \
+    const p = "/deps/" + name; \
+    fs.writeFileSync(p, JSON.stringify(obj, null, 2)); \
+    fs.chmodSync(p, 0o644); \
+    fs.utimesSync(p, 0, 0); \
+  }'
+
+FROM ${NODE_BASE_IMAGE} AS web-build
 WORKDIR /app
-COPY package.json package-lock.json vite.config.mjs ./
+COPY --from=deps-manifest /deps/package.json /deps/package-lock.json ./
+RUN npm ci --no-audit --no-fund --ignore-scripts
+COPY vite.config.mjs ./
 COPY web ./web
-RUN npm ci --no-audit --no-fund --ignore-scripts \
-    && npm run web:build
+RUN npm run web:build
+
+FROM ${NODE_BASE_IMAGE} AS prod-deps
+WORKDIR /app
+COPY --from=deps-manifest /deps/package.json /deps/package-lock.json ./
+RUN npm ci --omit=dev --no-audit --no-fund \
+    && npm cache clean --force \
+    && chmod -R a+rX /app/node_modules
 
 FROM ${NODE_BASE_IMAGE}
 
@@ -22,7 +51,8 @@ ENV NODE_ENV=production \
     PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright
 
 WORKDIR /app
-COPY package.json package-lock.json ./
+
+# 1. Static OS / X11 / VNC / CJK font packages (~180MB) — independent of repo files.
 RUN apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         ca-certificates \
@@ -35,23 +65,27 @@ RUN apt-get update \
         x11-utils \
         x11vnc \
         xvfb \
-    && npm ci --omit=dev --no-audit --no-fund \
-    && DEBIAN_FRONTEND=noninteractive node node_modules/playwright-core/cli.js install --with-deps chromium --no-shell --no-progress \
-    && npm cache clean --force \
     && rm -rf /var/lib/apt/lists/* \
     && install -d -o node -g node -m 0750 /data \
+    && install -d -m 1777 /tmp/.X11-unix
+
+# 2. Production node_modules (~15MB) & Playwright Chromium (~320MB) — cached across
+# code edits and version bumps; only rebuilt when dependencies actually change.
+COPY --from=prod-deps /app/node_modules ./node_modules
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive node node_modules/playwright-core/cli.js install --with-deps chromium --no-shell --no-progress \
+    && rm -rf /var/lib/apt/lists/* \
     && chmod -R a+rX "$PLAYWRIGHT_BROWSERS_PATH"
 
+# 3. App code, real package.json (current version), and built frontend (~2MB).
+COPY package.json package-lock.json LICENSE README.md ./
 COPY src ./src
 COPY --from=web-build /app/src/public ./src/public
 COPY schema ./schema
 COPY app/viewer.html ./app/viewer.html
-COPY LICENSE README.md ./
-RUN install -d -m 1777 /tmp/.X11-unix
-# Checkouts on some NAS hosts carry restrictive (0700) file modes; COPY keeps
-# them, which makes /app unreadable for the unprivileged node user. Relax read
-# access for the app tree (directories and executables stay traversable).
-RUN chmod -R a+rX /app
+# Checkouts on some NAS hosts carry restrictive (0700) file modes; relax read
+# access on copied app files only (without touching cached node_modules).
+RUN chmod -R a+rX /app/src /app/schema /app/app /app/package.json /app/package-lock.json /app/LICENSE /app/README.md
 
 USER node
 EXPOSE 9400

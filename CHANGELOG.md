@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.32.30 — 2026-12-02
+
+- **Docker 镜像分层缓存优化**（`Dockerfile`）：
+  - 将静态系统软件层（中文字体 / Xvfb / noVNC 等）前置并与仓库文件解耦；引入 `deps-manifest` 阶段归一化 `version` 并固定 `mtime`，使仅改业务代码或升版本号时不再击穿 `node_modules` 与 ~320MB 的 Playwright Chromium 缓存层。
+  - 将末尾 `chmod -R a+rX` 收敛至应用代码文件，避免复写 `node_modules` 层；后续升级镜像时 NAS / Docker 仅需增量拉取 ~2–4MB 业务层，不再每次重下 ~500MB。
+
 ## 0.32.29 — 2026-12-02
 
 - **手机端视觉与可用性全面优化**（`web/index.html`、`web/src/components/MobileChrome.vue`、`web/src/styles/responsive-modern.css`、`web/src/legacy-runtime.js`）：
