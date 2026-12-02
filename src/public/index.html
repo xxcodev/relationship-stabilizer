@@ -17,9 +17,9 @@
   </script>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%92%8C%3C/text%3E%3C/svg%3E" />
   <title>心动投递 · 控制台</title>
-  <script type="module" crossorigin src="/assets/index-TRS8pV5U.js"></script>
+  <script type="module" crossorigin src="/assets/index-DgQK2G-S.js"></script>
   <link rel="modulepreload" crossorigin href="/assets/vue.runtime.esm-bundler-BFCzApr8.js">
-  <link rel="stylesheet" crossorigin href="/assets/index-CcicdLNe.css">
+  <link rel="stylesheet" crossorigin href="/assets/index-8eUwSvF4.css">
 </head>
 <body>
 <div class="ambient-bg" id="ambientBg" aria-hidden="true"><span class="ambient-blob a"></span><span class="ambient-blob b"></span></div>
@@ -136,7 +136,7 @@
           <div class="kv"><span>运行模式</span><b id="homeApiMode">纯 API（零浏览器）</b></div>
           <div class="kv"><span>会话状态</span><b id="homeApiSession">-</b></div>
           <div class="kv"><span>可选好友</span><b id="homeApiFriend">-</b></div>
-          <div class="card-actions"><button class="btn ghost sm" data-goto="config" data-config-tab="advanced">管理会话</button></div>
+          <div class="card-actions"><button class="btn ghost sm" data-goto="accounts">管理会话</button></div>
         </div>
       </div>
 
@@ -371,7 +371,6 @@
           <div class="account-actions">
             <button class="btn primary sm" id="acctReconnect" type="button" hidden>重新登录</button>
             <button class="btn soft sm" id="acctDetectName">纯 API 识别昵称</button>
-            <button class="btn ghost sm" id="acctSessionBtn" data-goto="config" data-config-tab="advanced">管理纯 API 会话</button>
           </div>
           <details class="account-rename">
             <summary>重命名账户</summary>
@@ -405,6 +404,48 @@
               <label class="f"><span>第一个好友</span><input id="newAcctFriend" placeholder="可留空"></label>
             </div>
             <button class="btn ghost sm" id="newAcctAdd">仅创建（不扫码）</button>
+          </details>
+        </div>
+      </div>
+
+      <div class="card" id="apiSessionCard" style="margin-bottom:16px">
+        <div id="apiSessionBlock">
+          <div class="sub-head">
+            <div>
+              <div class="eyebrow">当前账户 · 纯 API 会话与登录</div>
+              <div class="field-note">选片、定时转发、慢递、自动已读与互关同步均直接走纯 API；操作后立即生效。</div>
+            </div>
+            <span class="pill" id="apiBadge">检查中…</span>
+          </div>
+          <div class="switch-row" style="margin-top:6px">
+            <div>
+              <b>会话到期前自动刷新</b>
+              <div class="field-note">将在会话到期前 2 小时自动刷新登录态与模板。</div>
+            </div>
+            <div class="switch-control">
+              <span class="switch-state" id="apiAutoText">-</span>
+              <button class="switch" id="apiAutoSwitch" type="button" role="switch" aria-checked="false" aria-label="会话到期前自动刷新"></button>
+            </div>
+          </div>
+          <div class="card-actions">
+            <button class="btn primary sm" id="btnApiRefresh" type="button" disabled>刷新会话</button>
+          </div>
+          <div class="field-note" id="apiLoginHint" hidden></div>
+          <div class="field-note" id="apiMsg" style="margin-top:8px"></div>
+          <details style="margin-top:12px">
+            <summary>手动导入会话 JSON（零浏览器）</summary>
+            <div class="field-note" style="margin-bottom:8px">粘贴包含 <code>cookies</code>、<code>template</code> 等字段的会话 JSON 即可直接导入当前账户。</div>
+            <textarea id="apiImportJson" style="width:100%;min-height:90px;font-family:ui-monospace,monospace;font-size:11.5px" placeholder='{"cookies":[...],"template":{"bodyB64":"..."}}'></textarea>
+            <div class="card-actions" style="margin-top:8px">
+              <button class="btn primary sm" id="btnApiImport" type="button">导入会话</button>
+              <span class="field-note" id="apiImportMsg"></span>
+            </div>
+          </details>
+          <details style="margin-top:10px;margin-bottom:0">
+            <summary>会话详情与可用好友</summary>
+            <div id="apiLine" class="hint" style="line-height:1.8">检查中…</div>
+            <div class="eyebrow" style="margin-top:12px">可选好友（来自会话）</div>
+            <div class="chips" id="apiFriends" style="margin-top:6px"><span class="muted">-</span></div>
           </details>
         </div>
       </div>
@@ -808,7 +849,7 @@
                 <span class="section-num">05</span>
                 <div>
                   <div class="eyebrow">高级与维护</div>
-                  <div class="section-sub">池间延迟、自然分享与纯 API 会话管理。</div>
+                  <div class="section-sub">池间延迟与自然分享设置。</div>
                 </div>
               </div>
             </header>
@@ -834,44 +875,9 @@
                 <div class="field-note" id="maintMsg" style="margin-top:10px">自然分享按需开启。<span class="hint-tip" tabindex="0" role="button" aria-label="查看自然分享说明" data-tip="自然分享：每次随机发 1–2 个视频，全部走纯 API。文字附言开启时读取公开评论、由 AI 写 1–2 句口语附言；关闭时不读评论、不发文字。">?</span></div>
               </div>
 
-              <div class="sub-block" id="apiSessionBlock">
-                <div class="sub-head">
-                  <div>
-                    <div class="eyebrow">纯 API 会话</div>
-                    <div class="field-note">选片、定时转发、慢递、自动已读与互关同步均直接走纯 API；操作后立即生效。</div>
-                  </div>
-                  <span class="pill" id="apiBadge">检查中…</span>
-                </div>
-                <div class="switch-row" style="margin-top:6px">
-                  <div>
-                    <b>会话到期前自动刷新</b>
-                    <div class="field-note">将在会话到期前 2 小时自动刷新登录态与模板。</div>
-                  </div>
-                  <div class="switch-control">
-                    <span class="switch-state" id="apiAutoText">-</span>
-                    <button class="switch" id="apiAutoSwitch" type="button" role="switch" aria-checked="false" aria-label="会话到期前自动刷新"></button>
-                  </div>
-                </div>
-                <div class="card-actions">
-                  <button class="btn soft sm" id="btnApiRefresh" type="button" disabled>刷新会话</button>
-                </div>
-                <div class="field-note" id="apiLoginHint" hidden></div>
-                <div class="field-note" id="apiMsg" style="margin-top:8px"></div>
-                <details style="margin-top:12px">
-                  <summary>手动导入会话 JSON（零浏览器）</summary>
-                  <div class="field-note" style="margin-bottom:8px">粘贴包含 <code>cookies</code>、<code>template</code> 等字段的会话 JSON 即可直接导入当前账户。</div>
-                  <textarea id="apiImportJson" style="width:100%;min-height:90px;font-family:ui-monospace,monospace;font-size:11.5px" placeholder='{"cookies":[...],"template":{"bodyB64":"..."}}'></textarea>
-                  <div class="card-actions" style="margin-top:8px">
-                    <button class="btn primary sm" id="btnApiImport" type="button">导入会话</button>
-                    <span class="field-note" id="apiImportMsg"></span>
-                  </div>
-                </details>
-                <details style="margin-top:10px;margin-bottom:0">
-                  <summary>会话详情与可用好友</summary>
-                  <div id="apiLine" class="hint" style="line-height:1.8">检查中…</div>
-                  <div class="eyebrow" style="margin-top:12px">可选好友（来自会话）</div>
-                  <div class="chips" id="apiFriends" style="margin-top:6px"><span class="muted">-</span></div>
-                </details>
+              <div class="source-note">
+                <span>抖音「重新登录」、会话到期前自动刷新与 JSON 导入已统一收纳到「账户」页管理。</span>
+                <button class="pool-ai-link" type="button" data-goto="accounts">前往账户页 ↗</button>
               </div>
             </div>
           </section>

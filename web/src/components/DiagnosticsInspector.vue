@@ -98,7 +98,7 @@ async function triggerRefreshSession() {
 
 function goSessionConfig() {
   mobileSheetOpen.value = false;
-  window.__hbBridge?.navigateConfigTab?.('advanced');
+  window.__hbBridge?.navigate?.('accounts');
 }
 
 onMounted(() => {

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.32.28 — 2026-12-02
+
+- **「重新登录」与纯 API 会话管理迁移至「账户」页**（`web/index.html`、`web/src/legacy-runtime.js`、`web/src/components/DiagnosticsInspector.vue`）：
+  - 将原「配置 → 05 高级与维护」中的纯 API 会话卡片（重新登录、刷新会话、到期前自动刷新开关、手动导入会话 JSON、会话详情）整体移至「账户」页，账户列表与首页/排查快捷跳转统一指向「账户」页；高级与维护仅保留发送高级参数。
+- **修复 `<dialog>` 登录弹窗偏移左上角问题**（`web/src/styles/responsive-modern.css`）：
+  - 为 `.login-dialog` / `dialog` 显式补全 `margin: auto; position: fixed; inset: 0;` 及背景毛玻璃遮罩，桌面端与手机端均严格居中显示。
+
 ## 0.32.27 — 2026-12-02
 
 - **修复 Docker/纯 API 定时会话自动刷新失败**（`src/browser-server.js`、`src/api-export.js`、`src/docker-login.js`）：

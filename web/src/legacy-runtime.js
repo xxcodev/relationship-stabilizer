@@ -1696,7 +1696,10 @@ async function loadAccounts() {
     renderAccounts();
     if (state.acctMenuOpen) renderAcctMenu();
     renderTopbar(); renderSidebar();
-    if (hasAccounts()) loadMutualCacheOnly().catch(() => {});
+    if (hasAccounts()) {
+      loadMutualCacheOnly().catch(() => {});
+      loadApiSession(acc.active).catch(() => {});
+    }
   } catch (e) { toast('账户加载失败：' + e.message, 'bad'); }
 }
 function renderAccounts() {
@@ -1730,6 +1733,8 @@ function renderAccounts() {
     $('#acctRename').value = '';
     setPill($('#acctPill'), '无账户', 'warn');
   }
+  const sessionCard = $('#apiSessionCard');
+  if (sessionCard) sessionCard.hidden = !active;
   const sessionBtn = $('#acctSessionBtn');
   if (sessionBtn) sessionBtn.disabled = !active;
   $('#acctDetectName').disabled = !active;
@@ -1750,7 +1755,7 @@ function renderAccounts() {
       + (loginBadge ? ' <span class="pill ' + loginBadge[1] + '" title="' + esc(a.loginError || loginBadge[0]) + '">' + loginBadge[0] + '</span>' : '') + '</div>'
       + '<div class="account-meta">好友 ' + esc((a.friends || []).join('、') || '-') + ' · 端口 ' + a.port + ' · ' + (a.points ?? 0) + ' 个触发点 · ' + a.sends + ' 条</div></div>'
       + '<div class="account-actions">'
-      + (dockerLogin && !isActive ? '<button class="btn soft sm" type="button" data-account-relogin="' + esc(a.label) + '">重新登录</button>' : '')
+      + (dockerLogin ? '<button class="btn soft sm" type="button" data-account-relogin="' + esc(a.label) + '">重新登录</button>' : '')
       + (isActive ? '<button class="btn ghost sm" disabled>面板已选</button>' : '<button class="btn sm" data-switch="' + esc(a.label) + '">切到面板</button>')
       + '<button class="btn ghost sm" data-acc-enable="' + esc(a.label) + '" data-value="' + (a.enabled ? '0' : '1') + '">' + (a.enabled ? '暂停' : '继续') + '</button>'
       + '<button class="btn danger sm" data-acc-del="' + esc(a.label) + '" data-acc-name="' + esc(displayName) + '">删除</button>'
@@ -2304,7 +2309,7 @@ function scheduleWorkspacePoll(workspace) {
         const msg = $('#newAcctMsg');
         if (!workspace.relogin) msg.textContent = '已添加「' + (workspace.nickname || workspace.label) + '」并保存会话。';
         await Promise.all([loadAccounts(), loadHome()]);
-        if (state.view === 'config') await loadApiSession();
+        if (state.view === 'accounts' || state.view === 'config') await loadApiSession();
       }
     } catch (e) {
       if (loginWorkspace !== workspace || revision !== workspace.revision) return;
@@ -3765,11 +3770,12 @@ async function loadFriends() {
 }
 
 function apiSessionAccount() {
+  if (state.view === 'accounts') return state.accounts?.active || state.config?.account || '';
   return state.config?.account || state.accounts?.active || '';
 }
 
 function canRenderApiSession(account) {
-  return state.view === 'config' && account === apiSessionAccount();
+  return (state.view === 'accounts' || state.view === 'config') && account === apiSessionAccount();
 }
 
 let apiRefreshPoll = null;

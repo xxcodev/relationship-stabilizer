@@ -10,6 +10,20 @@ html, body {
   overflow-x: clip;
 }
 
+/* Native <dialog> centering (Tailwind CSS v4 Preflight resets margin to 0) */
+dialog,
+.login-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+}
+
+.login-dialog::backdrop {
+  background: rgba(6, 10, 18, 0.56);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+}
+
 /* 1. High-resolution fluid full-width layout (eliminates wide-screen blank side margins) */
 .main {
   padding: 0 var(--page-gutter) 120px;
