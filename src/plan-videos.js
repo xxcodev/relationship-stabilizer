@@ -361,9 +361,10 @@ async function prepareVideos(acc, state, {
 
     for (let slot = sent; slot < total; slot += 1) {
       const existing = getSlotEntry(point, slot);
-      const currentFriend = (existing && existing.friend && existing.friend !== 'auto')
+      const useCustomFriend = Boolean(existing && existing.customFriend && existing.friend && existing.friend !== 'auto');
+      const currentFriend = useCustomFriend
         ? existing.friend
-        : (pointFriend || 'auto');
+        : (pointFriend || ((existing && existing.friend && existing.friend !== 'auto') ? existing.friend : 'auto'));
       if (replaceUnlocked) {
         if (existing && existing.locked) continue;
         if (friendFilter && friendFilter !== 'all' && currentFriend !== friendFilter) continue;
@@ -388,9 +389,9 @@ async function prepareVideos(acc, state, {
         if (picked.fromCache) fromCacheCount += 1;
 
         let friend = currentFriend;
-        let friendUid = (existing && existing.friend && existing.friend !== 'auto')
+        let friendUid = useCustomFriend
           ? (existing.friendUid || '')
-          : (pointFriend ? pointFriendUid : '');
+          : (pointFriend ? pointFriendUid : ((existing && existing.friend && existing.friend !== 'auto') ? (existing.friendUid || '') : ''));
         if (!friend || friend === 'auto') {
           const auto = pickNextFriend(friendRows, counts, lastFriend);
           friend = auto.name;
@@ -550,9 +551,12 @@ function updateSlot(acc, state, {
   }
 
   const nextLocked = locked !== undefined ? Boolean(locked) : Boolean(existing && existing.locked);
+  const nextCustomFriend = friend !== undefined
+    ? Boolean(nextFriend && nextFriend !== 'auto' && nextFriend !== point.friend)
+    : Boolean(existing && existing.customFriend);
   const nextEntry = existing
-    ? { ...existing, slot: slotNum, friend: nextFriend, friendUid: nextFriendUid, locked: nextLocked }
-    : { slot: slotNum, status: 'pending', awemeId: '', friend: nextFriend, friendUid: nextFriendUid, locked: false };
+    ? { ...existing, slot: slotNum, friend: nextFriend, friendUid: nextFriendUid, locked: nextLocked, customFriend: nextCustomFriend }
+    : { slot: slotNum, status: 'pending', awemeId: '', friend: nextFriend, friendUid: nextFriendUid, locked: false, customFriend: nextCustomFriend };
 
   setSlotEntry(point, slotNum, nextEntry);
   state.updatedAt = new Date().toISOString();
@@ -563,10 +567,12 @@ function getPlannedForExecution(point, slot) {
   const entry = getSlotEntry(point, slot);
   const video = entry && entry.awemeId ? entry : null;
   let friend = null;
-  if (entry && entry.friend && entry.friend !== 'auto') {
+  if (entry && entry.customFriend && entry.friend && entry.friend !== 'auto') {
     friend = { name: entry.friend, userid: entry.friendUid || '' };
   } else if (point && point.friend) {
     friend = { name: point.friend, userid: point.friendUid || '' };
+  } else if (entry && entry.friend && entry.friend !== 'auto') {
+    friend = { name: entry.friend, userid: entry.friendUid || '' };
   }
   return { video, friend };
 }
@@ -769,12 +775,13 @@ function buildQueueView(acc, state, { friends = null, pools = null } = {}) {
       const isSent = slot < sent || p.status === 'done' || (entry && entry.status === 'sent');
       const isSkipped = !isSent && (p.status === 'skipped' || p.status === 'aborted');
       const status = isSent ? 'sent' : (isSkipped ? p.status : 'pending');
-      const friend = (entry && entry.friend && entry.friend !== 'auto')
-        ? entry.friend
-        : (pointFriend || 'auto');
-      const friendUid = (entry && entry.friend && entry.friend !== 'auto')
-        ? (entry.friendUid || '')
-        : (pointFriend ? pointFriendUid : '');
+      const useCustomFriend = Boolean(entry && entry.customFriend && entry.friend && entry.friend !== 'auto');
+      const friend = isSent
+        ? ((entry && entry.friend && entry.friend !== 'auto') ? entry.friend : (pointFriend || 'auto'))
+        : (useCustomFriend ? entry.friend : (pointFriend || ((entry && entry.friend && entry.friend !== 'auto') ? entry.friend : 'auto')));
+      const friendUid = isSent
+        ? ((entry && entry.friend && entry.friend !== 'auto') ? (entry.friendUid || '') : (pointFriend ? pointFriendUid : ''))
+        : (useCustomFriend ? (entry.friendUid || '') : (pointFriend ? pointFriendUid : ((entry && entry.friend && entry.friend !== 'auto') ? (entry.friendUid || '') : '')));
       const hasVideo = Boolean(entry && entry.awemeId);
 
       if (status === 'pending') {

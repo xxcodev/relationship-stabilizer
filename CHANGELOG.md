@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.32.33 — 2026-12-03
+
+- **会话过期自动生成提示与刷新联动**（`src/dashboard.js`、`src/routes/api-session.js`、`web/src/legacy-runtime.js`）：
+  - 顶部「自动生成暂停」横幅在纯 API 会话过期时展示中文引导与「立即刷新会话」「前往账户页」快捷按钮。
+  - Docker 及桌面端会话刷新、扫码登录或导入成功后自动触发补全今日待发视频。
+- **修复旧版升级后泳道好友计数自愈对齐与时间轴防重叠**（`src/burst.js`、`src/plan-videos.js`、`web/src/legacy-runtime.js`、`web/src/styles/legacy-base.css`）：
+  - 继承旧版未绑定泳道的点位时自动对齐未发槽位的好友归属，未手动改过收件人的泳道槽位始终归属当前泳道好友，消除升级后好友数量统计偏差。
+  - 24h 多好友泳道密集圆点按间距自动稀疏展示静态时间标签（悬停/选中或放大时段时清晰展示），并同步更新首页顶栏副标题。
+
 ## 0.32.32 — 2026-12-03
 
 - **排班按每位开启好友等量发送（多好友泳道模型）**（`src/burst.js`、`src/schedule.js`、`src/scheduler.js`、`src/dashboard.js`、`src/routes/config.js`、`src/routes/friends.js`）：

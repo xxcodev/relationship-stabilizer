@@ -11,7 +11,7 @@ module.exports = async function handleApiSessionRoutes(req, res, u, ctx) {
   const {
     send, readJsonBody, readLoginRequest, SESSION_IMPORT_BODY_LIMIT,
     currentAccount, accountFromInput, settingOn, loginWorkspace,
-    apiRefreshJobs, lastErrorLine, ensureMutualAutoSync,
+    apiRefreshJobs, lastErrorLine, ensureMutualAutoSync, triggerAutoPrepareToday,
   } = ctx;
 
   if (u.pathname === '/api/api-session') {
@@ -102,7 +102,10 @@ module.exports = async function handleApiSessionRoutes(req, res, u, ctx) {
         });
         if (code === 0) {
           const refreshedAcc = repos.getAccount(label);
-          if (refreshedAcc) ensureMutualAutoSync(refreshedAcc, { reason: 'session-refresh', force: true });
+          if (refreshedAcc) {
+            ensureMutualAutoSync(refreshedAcc, { reason: 'session-refresh', force: true });
+            if (typeof triggerAutoPrepareToday === 'function') triggerAutoPrepareToday(refreshedAcc, { force: true, reason: 'session-refresh' });
+          }
         }
       });
       child.unref();
@@ -136,6 +139,9 @@ module.exports = async function handleApiSessionRoutes(req, res, u, ctx) {
     if (!loginWorkspace) apiSession.save(session, acc.label);
     repos.logEvent('api-session-import', { account: acc.label, cookies: session.cookies.length, hasTemplate: !!(session.template && session.template.bodyB64) });
     if (!loginWorkspace) ensureMutualAutoSync(acc, { reason: 'session-import', force: true });
+    if (st.valid && typeof triggerAutoPrepareToday === 'function') {
+      triggerAutoPrepareToday(acc, { force: true, reason: 'session-import' });
+    }
     send(res, 200, { ok: true, valid: st.valid, reason: st.reason || null, cookies: session.cookies.length });
     return true;
   }

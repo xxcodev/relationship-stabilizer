@@ -855,8 +855,16 @@ function reconcileState(state, { day, burst, nowMs, random = Math.random, friend
             lastError: String(prev.lastError || ''),
           };
           if (friendObj) {
+            const adoptingLegacy = !prev.friend;
             point.friend = friendObj.name;
             if (friendObj.userid) point.friendUid = friendObj.userid;
+            if (adoptingLegacy && Array.isArray(point.plannedVideos)) {
+              point.plannedVideos = point.plannedVideos.map((v) => (
+                v && Number(v.slot) >= sent && v.status !== 'sent'
+                  ? { ...v, friend: friendObj.name, friendUid: friendObj.userid || '' }
+                  : v
+              ));
+            }
           }
           points.push(reconcileRunningPoint(point, b, nowMs, rekeyed));
         });
@@ -914,8 +922,16 @@ function reconcileState(state, { day, burst, nowMs, random = Math.random, friend
         lastError: String(prev.lastError || ''),
       };
       if (friendObj) {
+        const adoptingLegacy = !prev.friend;
         point.friend = friendObj.name;
         if (friendObj.userid) point.friendUid = friendObj.userid;
+        if (adoptingLegacy && Array.isArray(point.plannedVideos)) {
+          point.plannedVideos = point.plannedVideos.map((v) => (
+            v && Number(v.slot) >= sent && v.status !== 'sent'
+              ? { ...v, friend: friendObj.name, friendUid: friendObj.userid || '' }
+              : v
+          ));
+        }
       }
       points.push(reconcileRunningPoint(point, b, nowMs, rekeyed));
     });

@@ -182,7 +182,7 @@ async function postJSON(url, body, method = 'POST') {
 
 /* ---------------- navigation ---------------- */
 const VIEW_META = {
-  home: ['首页', '总览 · 今日排班 · 好友'],
+  home: ['首页', '总览 · 排班与待发视频 · 好友'],
   accounts: ['账户', '当前账户 · 多账户切换 · 登录状态'],
   config: ['配置', '计划 · 视频 · AI · 数据库 · 高级与维护'],
   records: ['记录', '发送历史 · 分类统计 · 事件日志'],
@@ -7780,10 +7780,14 @@ function renderSwimlanes() {
     const isLaneSelected = state.queueFriendFilter === lane.key;
     const isDimmedLane = state.queueFriendFilter !== 'all' && state.queueFriendFilter !== lane.key && lane.key !== '__auto__';
 
+    let lastLblPct = -99;
     const handlesHtml = lanePoints.map((p) => {
       const m = queuePointMin(p);
       if (m < vStart || m > vEnd) return '';
+      const posPct = pct(m);
       const isActive = state.queueFocusedPointId === p.id;
+      const showLbl = isActive || (posPct - lastLblPct >= (state.swimlaneZoom ? 2.8 : 4.6));
+      if (showLbl) lastLblPct = posPct;
       const isPending = p.status === 'pending';
       const isDone = p.status === 'done';
       const isSkip = p.status === 'skipped' || p.status === 'aborted';
@@ -7813,7 +7817,7 @@ function renderSwimlanes() {
       const knobBg = p.manual ? '#f59e0b' : lane.color;
       const knobTextColor = p.manual ? '#111' : '#fff';
       return `
-        <div class="${cls}" data-sl-handle="${esc(p.id)}" data-sl-pending="${isPending ? '1' : '0'}" style="left:${pct(m).toFixed(2)}%">
+        <div class="${cls}" data-sl-handle="${esc(p.id)}" data-sl-pending="${isPending ? '1' : '0'}" style="left:${posPct.toFixed(2)}%">
           <div class="sl-hover-card">
             <div class="sl-hover-head">
               <b>${esc(lane.name)}</b>
@@ -7823,7 +7827,7 @@ function renderSwimlanes() {
             ${(p.slots || []).length > 2 ? `<div class="sl-hover-sub" style="color:var(--acc);margin-top:4px">还有 ${p.slots.length - 2} 条，点击聚焦</div>` : ''}
           </div>
           <div class="sl-knob" style="background:${knobBg};color:${knobTextColor}">${p.count > 1 ? '×' + p.count : (isDone ? '✓' : '1')}</div>
-          <div class="sl-time-lbl">${esc(tpToHm(m))}</div>
+          <div class="sl-time-lbl${showLbl ? ' is-shown' : ''}">${esc(tpToHm(m))}</div>
         </div>
       `;
     }).join('');
@@ -7890,10 +7894,37 @@ function renderTodayVideos() {
   if (autoBanner) {
     if (d.autoPreparing) {
       autoBanner.hidden = false;
-      if ($('#queueAutoText')) $('#queueAutoText').textContent = '正在后台自动生成今日待发视频，稍后将自动展示封面…';
+      autoBanner.innerHTML = `<div class="vq-auto-banner-main"><span class="vq-auto-dot" aria-hidden="true"></span><span>正在后台自动生成今日待发视频，稍后将自动展示封面…</span></div>`;
     } else if (d.autoPrepareError && (sum.prepared || 0) < (sum.pendingTotal || 0)) {
+      const errStr = String(d.autoPrepareError || '');
+      const isSessionErr = /session|会话|old \(max|登录/i.test(errStr);
+      const niceMsg = isSessionErr
+        ? `纯 API 会话已过期或不可用（${errStr}），请先刷新会话后再自动生成待发视频`
+        : `自动生成暂停：${errStr}（可点「补齐未预选」重试）`;
       autoBanner.hidden = false;
-      if ($('#queueAutoText')) $('#queueAutoText').textContent = '自动生成暂停：' + d.autoPrepareError + '（可点「补齐未预选」重试）';
+      autoBanner.innerHTML = `
+        <div class="vq-auto-banner-main"><span class="vq-auto-dot" aria-hidden="true"></span><span>${esc(niceMsg)}</span></div>
+        ${isSessionErr ? `<div class="vq-auto-banner-actions">
+          <button class="btn primary sm" type="button" id="btnQueueRefreshSession">立即刷新会话</button>
+          <button class="btn ghost sm" type="button" id="btnQueueGotoAccounts">前往账户页</button>
+        </div>` : ''}
+      `;
+      if ($('#btnQueueRefreshSession')) {
+        $('#btnQueueRefreshSession').onclick = async () => {
+          const btn = $('#btnQueueRefreshSession');
+          if (btn) { btn.disabled = true; btn.textContent = '刷新中…'; }
+          try {
+            await postJSON('/api/api-session/refresh', { account: state.data && state.data.account });
+            toast('已触发刷新纯 API 会话，完成后将自动生成今日视频', 'ok');
+          } catch (e) {
+            toast('触发刷新失败：' + e.message, 'bad');
+            if (btn) { btn.disabled = false; btn.textContent = '立即刷新会话'; }
+          }
+        };
+      }
+      if ($('#btnQueueGotoAccounts')) {
+        $('#btnQueueGotoAccounts').onclick = () => navigate('accounts');
+      }
     } else {
       autoBanner.hidden = true;
     }

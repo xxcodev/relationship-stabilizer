@@ -1616,7 +1616,10 @@ function startServer({ host = env.dashboard.host, port = env.dashboard.port } = 
   const httpAuth = require('./http-auth');
   const dockerWeb = process.env.DF_DOCKER === '1' ? require('./docker-web') : null;
   const loginWorkspace = dockerWeb ? require('./docker-login').createDockerLogin({
-    onUpdated: (acc) => ensureMutualAutoSync(acc, { reason: 'session-update', force: true }),
+    onUpdated: (acc) => {
+      ensureMutualAutoSync(acc, { reason: 'session-update', force: true });
+      triggerAutoPrepareToday(acc, { force: true, reason: 'session-update' });
+    },
   }) : null;
   const loginAccess = loginWorkspace && { canView: loginWorkspace.canView };
   dockerWeb?.loadCredentials();
