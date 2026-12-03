@@ -69,7 +69,7 @@ async function main() {
   let server;
   try {
     const dash = require('./dashboard');
-    const started = await dash.startServer({ port: 0, host: '127.0.0.1' });
+    const started = await dash.startServer({ port: 0, host: '127.0.0.1', tls: false });
     server = started.server;
     const base = started.url;
     const get = async (p) => (await fetch(base + p)).json();

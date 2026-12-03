@@ -90,6 +90,6 @@ RUN chmod -R a+rX /app/src /app/schema /app/app /app/package.json /app/package-l
 USER node
 EXPOSE 9400
 HEALTHCHECK --start-period=45s --interval=30s --timeout=4s \
-    CMD ["node", "-e", "fetch('http://127.0.0.1:' + process.env.DASH_PORT + '/healthz', {signal: AbortSignal.timeout(2000)}).then(response => process.exit(response.ok ? 0 : 1), () => process.exit(1))"]
+    CMD ["node", "-e", "const tls=Boolean((process.env.DASH_TLS_CERT||'').trim());const m=require(tls?'node:https':'node:http');const r=m.request({hostname:'127.0.0.1',port:process.env.DASH_PORT,path:'/healthz',...(tls?{rejectUnauthorized:false}:{})},res=>process.exit(res.statusCode>=200&&res.statusCode<300?0:1));r.setTimeout(2000,()=>process.exit(1));r.on('error',()=>process.exit(1));r.end()"]
 ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["node", "src/docker.js"]

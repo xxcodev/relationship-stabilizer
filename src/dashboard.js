@@ -3,6 +3,7 @@
  */
 // Dashboard backed by SQLite. Same UI as the prototype, but every value comes from the DB.
 const http = require('http');
+const https = require('https');
 const crypto = require('crypto');
 const zlib = require('zlib');
 const { spawn } = require('child_process');
@@ -1612,7 +1613,10 @@ async function readJsonBody(req, limit = DEFAULT_BODY_LIMIT) {
 
 const readLoginRequest = (req, limit = LOGIN_BODY_LIMIT) => readJsonBody(req, limit);
 
-function startServer({ host = env.dashboard.host, port = env.dashboard.port } = {}) {
+function startServer({ host = env.dashboard.host, port = env.dashboard.port, tls } = {}) {
+  const tlsOptions = tls === false ? null : (tls || env.resolveDashboardTls());
+  const protocol = tlsOptions ? 'https' : 'http';
+  const urlHost = host.includes(':') && !host.startsWith('[') ? `[${host}]` : host;
   const httpAuth = require('./http-auth');
   const dockerWeb = process.env.DF_DOCKER === '1' ? require('./docker-web') : null;
   const loginWorkspace = dockerWeb ? require('./docker-login').createDockerLogin({
@@ -1677,8 +1681,8 @@ function startServer({ host = env.dashboard.host, port = env.dashboard.port } = 
     SHOTS_DIR,
   };
   const activeAuth = dockerWeb ? dockerWeb.getAuth() : optionalAuth;
-  const server = http.createServer(async (req, res) => {
-    const u = new URL(req.url, `http://${host}`);
+  const handleRequest = async (req, res) => {
+    const u = new URL(req.url, `${protocol}://${urlHost}`);
     res.setHeader('Cache-Control', 'no-store');
     try {
       if (dockerWeb && (!dockerWeb.authorize(req, res) || dockerWeb.handle(req, res, loginAccess))) return;
@@ -1802,17 +1806,20 @@ function startServer({ host = env.dashboard.host, port = env.dashboard.port } = 
       if (status === 413) res.setHeader('Connection', 'close');
       return send(res, status, { ok: false, error: e.message.split('\n')[0], ...e.detail });
     }
-  });
+  };
+  const server = tlsOptions ? https.createServer(tlsOptions, handleRequest) : http.createServer(handleRequest);
   if (dockerWeb) {
     dockerWeb.attach(server, loginAccess);
     server.on('close', () => loginWorkspace.stop());
   }
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
     server.listen(port, host, () => {
+      server.removeListener('error', reject);
       const actual = server.address().port;
       startMutualSync();
       loginWorkspace?.startTimer();
-      resolve({ server, url: `http://${host}:${actual}`, port: actual });
+      resolve({ server, url: `${protocol}://${urlHost}:${actual}`, port: actual, protocol });
     });
   });
 }

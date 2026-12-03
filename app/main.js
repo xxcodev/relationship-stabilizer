@@ -1015,6 +1015,9 @@ async function boot() {
     env: {
       ELECTRON_RUN_AS_NODE: '1',
       DASH_PORT: String(port),
+      // Electron loads the embedded panel over local HTTP; ignore web TLS certs from .env.
+      DASH_TLS_CERT: '',
+      DASH_TLS_KEY: '',
       BROWSER_VISIBLE_POS: process.env.BROWSER_VISIBLE_POS,
       DF_APP_BRIDGE_URL: bridgeUrl,
       DF_APP_BRIDGE_TOKEN: APP_BRIDGE_TOKEN,

@@ -11,6 +11,11 @@ services:
       DASH_USERNAME: ${DASH_USERNAME:-admin}
       DASH_PASSWORD: ${DASH_PASSWORD:-}
       DASH_PASSWORD_FILE: ${DASH_PASSWORD_FILE:-}
+      # 可选：为控制台启用 HTTPS（证书路径指向容器内文件，如 /data/certs/...）
+      DASH_TLS_CERT: ${DASH_TLS_CERT:-}
+      DASH_TLS_KEY: ${DASH_TLS_KEY:-}
+      DASH_TLS_CA: ${DASH_TLS_CA:-}
+      DASH_TLS_PASSPHRASE: ${DASH_TLS_PASSPHRASE:-}
       # 浏览器指纹：windows（默认，模拟 Windows 桌面 Chrome）/ mac / off
       DF_DEVICE_PROFILE: ${DF_DEVICE_PROFILE:-windows}
       # 可选：为存入数据库的 Cookie 会话启用 AES-256-GCM 加密

@@ -21,6 +21,7 @@ function displayReady(socketPath) {
 
 async function main() {
   loadCredentials();
+  env.resolveDashboardTls();
   const display = process.env.DISPLAY || ':99';
   const number = /^:(\d+)$/.exec(display)?.[1];
   if (!number) throw new Error('DISPLAY must be a local X display, for example :99');

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.32.37 — 2026-12-03
+
+- **控制台支持通过 `.env` 配置证书启用 HTTPS 访问**（`src/env.js`、`src/dashboard.js`、`src/host.js`、`src/docker.js`、`Dockerfile`、`compose.yaml`、`app/main.js`、`test/https.test.js`）：
+  - 新增 `DASH_TLS_CERT`、`DASH_TLS_KEY`（以及可选 `DASH_TLS_CA`、`DASH_TLS_PASSPHRASE`）环境变量配置，支持相对项目根目录或绝对路径的 PEM 证书文件；仅配置其一时立即报错，不静默回退明文 HTTP。
+  - 启用 HTTPS 后控制台自动切换为 `https.createServer` 并为登录与 noVNC Cookie 自动附带 `Secure` 属性；同步适配宿主机 `Host` 就绪探测、Docker `HEALTHCHECK` 与 `compose.yaml` 透传，并保持 Electron 内嵌本地窗口与 `npm run verify` 不受影响。
+
 ## 0.32.36 — 2026-12-03
 
 - **修复 Safari 打开登录页触发原生 HTTP Basic 认证弹窗**（`src/http-auth.js`、`test/http-auth.test.js`）：

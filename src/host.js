@@ -7,6 +7,8 @@
 // spawned with ELECTRON_RUN_AS_NODE=1 (ignored when the parent is plain Node).
 const { spawn } = require('child_process');
 const fs = require('fs');
+const http = require('node:http');
+const https = require('node:https');
 const path = require('path');
 const sessionRefresh = require('./session-refresh');
 const maintenance = require('./maintenance');
@@ -40,13 +42,30 @@ function alive(pid) {
   }
 }
 
-async function ping(url, timeout = 1500) {
-  try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(timeout) });
-    return res.ok;
-  } catch (e) {
-    return false;
-  }
+function pingLocal(port, reqPath, { useHttps = false, timeout = 1500 } = {}) {
+  return new Promise((resolve) => {
+    const mod = useHttps ? https : http;
+    const req = mod.request(
+      {
+        hostname: '127.0.0.1',
+        port,
+        path: reqPath,
+        method: 'GET',
+        // Local loopback readiness check must work with domain-issued or self-signed certs.
+        ...(useHttps ? { rejectUnauthorized: false } : {}),
+      },
+      (res) => {
+        res.resume();
+        resolve(res.statusCode >= 200 && res.statusCode < 300);
+      }
+    );
+    req.setTimeout(timeout, () => {
+      req.destroy();
+      resolve(false);
+    });
+    req.on('error', () => resolve(false));
+    req.end();
+  });
 }
 
 class Host {
@@ -227,7 +246,8 @@ class Host {
     if (periodicMaint.unref) periodicMaint.unref();
     this.timers.push(periodicMaint);
     await this.waitReady(30000);
-    this.log(`ready at http://127.0.0.1:${this.port}`);
+    const proto = this.usesHttps() ? 'https' : 'http';
+    this.log(`ready at ${proto}://127.0.0.1:${this.port}`);
   }
 
   scheduleNames() {
@@ -260,10 +280,15 @@ class Host {
     }
   }
 
+  usesHttps() {
+    return Boolean(String(this.env.DASH_TLS_CERT || '').trim() || String(this.env.DASH_TLS_KEY || '').trim());
+  }
+
   async waitReady(ms) {
     const deadline = Date.now() + ms;
+    const useHttps = this.usesHttps();
     while (!this.stopping && Date.now() < deadline) {
-      if (await ping(`http://127.0.0.1:${this.port}${this.readyPath}`)) return;
+      if (await pingLocal(this.port, this.readyPath, { useHttps })) return;
       await sleep(500);
     }
     if (this.stopping) return;

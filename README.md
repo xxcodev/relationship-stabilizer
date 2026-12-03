@@ -170,6 +170,8 @@ docs/                Docker / 桌面端 / 守护进程 / 架构文档
 | `DATA_DIR` | `data` | 数据、日志、会话与浏览器目录根路径 |
 | `DB_FILE` | `data/app.db` | SQLite 数据库文件路径 |
 | `DASH_HOST` / `DASH_PORT` | `127.0.0.1` / `9400` | 控制台监听地址与端口 |
+| `DASH_TLS_CERT` / `DASH_TLS_KEY` | — | 可选，PEM 证书与私钥路径（同时配置即启用 HTTPS；支持相对项目根目录或绝对路径） |
+| `DASH_TLS_CA` / `DASH_TLS_PASSPHRASE` | — | 可选，自定义 CA 证书链路径与加密私钥密码 |
 | `DASH_USERNAME` | `admin` | 控制台登录用户名 |
 | `DASH_PASSWORD` / `DASH_PASSWORD_FILE` | — | 控制台登录密码（设置即开启登录页与鉴权；Docker 模式必填） |
 | `SESSION_ENCRYPTION_KEY` | — | 可选，启用后以 AES-256-GCM 加密入库的纯 API 会话 |

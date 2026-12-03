@@ -20,7 +20,7 @@ docker compose up -d --no-build
 docker compose ps
 ```
 
-使用浏览器打开 `http://127.0.0.1:9400` 并输入面板用户名和密码。`DOCKER_HOST_PORT` 可调整宿主机端口。服务器远程访问可用 SSH 隧道，或把面板接到带 HTTPS 且支持 WebSocket 的反向代理，代理需保留请求的 `Host`。浏览器、VNC 和控制端口均在容器内部，noVNC 通过面板同源访问。
+使用浏览器打开 `http://127.0.0.1:9400` 并输入面板用户名和密码。`DOCKER_HOST_PORT` 可调整宿主机端口。如需直接启用 HTTPS，可将证书放入数据卷并在 `.env` 中配置 `DASH_TLS_CERT` 与 `DASH_TLS_KEY`（如 `/data/certs/fullchain.pem` 与 `/data/certs/privkey.pem`，可选 `DASH_TLS_CA` / `DASH_TLS_PASSPHRASE`），浏览器改用 `https://` 访问；也可通过 SSH 隧道或带 HTTPS 且支持 WebSocket 的反向代理访问，代理需保留请求的 `Host`。浏览器、VNC 和控制端口均在容器内部，noVNC 通过面板同源访问。
 
 可以用 `docker compose up -d --build` 从源码构建，或通过 `DOCKER_IMAGE` 指定要运行的镜像标签。应用进程以 UID/GID `1000` 运行；使用宿主机目录挂载时，该用户需要对目录有读写权限。
 
