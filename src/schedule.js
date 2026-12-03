@@ -39,6 +39,7 @@ function pointsForAccount(acc, settings) {
 /** Normalized schedule for one account (points + shared interval settings). */
 function fromAccount(acc, settings) {
   const weekendRaw = settingValue(acc, settings, 'weekendRandomEnabled', true);
+  const randomModeRaw = settingValue(acc, settings, 'scheduleRandomMode', 'independent');
   return burst.normalizeConfig({
     points: pointsForAccount(acc, settings),
     minSec: settingValue(acc, settings, 'burstMinSec', burst.DEFAULTS.minSec),
@@ -46,6 +47,7 @@ function fromAccount(acc, settings) {
     floor: settingValue(acc, settings, 'burstDurationFloor', burst.DEFAULTS.floor),
     fallbackSec: settingValue(acc, settings, 'burstFallbackSec', burst.DEFAULTS.fallbackSec),
     weekendRandom: !(weekendRaw === false || weekendRaw === 0 || weekendRaw === '0' || weekendRaw === 'false'),
+    randomMode: randomModeRaw === 'shared' ? 'shared' : 'independent',
   });
 }
 

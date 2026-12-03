@@ -5,10 +5,17 @@ const repos = require('../repos');
 
 module.exports = async function handleFriendRoutes(req, res, u, ctx) {
   const {
-    send, readJsonBody, currentAccount,
+    send, readJsonBody, currentAccount, ensureTodayPlan, triggerAutoPrepareToday,
     readMutualCache, mutualSyncHours, mutualSyncOn, hasMutualSession,
     ensureMutualAutoSync, mutualSyncJob, mutualSyncJobs, syncMutualFriends,
   } = ctx;
+
+  const syncTodayForFriends = (acc) => {
+    try {
+      if (typeof ensureTodayPlan === 'function') ensureTodayPlan(acc);
+      if (typeof triggerAutoPrepareToday === 'function') triggerAutoPrepareToday(acc, { force: true, reason: 'friends-change' });
+    } catch (e) {}
+  };
 
   if (u.pathname === '/api/friends' && req.method === 'GET') {
     const acc = currentAccount();
@@ -30,6 +37,7 @@ module.exports = async function handleFriendRoutes(req, res, u, ctx) {
       return true;
     }
     repos.logEvent('friend-add', { account: acc.label, name, userid: userid || undefined });
+    syncTodayForFriends(acc);
     send(res, 200, { ok: true, friends: repos.listFriends(acc.id) });
     return true;
   }
@@ -41,6 +49,7 @@ module.exports = async function handleFriendRoutes(req, res, u, ctx) {
     if (!list.length) { send(res, 400, { ok: false, error: '没有可添加的好友' }); return true; }
     const out = repos.batchAddFriends(acc.id, list);
     repos.logEvent('friend-batch-add', { account: acc.label, added: out.added, failed: out.failed });
+    syncTodayForFriends(acc);
     send(res, 200, { ok: true, ...out });
     return true;
   }
@@ -76,6 +85,7 @@ module.exports = async function handleFriendRoutes(req, res, u, ctx) {
         repos.logEvent('friend-add', { account: acc.label, name, userid: userid || undefined });
       }
     }
+    syncTodayForFriends(acc);
     send(res, 200, { ok: true, friends: repos.listFriends(acc.id) });
     return true;
   }
@@ -86,6 +96,7 @@ module.exports = async function handleFriendRoutes(req, res, u, ctx) {
     if (!Number.isInteger(id)) { send(res, 400, { ok: false, error: 'bad id' }); return true; }
     repos.removeFriend(acc.id, id);
     repos.logEvent('friend-remove', { account: acc.label, id });
+    syncTodayForFriends(acc);
     send(res, 200, { ok: true, friends: repos.listFriends(acc.id) });
     return true;
   }

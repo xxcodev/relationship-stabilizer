@@ -221,3 +221,51 @@ test('HTTP /api/today/videos endpoints and /api/video-cover allowlist work end-t
   const badCover = await fetch(url + '/api/video-cover?url=' + encodeURIComponent('http://127.0.0.1:9400/api/status'));
   assert.equal(badCover.status, 400);
 });
+
+test('ensureAutoPrepare fills unpicked swimlane slots automatically while respecting manualCleared', async () => {
+  planVideos.clearCache(acc.label);
+  planVideos.resetAutoPrepareState(acc.label);
+  const day = '2026-12-03';
+  const cfg = scheduler.runtimeConfig(acc.label);
+  const friends = [
+    { name: '俺滴钱啊', userid: '3068071980827148' },
+    { name: 'Hime', userid: '8821045120317640' },
+  ];
+  const plan = burst.normalizeConfig({
+    points: [{ mode: 'fixed', time: '12:00', count: 2 }],
+    minSec: 15,
+    maxSec: 45,
+  });
+  const state = burst.freshState({ day, burst: plan, nowMs: Date.parse('2026-12-03T01:00:00Z'), friends });
+  assert.equal(state.points.length, 2);
+  // Mark one slot manually cleared on the first lane
+  planVideos.updateSlot(acc, state, { pointId: state.points[0].id, slot: 1, clear: true });
+  repos.saveBurstState(acc.id, state);
+
+  const fakeFetch = async () => ({
+    scopeKey: 'pool:数码',
+    items: [21, 22, 23, 24, 25].map((n) => makeCandidate(n)),
+  });
+
+  const job = planVideos.ensureAutoPrepare(acc, {
+    force: true,
+    reason: 'test-auto',
+    ensureStateFn: () => repos.getBurstState(acc.id),
+    cfgFn: () => cfg,
+    fetchCandidatesFn: fakeFetch,
+  });
+  assert.equal(job.started, true);
+  await planVideos.waitAutoPrepare(acc.label);
+
+  const after = repos.getBurstState(acc.id);
+  const view = planVideos.buildQueueView(acc, after);
+  assert.equal(view.autoPreparing, false);
+  // 2 friends × 2 slots = 4 total slots; 1 was manually cleared, so 3 were auto-filled and 1 stayed empty & manualCleared.
+  assert.equal(view.summary.pendingTotal, 4);
+  assert.equal(view.summary.prepared, 3);
+  assert.equal(view.points[0].slots[0].friend, view.points[0].friend);
+  assert.equal(view.points[0].slots[1].manualCleared, true);
+  assert.equal(view.points[0].slots[1].video, null);
+  assert.equal(view.points[1].slots[0].friend, view.points[1].friend);
+  assert.ok(view.points[1].slots[0].video && view.points[1].slots[1].video);
+});

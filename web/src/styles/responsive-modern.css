@@ -270,7 +270,7 @@ html[data-theme="light"] .diag-item.is-selected {
     display: none !important;
   }
 
-  .topbar:has(.config-tabs[hidden]) {
+  .topbar:not(:has(.config-tabs:not([hidden]))) {
     display: none !important;
   }
 
@@ -390,8 +390,10 @@ html[data-theme="light"] .diag-item.is-selected {
     flex-wrap: wrap;
   }
 
-  .home-tab {
-    min-height: 38px;
+  .home-sched-head,
+  .home-sched-bar {
+    flex-direction: column;
+    align-items: flex-start;
   }
 
   .mutual-tabs {

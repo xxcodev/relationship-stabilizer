@@ -150,6 +150,7 @@ const state = {
   poolOpen: new Set(), poolFilter: 'all',
   poolBatch: false, poolPick: new Set(),
   homeTab: 'overview', queueData: null, queueFriendFilter: 'all', queueStatusFilter: 'all', queueSearch: '', queueBusy: false,
+  queueFocusedPointId: null, queueAutoTimer: null, swimlaneZoom: false, homeRulesOpen: false, homeRhythmOpen: false,
 };
 
 // Every account may be deleted, including the last one. Everything that needs an account is
@@ -233,6 +234,8 @@ function navigate(view) { queueMicrotask(emitHbState);
   const [title, sub] = VIEW_META[view];
   $('#pageTitle').textContent = title;
   $('#pageSub').textContent = sub;
+  const homeTabs = document.getElementById('homeTabs');
+  if (homeTabs) homeTabs.hidden = view !== 'home';
   const configNav = document.getElementById('configNav');
   if (configNav) configNav.hidden = view !== 'config';
   window.scrollTo({ top: 0, behavior: 'instant' });
@@ -924,6 +927,13 @@ function renderHome() {
   const left = Math.max(0, plan - done);
   $('#homeDone').textContent = done;
   $('#homePlan').textContent = plan;
+  if ($('#homePerFriendNote')) {
+    const fLen = Array.isArray(d.friends) ? d.friends.length : 0;
+    const perFriend = d.perFriendPlan || (d.schedule && d.schedule.perFriendTotal) || 0;
+    $('#homePerFriendNote').textContent = fLen > 1 && perFriend > 0
+      ? `${fLen} 位好友 · 每人 ${perFriend} 条（共 ${plan} 条）`
+      : (fLen === 1 && perFriend > 0 ? `1 位好友 · ${plan} 条/天` : '');
+  }
   const sends = d.sends || [];
   const rateDen = d.totalSends != null ? Number(d.totalSends) : sends.length;
   const rateNum = d.totalOkSends != null ? Number(d.totalOkSends) : sends.filter((s) => s.ok).length;
@@ -957,9 +967,10 @@ function renderHome() {
       const mark = t.status === 'done' ? ' ✓' : (t.status === 'failed' ? ' ✗' : (t.status === 'deferred' ? ' 让路' : ''));
       const canJump = t.status === 'pending' && t.id;
       const cls = 'chip ' + t.status + (canJump ? ' is-clickable' : '');
-      const title = canJump ? '点击调整该时间点' : (t.reason || '');
+      const title = canJump ? '点击前往排班泳道与待发视频' : (t.reason || '');
       const attrs = canJump ? ' data-home-tp-id="' + esc(t.id) + '" role="button" tabindex="0"' : '';
-      return '<span class="' + cls + '"' + attrs + ' title="' + esc(title) + '">' + esc(t.time) + (t.manual ? ' · 已调' : '') + mark + '</span>';
+      const fPrefix = t.friend ? (t.friend + ' · ') : '';
+      return '<span class="' + cls + '"' + attrs + ' title="' + esc(title) + '">' + esc(fPrefix + t.time) + (t.manual ? ' · 已调' : '') + mark + '</span>';
     }).join('')
     : '<span class="muted">今天还没有触发计划（暂停中或未配置）</span>');
   const buckets = Object.entries(d.bucketStats || {}).sort((a, b) => b[1] - a[1]);
@@ -1278,12 +1289,15 @@ async function loadHome() {
       state.autoReadDraft = null;
       state.queueData = null;
       state.queueFriendFilter = 'all';
+      state.queueFocusedPointId = null;
+      state.config = null;
     }
     renderHome();
     loadHomeEvents();
     loadFriends().catch(() => {});
     loadMutualCacheOnly().catch(() => {});
     loadAutoRead().catch(() => {});
+    loadHomeScheduleConfig().catch(() => {});
     if (!state.queueBusy) loadTodayVideos().catch(() => {});
   } catch (e) {
     if (e.status === 409 && e.result && e.result.code === 'no-account') {
@@ -2567,10 +2581,10 @@ function scheduleRow(p, idx = 0) {
     + '</span>'
     + '</span>'
     + '<div class="sched-stepper">'
-    + '<button class="sched-step-btn" type="button" data-sched-step="-1" aria-label="减少次数">−</button>'
-    + '<input type="number" min="1" max="50" data-sk="count" value="' + esc(point.count ?? 3) + '" aria-label="触发次数">'
-    + '<span class="sched-step-unit">次</span>'
-    + '<button class="sched-step-btn" type="button" data-sched-step="1" aria-label="增加次数">+</button>'
+    + '<button class="sched-step-btn" type="button" data-sched-step="-1" aria-label="减少每人条数">−</button>'
+    + '<input type="number" min="1" max="50" data-sk="count" value="' + esc(point.count ?? 3) + '" aria-label="每人发送条数">'
+    + '<span class="sched-step-unit">条/人</span>'
+    + '<button class="sched-step-btn" type="button" data-sched-step="1" aria-label="增加每人条数">+</button>'
     + '</div>'
     + '<button class="sched-del" data-delpoint type="button" aria-label="删除该排班" title="删除该排班">删除</button>'
     + '</div>';
@@ -2765,8 +2779,15 @@ function updateScheduleHint() {
     const [a, c] = String(b.dataset.rhythm || '').split(',').map(Number);
     b.classList.toggle('active', a === minRaw && c === maxRaw);
   });
+  const activeFriendsCount = Array.isArray(state.data && state.data.friends)
+    ? state.data.friends.length
+    : ((state.config && state.config.friendCount) || 1);
+  const effectiveFriends = Math.max(1, activeFriendsCount);
+  const grandTotal = totalCount * effectiveFriends;
   if ($('#planModePill')) {
-    $('#planModePill').textContent = plan.points.length + ' 点 · ' + totalCount + ' 条/天';
+    $('#planModePill').textContent = activeFriendsCount > 1
+      ? `${plan.points.length} 段 · 每人 ${totalCount} 条/天（${activeFriendsCount} 位好友共 ${grandTotal} 条）`
+      : `${plan.points.length} 段 · ${totalCount} 条/天`;
     $('#planModePill').className = 'pill ' + (conflict ? 'bad' : 'blue');
   }
 
@@ -2799,8 +2820,7 @@ function updateScheduleHint() {
     const weekendNow = weekendOn && [0, 6].includes(new Date().getDay());
     hint.textContent = '约 ' + per + ' 秒/条' + (weekendNow ? ' · 今日周末：已切换随机集中时段' : progress);
   }
-  if ($('#cfgHeroTotal')) $('#cfgHeroTotal').textContent = totalCount;
-  if (typeof tpSyncFromRules === 'function') tpSyncFromRules();
+  if ($('#cfgHeroTotal')) $('#cfgHeroTotal').textContent = grandTotal;
 }
 function selectedPoolMap() {
   const map = {};
@@ -3550,6 +3570,7 @@ function collectConfig() {
     account: state.accounts && state.accounts.active ? state.accounts.active : undefined,
     enabled: $('#c_enabled').value === 'true',
     schedulePoints: plan.points,
+    scheduleRandomMode: ($('#c_random_mode') && $('#c_random_mode').value === 'shared') ? 'shared' : 'independent',
     burstMinSec: plan.minSec,
     burstMaxSec: plan.maxSec,
     burstDurationFloor: plan.floor,
@@ -3575,7 +3596,14 @@ function collectConfig() {
     banWords: getBanWords(),
   };
 }
-const CONFIG_TABS = ['plan', 'video', 'ai', 'database', 'advanced'];
+const CONFIG_TABS = ['video', 'ai', 'database', 'advanced'];
+function setRandomModeUI(mode) {
+  const next = mode === 'shared' ? 'shared' : 'independent';
+  if ($('#c_random_mode')) $('#c_random_mode').value = next;
+  $$('#randomModeSeg [data-random-mode]').forEach((b) => {
+    b.classList.toggle('on', b.dataset.randomMode === next);
+  });
+}
 function setNaturalTextSwitch(on) {
   const el = $('#c_natural_text_switch');
   if (!el) return;
@@ -3602,8 +3630,13 @@ function setWeekendSwitch(on) {
   if (state) { state.textContent = on ? '开启' : '关闭'; state.style.color = on ? 'var(--ok)' : 'var(--dim2)'; }
 }
 function activateConfigTab(tab, { scroll = false } = {}) {
+  if (tab === 'plan') {
+    navigate('home');
+    switchHomeTab('queue');
+    return;
+  }
   if (tab === 'connection') tab = 'advanced';
-  if (!CONFIG_TABS.includes(tab)) tab = 'plan';
+  if (!CONFIG_TABS.includes(tab)) tab = 'video';
   state.configTab = tab;
   $$('#configNav [data-config-tab]').forEach((b) => {
     const on = b.dataset.configTab === tab;
@@ -3702,6 +3735,32 @@ async function copyConfigFromAccount() {
     await Promise.all([loadConfigPage(), loadHome()]);
   } catch (e) { toast('复制失败：' + e.message, 'bad'); }
 }
+function hydrateScheduleFields(cfg) {
+  if (!cfg) return;
+  renderSchedule(cfg.schedulePoints);
+  if ($('#c_min_sec')) $('#c_min_sec').value = cfg.burstMinSec ?? 10;
+  if ($('#c_max_sec')) $('#c_max_sec').value = cfg.burstMaxSec ?? 50;
+  if ($('#c_floor')) $('#c_floor').value = cfg.burstDurationFloor === false ? 'false' : 'true';
+  if ($('#c_fallback')) $('#c_fallback').value = cfg.burstFallbackSec ?? 15;
+  setRandomModeUI(cfg.scheduleRandomMode || 'independent');
+  setDailyReadSwitch(cfg.dailyReadEnabled !== false);
+  setWeekendSwitch(cfg.weekendRandomEnabled !== false);
+  setEnabledState(cfg.enabled !== false);
+  syncFloorSwitchFromSelect();
+  updateScheduleHint();
+}
+async function loadHomeScheduleConfig({ force = false } = {}) {
+  if (!hasAccounts()) return;
+  if (!force && state.config && state.data && state.config.account === state.data.account) {
+    hydrateScheduleFields(state.config);
+    return;
+  }
+  try {
+    const cfg = await getJSON('/api/config');
+    state.config = cfg;
+    hydrateScheduleFields(cfg);
+  } catch (e) {}
+}
 async function loadConfigPage({ preset = null } = {}) {
   try {
     const selectedAccount = state.accounts?.active;
@@ -3714,11 +3773,7 @@ async function loadConfigPage({ preset = null } = {}) {
     if (accData) state.accounts = accData;
     state.config = cfg; state.cfgLoaded = true;
     $('#configAccount').textContent = cfg.accountName || cfg.account || '-';
-    renderSchedule(cfg.schedulePoints);
-    $('#c_min_sec').value = cfg.burstMinSec ?? 10;
-    $('#c_max_sec').value = cfg.burstMaxSec ?? 50;
-    $('#c_floor').value = cfg.burstDurationFloor === false ? 'false' : 'true';
-    $('#c_fallback').value = cfg.burstFallbackSec ?? 15;
+    hydrateScheduleFields(cfg);
     $('#c_source').value = cfg.videoSource || 'pool';
     $('#c_min_likes').value = cfg.filterMinLikes ?? 0;
     $('#c_min_comments').value = cfg.filterMinComments ?? 0;
@@ -3727,8 +3782,6 @@ async function loadConfigPage({ preset = null } = {}) {
     $('#c_pdelay').value = cfg.poolDelayMs ?? 2500;
     $('#c_natural').value = cfg.naturalShare === true ? 'true' : 'false';
     setNaturalTextSwitch(cfg.naturalText !== false);
-    setDailyReadSwitch(cfg.dailyReadEnabled !== false);
-    setWeekendSwitch(cfg.weekendRandomEnabled !== false);
     $('#c_vmax').value = cfg.maxVideoAgeDays ?? 7;
     $('#c_rmax').value = cfg.recommendMaxAgeDays ?? 30;
     setFilterSwitch('age', cfg.filterAgeEnabled !== false);
@@ -3736,13 +3789,10 @@ async function loadConfigPage({ preset = null } = {}) {
     setFilterSwitch('comments', cfg.filterCommentsEnabled === true);
     setFilterSwitch('favorites', cfg.filterFavoritesEnabled === true);
     setFilterSwitch('shares', cfg.filterSharesEnabled === true);
-    setEnabledState(cfg.enabled !== false);
     setBanWords(cfg.banWords || []);
-    syncFloorSwitchFromSelect();
     renderCopyAccountOptions();
-    updateScheduleHint();
     updateSourceUI();
-    activateConfigTab(state.configTab || 'plan');
+    activateConfigTab(state.configTab && state.configTab !== 'plan' ? state.configTab : 'video');
     setConfigDirty(false);
     await Promise.all([
       loadPools(),
@@ -3751,7 +3801,6 @@ async function loadConfigPage({ preset = null } = {}) {
       loadDatabase(),
       loadFriends(),
       loadCfgEvents(),
-      loadTodayPlan(),
     ]);
     updateSourceUI();
     tpState.dirty = false;
@@ -5225,181 +5274,7 @@ function tpHydrate(planData, opts = {}) {
   updateDirtyBar();
 }
 function tpSyncFromRules() {
-  if (!tpState.day) tpState.day = localToday();
-  if (tpState.viewMode === 'rules') {
-    renderTodayPlan();
-    return;
-  }
-  if (tpState.viewMode === 'today' && tpHasTodayDivergence()) {
-    tpRenderTimelineOnly();
-    tpRenderSummaryOnly();
-    return;
-  }
-  const rules = scheduleDraft().points;
-  const prev = tpState.points;
-  const usedIds = new Set();
-  const nextPoints = [];
-
-  const takeMatching = (predicate) => {
-    const out = [];
-    prev.forEach((p) => {
-      if (!usedIds.has(p.id) && predicate(p)) {
-        usedIds.add(p.id);
-        out.push(p);
-      }
-    });
-    return out;
-  };
-
-  rules.forEach((r, idx) => {
-    const key = r.mode === 'random' ? ('r:' + r.from + '-' + r.to) : ('f:' + r.time);
-    if (r.mode === 'fixed') {
-      let matched = prev.find((p) => !usedIds.has(p.id) && p.mode !== 'random' && ('f:' + (p.origTime || p.time)) === key);
-      if (!matched) matched = prev.find((p) => !usedIds.has(p.id) && p.mode !== 'random' && p.ruleIdx === idx);
-      if (matched) {
-        usedIds.add(matched.id);
-        const hmMin = hhmmMin(r.time);
-        const keepManual = !!matched.manual || matched.status !== 'pending';
-        const hm = keepManual ? matched.timeHm : r.time;
-        nextPoints.push({
-          ...matched,
-          ruleIdx: idx,
-          time: hm,
-          origTime: r.time,
-          timeHm: hm,
-          startAt: keepManual ? matched.startAt : (hmMin !== null ? tpMinToMs(tpState.day, hmMin) : matched.startAt),
-          count: r.count,
-        });
-        return;
-      }
-      const m = hhmmMin(r.time) ?? 540;
-      nextPoints.push({
-        id: key + '#' + idx + '_' + (tpState.nextSeq++),
-        ruleIdx: idx,
-        mode: 'fixed',
-        origin: 'fixed',
-        manual: false,
-        time: r.time,
-        origTime: r.time,
-        from: '',
-        to: '',
-        timeHm: r.time,
-        startAt: tpMinToMs(tpState.day, m),
-        count: r.count,
-        sent: 0,
-        status: 'pending',
-        skippedByUser: false,
-        lastError: '',
-      });
-      return;
-    }
-
-    // Random interval rule -> N spread random time points inside [r.from, r.to]
-    const rng = tpParseRange(r);
-    const groupId = key + '#' + idx;
-    let existing = takeMatching((p) => p.mode === 'random' && ('r:' + p.from + '-' + p.to) === key);
-    if (!existing.length) {
-      existing = takeMatching((p) => p.mode === 'random' && p.ruleIdx === idx);
-    }
-
-    // Convert legacy single non-spread random point with count > 1 or keep spread points
-    let normalized = [];
-    if (existing.length === 1 && !existing[0].spread && existing[0].count > 1 && existing[0].status === 'pending' && !existing[0].manual) {
-      normalized = [];
-    } else {
-      normalized = existing.map((p) => {
-        if (rng && p.status === 'pending') {
-          const curMin = tpPointMin(p);
-          if (curMin < rng[0] || curMin > rng[1]) {
-            const newM = tpSpreadMinutes(rng[0], rng[1], 1)[0];
-            return {
-              ...p,
-              groupId,
-              ruleIdx: idx,
-              spread: true,
-              from: r.from,
-              to: r.to,
-              timeHm: tpToHm(newM),
-              startAt: tpMinToMs(tpState.day, newM),
-              manual: false,
-              count: 1,
-            };
-          }
-        }
-        return {
-          ...p,
-          groupId,
-          ruleIdx: idx,
-          spread: true,
-          from: r.from,
-          to: r.to,
-          count: p.status === 'done' ? p.count : 1,
-        };
-      });
-    }
-
-    if (normalized.length > r.count) {
-      const rank = (p) => {
-        if (p.status === 'done' || p.status === 'running' || p.status === 'aborted') return 0;
-        if (p.manual) return 1;
-        if (p.status === 'skipped') return 3;
-        return 2;
-      };
-      normalized.sort((a, b) => rank(a) - rank(b) || tpPointMin(a) - tpPointMin(b));
-      const kept = normalized.slice(0, r.count);
-      // Never drop immutable points even if count shrank
-      normalized.slice(r.count).forEach((p) => {
-        if (p.status === 'done' || p.status === 'running' || p.status === 'aborted') kept.push(p);
-      });
-      normalized = kept;
-    } else if (normalized.length < r.count) {
-      const need = r.count - normalized.length;
-      const pendingMins = tpState.pendingRuleRolls.get(key);
-      if (pendingMins) tpState.pendingRuleRolls.delete(key);
-      let newMins = [];
-      if (Array.isArray(pendingMins) && pendingMins.length >= need) {
-        newMins = pendingMins.slice(0, need);
-      } else if (rng) {
-        const avoid = new Set(normalized.map((p) => tpPointMin(p)));
-        newMins = tpSpreadMinutes(rng[0], rng[1], need, avoid);
-      } else {
-        newMins = Array.from({ length: need }, () => 540);
-      }
-      newMins.forEach((m, subIdx) => {
-        const hm = tpToHm(m);
-        normalized.push({
-          id: groupId + '_' + (normalized.length + subIdx) + '_' + (tpState.nextSeq++),
-          groupId,
-          ruleIdx: idx,
-          mode: 'random',
-          spread: true,
-          origin: 'random',
-          manual: false,
-          time: '',
-          origTime: '',
-          from: r.from,
-          to: r.to,
-          timeHm: hm,
-          startAt: tpMinToMs(tpState.day, m),
-          count: 1,
-          sent: 0,
-          status: 'pending',
-          skippedByUser: false,
-          lastError: '',
-        });
-      });
-    }
-
-    normalized.sort((a, b) => tpPointMin(a) - tpPointMin(b));
-    nextPoints.push(...normalized);
-  });
-
-  nextPoints.sort((a, b) => tpPointMin(a) - tpPointMin(b));
-  tpState.points = nextPoints;
-  if (state.cfgLoaded) tpState.rulesSynced = true;
-  tpAssignRuleIndices();
-  tpState.viewMode = tpHasTodayDivergence() ? 'today' : 'unified';
-  renderTodayPlan();
+  // Schedule timeline now lives in the unified multi-friend swimlane view inside Home -> 02 排班与待发视频.
 }
 function tpRulePreviewDotsFor(r) {
   const rng = tpParseRange(r);
@@ -5876,6 +5751,10 @@ function tpPointStripHtml(p, { includeCardWrap = false } = {}) {
     + lateHtml + detailHtml + '</div>';
 }
 function renderTodayPlan() {
+  if (typeof renderSwimlanes === 'function') renderSwimlanes();
+  return;
+}
+function _legacyRenderTodayPlanUnused() {
   const box = $('#previewBox');
   if (!box) return;
   if (!box.querySelector('#tpTrack')) {
@@ -6715,10 +6594,14 @@ function bindConfigActions() {
     if (!window.confirm('清空今天的发送进度，让计划从现在重新开始？')) return;
     try {
       await postJSON('/api/today/burst-reset', { account: state.accounts && state.accounts.active });
-      toast('已重置今天的计划', 'ok');
-      await loadConfigPage(); await loadHome();
+      toast('已重置今天的计划，正在自动重新生成待发视频', 'ok');
+      await loadHome();
+      await loadTodayVideos();
     } catch (e) { toast('重置失败：' + e.message, 'bad'); }
   };
+  if ($('#btnCfgGotoSchedule')) {
+    $('#btnCfgGotoSchedule').onclick = () => { navigate('home'); switchHomeTab('queue'); };
+  }
   $('#c_source').addEventListener('change', updateSourceUI);
   if ($('#sourceGrid')) {
     $('#sourceGrid').addEventListener('click', (e) => {
@@ -6950,7 +6833,7 @@ function bindConfigActions() {
     const next = tabs[(i + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
     if (next) { e.preventDefault(); next.focus(); activateConfigTab(next.dataset.configTab, { scroll: true }); }
   });
-  ['#sec-plan', '#sec-video', '#sec-advanced'].forEach((sel) => {
+  ['#sec-video', '#sec-advanced'].forEach((sel) => {
     const sec = $(sel);
     if (!sec) return;
     sec.addEventListener('input', (e) => {
@@ -6993,29 +6876,16 @@ function bindConfigActions() {
     if (conflict) {
       setSaveMsgs(conflict);
       toast(conflict, 'bad');
-      if (state.configTab !== 'plan') activateConfigTab('plan', { scroll: true });
-      if (tpState.viewMode === 'today') {
-        tpState.viewMode = 'rules';
-        renderTodayPlan();
-      }
       return;
     }
     setSaveMsgs('保存中…');
     try {
-      const regenWeekend = !!($('#c_weekend_switch') && $('#c_weekend_switch').classList.contains('on') && tpState.weekendMode && tpState.viewMode === 'rules');
-      const saved = await postJSON('/api/config', { ...collectConfig(), generateToday: regenWeekend });
-      if (!regenWeekend && (tpState.dirty || tpState.rulesSynced)) {
-        try {
-          await postJSON('/api/today/plan', { action: 'save', account, points: tpState.points });
-        } catch (planErr) {
-          if (tpState.dirty) throw planErr;
-        }
-      }
+      const saved = await postJSON('/api/config', { ...collectConfig(), generateToday: false });
       tpState.dirty = false;
       tpState.rulesSynced = false;
       setConfigDirty(false);
       setSaveMsgs('已保存到 ' + ((saved.config && saved.config.accountName) || '当前账户'));
-      toast('排班与设置已保存生效', 'ok');
+      toast('配置已保存生效', 'ok');
       await Promise.all([loadConfigPage({ preset: saved.config || null }), loadHome()]);
     } catch (e) { setSaveMsgs('保存失败：' + e.message); toast('保存失败：' + e.message, 'bad'); }
   };
@@ -7321,23 +7191,11 @@ function bindConfigActions() {
       toast('已拆分为 ' + created.length + ' 个独立时刻，并为你放大了该区间方便拖动', 'ok');
     }
   };
-  $('#previewBox').addEventListener('change', onTodayFieldChange);
-  $('#previewBox').addEventListener('click', onTodayActionClick);
-  $('#schedulePoints').addEventListener('change', onTodayFieldChange);
-  $('#schedulePoints').addEventListener('click', onTodayActionClick);
-  $('#homeTimeline').addEventListener('click', async (e) => {
+  $('#homeTimeline').addEventListener('click', (e) => {
     const chip = e.target.closest('[data-home-tp-id]');
     if (!chip) return;
-    const id = chip.dataset.homeTpId;
-    tpState.activeId = id;
-    state.configTab = 'plan';
-    navigate('config');
-    setTimeout(() => {
-      tpState.activeId = id;
-      renderTodayPlan();
-      const row = document.querySelector('[data-tp-row="' + id + '"], [data-tp-strip="' + id + '"]');
-      if (row) row.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }, 120);
+    state.queueFocusedPointId = chip.dataset.homeTpId;
+    switchHomeTab('queue');
   });
   const toggleApiAuto = async () => {
     const d = await getJSON('/api/api-session').catch(() => ({}));
@@ -7716,7 +7574,13 @@ function formatCompactCount(n) {
   if (v >= 10000) return (v / 10000).toFixed(1) + 'w';
   return String(v);
 }
-function switchHomeTab(tab) {
+const SWIMLANE_COLORS = ['#5b8cff', '#22c55e', '#f59e0b', '#ec4899', '#06b6d4', '#a855f7'];
+function swimlaneColorFor(name, friends) {
+  const list = Array.isArray(friends) ? friends : [];
+  const idx = list.findIndex((f) => f && f.name === name);
+  return SWIMLANE_COLORS[(idx >= 0 ? idx : 0) % SWIMLANE_COLORS.length];
+}
+function switchHomeTab(tab, { scroll = true } = {}) {
   const next = tab === 'queue' ? 'queue' : 'overview';
   state.homeTab = next;
   const overview = $('#homeTabOverview');
@@ -7725,13 +7589,261 @@ function switchHomeTab(tab) {
   if (queue) queue.hidden = next !== 'queue';
   $$('#homeTabs [data-home-tab]').forEach((btn) => {
     const on = btn.dataset.homeTab === next;
-    btn.classList.toggle('active', on);
+    btn.classList.toggle('is-active', on);
     btn.setAttribute('aria-selected', on ? 'true' : 'false');
+    btn.tabIndex = on ? 0 : -1;
   });
+  if (scroll) window.scrollTo({ top: 0, behavior: 'auto' });
   if (next === 'queue') {
+    loadHomeScheduleConfig().catch(() => {});
     if (state.queueData) renderTodayVideos();
     loadTodayVideos().catch(() => {});
   }
+}
+function queuePointMin(p) {
+  if (p && p.timeHm) {
+    const m = hhmmMin(p.timeHm);
+    if (m !== null) return m;
+  }
+  if (p && Number(p.startAt) > 0) {
+    const dt = new Date(Number(p.startAt));
+    return dt.getHours() * 60 + dt.getMinutes();
+  }
+  const fallback = p && (p.time || p.from);
+  return hhmmMin(fallback) ?? 0;
+}
+function queuePointsForSave(points) {
+  const day = (state.queueData && state.queueData.day) || localToday();
+  return (Array.isArray(points) ? points : []).map((p) => {
+    const hm = p.timeHm || p.resolvedTime || p.time || '09:00';
+    const m = hhmmMin(hm);
+    return {
+      id: p.id,
+      groupId: p.groupId || undefined,
+      spread: !!p.spread,
+      mode: p.mode || 'fixed',
+      origin: p.origin || (p.mode === 'random' ? 'random' : 'fixed'),
+      manual: !!p.manual,
+      friend: p.friend || '',
+      friendUid: p.friendUid || '',
+      time: p.mode === 'fixed' ? hm : undefined,
+      origTime: p.origTime || undefined,
+      from: p.from || undefined,
+      to: p.to || undefined,
+      timeHm: hm,
+      startAt: m !== null ? tpMinToMs(day, m) : p.startAt,
+      count: Math.max(1, Number(p.count) || 1),
+      status: p.status || 'pending',
+      skippedByUser: !!p.skippedByUser,
+    };
+  });
+}
+async function persistQueuePlanChanges(nextPoints, successMsg = '已更新今日排班时刻') {
+  const account = (state.queueData && state.queueData.account) || (state.data && state.data.account) || '';
+  try {
+    await postJSON('/api/today/plan', {
+      action: 'save',
+      account,
+      points: queuePointsForSave(nextPoints),
+    });
+    if (successMsg) toast(successMsg, 'ok');
+    await Promise.all([loadTodayVideos(), loadHome()]);
+  } catch (e) {
+    toast('调整失败：' + e.message, 'bad');
+    loadTodayVideos().catch(() => {});
+  }
+}
+async function saveHomeSchedule() {
+  const conflict = scheduleConflict();
+  if (conflict) {
+    toast(conflict, 'bad');
+    return;
+  }
+  const btn = $('#btnSaveHomeSchedule');
+  if (btn) btn.disabled = true;
+  try {
+    const baseCfg = state.config || await getJSON('/api/config');
+    const plan = scheduleDraft();
+    const payload = {
+      ...baseCfg,
+      account: (state.accounts && state.accounts.active) || baseCfg.account,
+      enabled: $('#c_enabled') ? $('#c_enabled').value === 'true' : (baseCfg.enabled !== false),
+      schedulePoints: plan.points,
+      scheduleRandomMode: ($('#c_random_mode') && $('#c_random_mode').value === 'shared') ? 'shared' : 'independent',
+      burstMinSec: plan.minSec,
+      burstMaxSec: plan.maxSec,
+      burstDurationFloor: plan.floor,
+      burstFallbackSec: plan.fallbackSec,
+      weekendRandomEnabled: $('#c_weekend_switch') ? $('#c_weekend_switch').classList.contains('on') : (baseCfg.weekendRandomEnabled !== false),
+      dailyReadEnabled: $('#c_daily_read_switch') ? $('#c_daily_read_switch').classList.contains('on') : (baseCfg.dailyReadEnabled !== false),
+      generateToday: true,
+    };
+    const saved = await postJSON('/api/config', payload);
+    state.config = saved.config || payload;
+    state.queueFocusedPointId = null;
+    hydrateScheduleFields(state.config);
+    toast('排班已保存，正在自动同步泳道并生成今日视频', 'ok');
+    await Promise.all([loadHome(), loadTodayVideos()]);
+  } catch (e) {
+    toast('保存排班失败：' + e.message, 'bad');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+function renderSwimlanes() {
+  const grid = $('#swimlaneGrid');
+  const d = state.queueData;
+  if (!grid) return;
+  if (!d) {
+    grid.innerHTML = '<div class="vq-empty-box">加载多好友泳道中…</div>';
+    return;
+  }
+  const friends = Array.isArray(d.friends) ? d.friends : [];
+  const points = Array.isArray(d.points) ? d.points : [];
+  const sum = d.summary || {};
+
+  const lanes = friends.map((f, idx) => ({
+    key: f.name,
+    name: f.name,
+    shortUid: f.shortUid || '',
+    color: SWIMLANE_COLORS[idx % SWIMLANE_COLORS.length],
+  }));
+  const unboundPts = points.filter((p) => !p.friend || !lanes.some((l) => l.key === p.friend));
+  if (unboundPts.length || !lanes.length) {
+    lanes.push({ key: '__auto__', name: lanes.length ? '未指定/自动' : '全部发送', shortUid: '', color: '#5b8cff' });
+  }
+
+  const now = new Date();
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const zoomCenter = Math.max(120, Math.min(1320, nowMin));
+  const vStart = state.swimlaneZoom ? Math.max(0, Math.floor((zoomCenter - 150) / 30) * 30) : 0;
+  const vEnd = state.swimlaneZoom ? Math.min(1440, vStart + 300) : 1440;
+  const span = Math.max(60, vEnd - vStart);
+  const pct = (m) => ((m - vStart) / span) * 100;
+
+  if ($('#btnSlZoom')) {
+    $('#btnSlZoom').textContent = state.swimlaneZoom
+      ? `返回全天 24h (${tpToHm(vStart)}–${vEnd === 1440 ? '24:00' : tpToHm(vEnd)})`
+      : '放大当前时段';
+  }
+  if ($('#slSummaryPill')) {
+    const laneLabel = friends.length > 1 ? `${friends.length} 条泳道 · ` : '';
+    const totalAll = (sum.pendingTotal || 0) + (sum.sent || 0);
+    $('#slSummaryPill').textContent = `${laneLabel}${sum.prepared || 0}/${sum.pendingTotal || 0} 已预选` + (sum.sent ? ` · 已发 ${sum.sent}/${totalAll}` : '');
+  }
+
+  const step = state.swimlaneZoom ? 30 : 180;
+  let rulerMarks = '';
+  let gridLines = '';
+  for (let m = vStart; m <= vEnd; m += step) {
+    const left = pct(m);
+    gridLines += `<div class="sl-grid-line" style="left:${left.toFixed(2)}%"></div>`;
+    if (m === vStart) rulerMarks += `<span style="position:absolute;left:6px">${tpToHm(m)}</span>`;
+    else if (m === vEnd) rulerMarks += `<span style="position:absolute;right:6px">${m === 1440 ? '24:00' : tpToHm(m)}</span>`;
+    else rulerMarks += `<span style="position:absolute;left:${left.toFixed(2)}%;transform:translateX(-50%)">${tpToHm(m)}</span>`;
+  }
+  const nowInView = nowMin >= vStart && nowMin <= vEnd;
+  const nowTag = nowInView
+    ? `<div class="sl-now-tag" style="left:${pct(nowMin).toFixed(2)}%">${tpToHm(nowMin)} 现在</div>`
+    : '';
+
+  const seenBands = new Set();
+  let bandsHtml = '';
+  for (const p of points) {
+    if (p.mode !== 'random' || !p.from || !p.to) continue;
+    const bKey = p.from + '-' + p.to;
+    if (seenBands.has(bKey)) continue;
+    seenBands.add(bKey);
+    const a = hhmmMin(p.from);
+    const b = hhmmMin(p.to);
+    if (a === null || b === null || b <= a) continue;
+    const va = Math.max(vStart, a);
+    const vb = Math.min(vEnd, b);
+    if (vb <= va) continue;
+    bandsHtml += `<div class="sl-band" style="left:${pct(va).toFixed(2)}%;width:${(((vb - va) / span) * 100).toFixed(2)}%"></div>`;
+  }
+
+  const headerHtml = `
+    <div class="sl-row sl-ruler-row">
+      <div class="sl-lane-label" style="cursor:default"><span class="muted" style="font-size:11.5px">好友泳道</span></div>
+      <div class="sl-ruler-track">${rulerMarks}${nowTag}</div>
+    </div>
+  `;
+
+  const lanesHtml = lanes.map((lane) => {
+    const lanePoints = points.filter((p) => (
+      lane.key === '__auto__'
+        ? (!p.friend || !friends.some((f) => f.name === p.friend))
+        : p.friend === lane.key
+    ));
+    const activeSlots = lanePoints.filter((p) => p.status !== 'skipped' && p.status !== 'aborted').reduce((n, p) => n + p.count, 0);
+    const isLaneSelected = state.queueFriendFilter === lane.key;
+    const isDimmedLane = state.queueFriendFilter !== 'all' && state.queueFriendFilter !== lane.key && lane.key !== '__auto__';
+
+    const handlesHtml = lanePoints.map((p) => {
+      const m = queuePointMin(p);
+      if (m < vStart || m > vEnd) return '';
+      const isActive = state.queueFocusedPointId === p.id;
+      const isPending = p.status === 'pending';
+      const isDone = p.status === 'done';
+      const isSkip = p.status === 'skipped' || p.status === 'aborted';
+      const cls = [
+        'sl-handle',
+        isActive ? 'is-active' : '',
+        isDone ? 'is-done' : '',
+        isSkip ? 'is-skipped' : '',
+        !isPending ? 'is-locked' : '',
+        isDimmedLane ? 'is-dimmed' : '',
+      ].filter(Boolean).join(' ');
+
+      const previewRows = (p.slots || []).slice(0, 2).map((s) => {
+        const v = s.video;
+        const coverSrc = v && v.coverUrl ? `/api/video-cover?url=${encodeURIComponent(v.coverUrl)}` : '';
+        return `
+          <div class="sl-hover-row">
+            <span class="sl-hover-thumb">${coverSrc ? `<img src="${esc(coverSrc)}" alt="" onerror="this.remove()">` : '▶'}</span>
+            <div style="min-width:0;flex:1">
+              <div class="sl-hover-title">${v ? esc(v.title || '无标题视频') : (s.manualCleared ? '已手动清除' : '待自动选片')}</div>
+              <div class="sl-hover-sub">${v ? esc(v.bucket || '推荐') : '到点现选'}${s.locked ? ' 🔒' : ''}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      const knobBg = p.manual ? '#f59e0b' : lane.color;
+      const knobTextColor = p.manual ? '#111' : '#fff';
+      return `
+        <div class="${cls}" data-sl-handle="${esc(p.id)}" data-sl-pending="${isPending ? '1' : '0'}" style="left:${pct(m).toFixed(2)}%">
+          <div class="sl-hover-card">
+            <div class="sl-hover-head">
+              <b>${esc(lane.name)}</b>
+              <span style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace">${esc(tpToHm(m))} · ${p.count}条</span>
+            </div>
+            ${previewRows}
+            ${(p.slots || []).length > 2 ? `<div class="sl-hover-sub" style="color:var(--acc);margin-top:4px">还有 ${p.slots.length - 2} 条，点击聚焦</div>` : ''}
+          </div>
+          <div class="sl-knob" style="background:${knobBg};color:${knobTextColor}">${p.count > 1 ? '×' + p.count : (isDone ? '✓' : '1')}</div>
+          <div class="sl-time-lbl">${esc(tpToHm(m))}</div>
+        </div>
+      `;
+    }).join('');
+
+    return `
+      <div class="sl-row">
+        <div class="sl-lane-label ${isLaneSelected ? 'is-selected' : ''}" data-sl-lane="${esc(lane.key)}" title="点击筛选只看 ${esc(lane.name)}">
+          <div class="sl-lane-name"><span class="sl-lane-dot" style="background:${lane.color}"></span><span>${esc(lane.name)}</span></div>
+          <div class="sl-lane-sub">${activeSlots} 条${lane.shortUid ? ' · ' + esc(lane.shortUid) : ''}</div>
+        </div>
+        <div class="sl-track" data-sl-track="${esc(lane.key)}" data-vstart="${vStart}" data-vend="${vEnd}">
+          ${gridLines}${bandsHtml}
+          ${nowInView ? `<div class="sl-now" style="left:${pct(nowMin).toFixed(2)}%"></div>` : ''}
+          ${handlesHtml}
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  grid.innerHTML = headerHtml + lanesHtml;
 }
 function queueSlotMatches(slot, friends) {
   if (state.queueFriendFilter !== 'all' && slot.friend !== state.queueFriendFilter) return false;
@@ -7761,7 +7873,7 @@ function syncQueuePoolOptions(pools) {
 }
 function setQueueBusy(busy) {
   state.queueBusy = !!busy;
-  for (const id of ['#btnQueuePrepare', '#btnQueueSwapAll', '#btnQueueRefresh']) {
+  for (const id of ['#btnQueuePrepare', '#btnQueueSwapAll', '#btnQueueRefresh', '#btnSlRerollAll', '#btnSlAddTemp']) {
     if ($(id)) $(id).disabled = state.queueBusy;
   }
 }
@@ -7773,10 +7885,23 @@ function renderTodayVideos() {
     return;
   }
   const sum = d.summary || {};
-  if (badge) badge.textContent = `${sum.prepared || 0}/${sum.pendingTotal || 0}`;
+  if (badge) badge.textContent = d.autoPreparing ? '生成中…' : `${sum.prepared || 0}/${sum.pendingTotal || 0}`;
+  const autoBanner = $('#queueAutoBanner');
+  if (autoBanner) {
+    if (d.autoPreparing) {
+      autoBanner.hidden = false;
+      if ($('#queueAutoText')) $('#queueAutoText').textContent = '正在后台自动生成今日待发视频，稍后将自动展示封面…';
+    } else if (d.autoPrepareError && (sum.prepared || 0) < (sum.pendingTotal || 0)) {
+      autoBanner.hidden = false;
+      if ($('#queueAutoText')) $('#queueAutoText').textContent = '自动生成暂停：' + d.autoPrepareError + '（可点「补齐未预选」重试）';
+    } else {
+      autoBanner.hidden = true;
+    }
+  }
   if ($('#queueCacheCount')) $('#queueCacheCount').textContent = sum.cacheCount ?? 0;
   if ($('#queueRejectedCount')) $('#queueRejectedCount').textContent = sum.rejectedCount ?? 0;
   syncQueuePoolOptions(d.pools);
+  renderSwimlanes();
 
   const friends = Array.isArray(d.friends) ? d.friends : [];
   const points = Array.isArray(d.points) ? d.points : [];
@@ -7790,14 +7915,20 @@ function renderTodayVideos() {
     }
   }
   const friendPills = [
-    { key: 'all', label: '全部用户', count: counts.all },
-    ...friends.map((f) => ({ key: f.name, label: f.shortUid ? `${f.name} (${f.shortUid})` : f.name, count: counts[f.name] || 0 })),
-    { key: 'auto', label: '自动轮换', count: counts.auto },
+    { key: 'all', label: '全部泳道', count: counts.all },
+    ...friends.map((f, idx) => ({
+      key: f.name,
+      label: f.shortUid ? `${f.name} (${f.shortUid})` : f.name,
+      count: counts[f.name] || 0,
+      color: SWIMLANE_COLORS[idx % SWIMLANE_COLORS.length],
+    })),
+    ...(counts.auto > 0 ? [{ key: 'auto', label: '自动轮换', count: counts.auto }] : []),
   ];
   const pillsBox = $('#queueFriendPills');
   if (pillsBox) {
     pillsBox.innerHTML = friendPills.map((item) => `
       <button type="button" class="vq-pill ${state.queueFriendFilter === item.key ? 'active' : ''}" data-q-friend="${esc(item.key)}">
+        ${item.color ? `<span class="sl-lane-dot" style="background:${item.color}"></span>` : ''}
         <span>${esc(item.label)}</span><b>${item.count}</b>
       </button>
     `).join('');
@@ -7806,19 +7937,34 @@ function renderTodayVideos() {
     b.classList.toggle('active', b.dataset.qStatus === state.queueStatusFilter);
   });
 
+  const focusBox = $('#queueFocusBanner');
+  if (focusBox) {
+    const fp = state.queueFocusedPointId ? points.find((x) => String(x.id) === String(state.queueFocusedPointId)) : null;
+    if (fp) {
+      focusBox.innerHTML = `<button class="btn ghost sm" type="button" id="btnQueueClearFocus">已聚焦 ${esc((fp.friend ? fp.friend + ' · ' : '') + (fp.timeHm || fp.label))} · 显示全部</button>`;
+    } else {
+      state.queueFocusedPointId = null;
+      focusBox.innerHTML = '';
+    }
+  }
+
   const timeline = $('#queueTimeline');
   if (!timeline) return;
   const sections = [];
   for (const p of points) {
+    if (state.queueFocusedPointId && String(p.id) !== String(state.queueFocusedPointId)) continue;
     const matched = (p.slots || []).filter((s) => queueSlotMatches(s, friends));
     if (!matched.length) continue;
     const isDone = p.status === 'done';
-    const isInactive = isDone || p.status === 'skipped' || p.status === 'aborted';
-    const statusText = isDone ? '已发送 ✓' : (p.status === 'skipped' ? '已跳过' : (p.status === 'aborted' ? '已中止' : `待发送 · ${matched.length}/${p.count} 条`));
+    const isSkipped = p.status === 'skipped';
+    const isAborted = p.status === 'aborted';
+    const isInactive = isDone || isSkipped || isAborted;
+    const isPending = p.status === 'pending';
+    const statusText = isDone ? '已发送 ✓' : (isSkipped ? '已跳过' : (isAborted ? '已中止' : `待发送 · ${matched.length}/${p.count} 条`));
     const statusClass = isDone ? 'pill ok' : 'pill';
-    const timeHtml = p.mode === 'random' && p.resolvedTime
-      ? `${esc(p.label)} <span class="muted" style="font-weight:400;font-size:12px">（随机落点 ${esc(p.resolvedTime)}）</span>`
-      : esc(p.label);
+    const pointHm = p.timeHm || p.resolvedTime || p.time || '09:00';
+    const laneColor = p.friend ? swimlaneColorFor(p.friend, friends) : '#5b8cff';
+    const originHint = p.manual ? '已手调' : (p.mode === 'random' && p.from && p.to ? `${p.from}–${p.to} 随机` : '固定时刻');
 
     const slotsHtml = matched.map((s) => {
       const fObj = friends.find((f) => f.name === s.friend);
@@ -7833,10 +7979,10 @@ function renderTodayVideos() {
         return `
           <div class="vq-slot empty ${isSent ? 'sent' : ''}">
             <div class="vq-slot-main">
-              <div class="vq-cover">${isSent ? '已发' : '待选'}</div>
+              <div class="vq-cover">${isSent ? '已发' : (d.autoPreparing ? '生成中' : '待选')}</div>
               <div class="vq-info">
-                <div class="vq-title">第 ${s.slot + 1} 条 · ${isSent ? '已发送' : '尚未预选视频'}</div>
-                <div class="vq-meta">${isSent ? '该条已完成投递' : '不手动预选时，到点将按当前配置自动选片'}</div>
+                <div class="vq-title">第 ${s.slot + 1} 条 · ${isSent ? '已发送' : (s.manualCleared ? '已手动清除预选' : (d.autoPreparing ? '正在自动生成视频…' : '尚未预选视频'))}</div>
+                <div class="vq-meta">${isSent ? '该条已完成投递' : (s.manualCleared ? '不会自动覆盖，到点将按配置自动选片，或手动选一条' : '系统会自动预选；也可手动点击选一条预览')}</div>
               </div>
             </div>
             <div class="vq-side">
@@ -7894,13 +8040,27 @@ function renderTodayVideos() {
     }).join('');
 
     sections.push(`
-      <div class="card vq-point">
+      <div class="card vq-point ${state.queueFocusedPointId === p.id ? 'is-focused' : ''}">
         <div class="vq-point-head">
           <div class="vq-point-title">
-            <span class="vq-point-clock">${timeHtml}</span>
+            ${p.friend ? `<span class="vq-friend-chip"><span class="sl-lane-dot" style="background:${laneColor}"></span>${esc(p.friend)}</span>` : ''}
+            <div class="vq-point-time-ctrl">
+              <input type="time" data-q-action="pt-time" data-pid="${esc(p.id)}" value="${esc(pointHm)}" ${isPending ? '' : 'disabled'} aria-label="修改发送时刻">
+              ${isPending ? `
+                <div class="tp-shift-group">
+                  <button type="button" data-q-action="pt-shift" data-pid="${esc(p.id)}" data-delta="-15">-15m</button>
+                  <button type="button" data-q-action="pt-shift" data-pid="${esc(p.id)}" data-delta="15">+15m</button>
+                </div>
+              ` : ''}
+              ${isPending && p.mode === 'random' && p.from && p.to ? `<button class="btn soft sm" type="button" data-q-action="pt-reroll" data-pid="${esc(p.id)}">重随</button>` : ''}
+            </div>
+            <span class="muted" style="font-size:12px">${esc(originHint)}</span>
             <span class="${statusClass}">${statusText}</span>
           </div>
-          ${!isInactive ? `<button class="btn ghost sm" type="button" data-q-action="swap-point" data-pid="${esc(p.id)}" ${state.queueBusy ? 'disabled' : ''}>↻ 换本时段</button>` : ''}
+          <div class="vq-btns">
+            ${!isInactive ? `<button class="btn ghost sm" type="button" data-q-action="swap-point" data-pid="${esc(p.id)}" ${state.queueBusy ? 'disabled' : ''}>↻ 换本组</button>` : ''}
+            ${!isDone && !isAborted ? `<button class="btn ghost sm" type="button" data-q-action="pt-skip" data-pid="${esc(p.id)}">${isSkipped ? '恢复' : '跳过'}</button>` : ''}
+          </div>
         </div>
         <div class="vq-slots">${slotsHtml}</div>
       </div>
@@ -7917,6 +8077,7 @@ function renderTodayVideos() {
     $('#btnQueueResetFilter').onclick = () => {
       state.queueFriendFilter = 'all';
       state.queueStatusFilter = 'all';
+      state.queueFocusedPointId = null;
       state.queueSearch = '';
       if ($('#queueSearch')) $('#queueSearch').value = '';
       if ($('#queueSearchClear')) $('#queueSearchClear').hidden = true;
@@ -7930,6 +8091,12 @@ async function loadTodayVideos() {
   const data = await getJSON('/api/today/videos' + acc);
   state.queueData = data;
   renderTodayVideos();
+  clearTimeout(state.queueAutoTimer);
+  if (data && data.autoPreparing) {
+    state.queueAutoTimer = setTimeout(() => {
+      if (state.view === 'home' && !state.queueBusy) loadTodayVideos().catch(() => {});
+    }, 1800);
+  }
 }
 async function prepareTodayVideos({ pointId = null, replaceUnlocked = false } = {}) {
   if (state.queueBusy) return;
@@ -7991,7 +8158,7 @@ async function updateTodayVideoSlot(pointId, slot, patch) {
     }, 'PATCH');
     state.queueData = out;
     renderTodayVideos();
-    if (patch.clear) toast('已清除预选，到点自动现选', 'ok');
+    if (patch.clear) toast('已手动清除预选（不会自动回填，到点自动现选）', 'ok');
     else if (patch.locked !== undefined) toast(patch.locked ? '已锁定该条视频' : '已取消锁定', 'ok');
     else if (patch.friend !== undefined) toast(`已调整收件人为：${patch.friend === 'auto' ? '自动轮换' : patch.friend}`, 'ok');
   } catch (e) {
@@ -8004,6 +8171,84 @@ function bindHomeVideoQueue() {
       const btn = e.target.closest('[data-home-tab]');
       if (btn) switchHomeTab(btn.dataset.homeTab);
     });
+    $('#homeTabs').addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      const tabs = $$('#homeTabs [data-home-tab]');
+      const i = tabs.findIndex((b) => b.dataset.homeTab === state.homeTab);
+      const next = tabs[(i + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
+      if (next) { e.preventDefault(); next.focus(); switchHomeTab(next.dataset.homeTab); }
+    });
+  }
+  if ($('#btnToggleHomeRules')) {
+    $('#btnToggleHomeRules').onclick = () => {
+      state.homeRulesOpen = !state.homeRulesOpen;
+      if ($('#homeRulesBody')) $('#homeRulesBody').hidden = !state.homeRulesOpen;
+      $('#btnToggleHomeRules').setAttribute('aria-expanded', String(state.homeRulesOpen));
+      $('#btnToggleHomeRules').textContent = state.homeRulesOpen ? '收起排班设置 ▴' : '展开排班设置 ▾';
+    };
+  }
+  if ($('#btnToggleHomeRhythm')) {
+    $('#btnToggleHomeRhythm').onclick = () => {
+      state.homeRhythmOpen = !state.homeRhythmOpen;
+      if ($('#homeRhythmBody')) $('#homeRhythmBody').hidden = !state.homeRhythmOpen;
+      $('#btnToggleHomeRhythm').setAttribute('aria-expanded', String(state.homeRhythmOpen));
+      $('#btnToggleHomeRhythm').textContent = state.homeRhythmOpen ? '⚙ 收起节奏与偏好 ▴' : '⚙ 节奏与偏好 ▾';
+    };
+  }
+  if ($('#randomModeSeg')) {
+    $('#randomModeSeg').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-random-mode]');
+      if (!b) return;
+      setRandomModeUI(b.dataset.randomMode);
+    });
+  }
+  $$('[data-sched-preset]').forEach((b) => {
+    b.addEventListener('click', () => {
+      applyConfigPreset(b.dataset.schedPreset);
+    });
+  });
+  if ($('#btnSaveHomeSchedule')) $('#btnSaveHomeSchedule').onclick = saveHomeSchedule;
+  if ($('#btnSlZoom')) {
+    $('#btnSlZoom').onclick = () => {
+      state.swimlaneZoom = !state.swimlaneZoom;
+      renderSwimlanes();
+    };
+  }
+  if ($('#btnSlRerollAll')) {
+    $('#btnSlRerollAll').onclick = async () => {
+      const account = (state.queueData && state.queueData.account) || (state.data && state.data.account) || '';
+      try {
+        const res = await postJSON('/api/today/plan', { action: 'reroll', account, persist: true });
+        toast(res.changed > 0 ? `已重新随机 ${res.changed} 个未手调时刻` : '当前没有可重随的随机时刻', 'ok');
+        await Promise.all([loadTodayVideos(), loadHome()]);
+      } catch (e) { toast('重随失败：' + e.message, 'bad'); }
+    };
+  }
+  if ($('#btnSlAddTemp')) {
+    $('#btnSlAddTemp').onclick = async () => {
+      if (!state.queueData) return;
+      const friends = Array.isArray(state.queueData.friends) && state.queueData.friends.length
+        ? state.queueData.friends
+        : [{ name: '', userid: '' }];
+      const now = new Date();
+      const baseMin = Math.min(23 * 60 + 40, now.getHours() * 60 + now.getMinutes() + 15);
+      const nextPts = [...(state.queueData.points || [])];
+      friends.forEach((f, idx) => {
+        const m = Math.min(23 * 60 + 55, baseMin + idx * 5);
+        nextPts.push({
+          id: `temp_${Date.now()}_${idx}`,
+          mode: 'fixed',
+          origin: 'temp',
+          manual: true,
+          friend: f.name || '',
+          friendUid: f.userid || '',
+          timeHm: tpToHm(m),
+          count: 1,
+          status: 'pending',
+        });
+      });
+      await persistQueuePlanChanges(nextPts, `已为 ${friends.length} 位好友各添加 1 个临时发送点，正在自动生成视频`);
+    };
   }
   if ($('#btnQueuePrepare')) $('#btnQueuePrepare').onclick = () => prepareTodayVideos({ replaceUnlocked: false });
   if ($('#btnQueueSwapAll')) $('#btnQueueSwapAll').onclick = () => prepareTodayVideos({ replaceUnlocked: true });
@@ -8013,6 +8258,7 @@ function bindHomeVideoQueue() {
       const btn = e.target.closest('[data-q-friend]');
       if (!btn) return;
       state.queueFriendFilter = btn.dataset.qFriend;
+      state.queueFocusedPointId = null;
       renderTodayVideos();
     });
   }
@@ -8022,6 +8268,14 @@ function bindHomeVideoQueue() {
       if (!btn) return;
       state.queueStatusFilter = btn.dataset.qStatus;
       renderTodayVideos();
+    });
+  }
+  if ($('#queueFocusBanner')) {
+    $('#queueFocusBanner').addEventListener('click', (e) => {
+      if (e.target.closest('#btnQueueClearFocus')) {
+        state.queueFocusedPointId = null;
+        renderTodayVideos();
+      }
     });
   }
   if ($('#queueSearch')) {
@@ -8039,10 +8293,76 @@ function bindHomeVideoQueue() {
       renderTodayVideos();
     };
   }
+  const slGrid = $('#swimlaneGrid');
+  if (slGrid) {
+    let drag = null;
+    slGrid.addEventListener('pointerdown', (e) => {
+      const handle = e.target.closest('[data-sl-handle]');
+      if (!handle) return;
+      const pid = handle.dataset.slHandle;
+      const isPending = handle.dataset.slPending === '1';
+      const track = handle.closest('.sl-track');
+      if (!track || !state.queueData) return;
+      drag = { pid, isPending, track, startX: e.clientX, moved: false };
+      if (isPending) {
+        handle.classList.add('is-dragging');
+        if (handle.setPointerCapture) handle.setPointerCapture(e.pointerId);
+      }
+    });
+    slGrid.addEventListener('pointermove', (e) => {
+      if (!drag || !drag.isPending || !state.queueData) return;
+      if (Math.abs(e.clientX - drag.startX) > 4) drag.moved = true;
+      if (!drag.moved) return;
+      const rect = drag.track.getBoundingClientRect();
+      const vStart = Number(drag.track.dataset.vstart) || 0;
+      const vEnd = Number(drag.track.dataset.vend) || 1440;
+      const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+      const snap = state.swimlaneZoom ? 1 : 5;
+      const nextMin = Math.max(0, Math.min(1439, Math.round((vStart + ratio * (vEnd - vStart)) / snap) * snap));
+      const pt = (state.queueData.points || []).find((x) => String(x.id) === String(drag.pid));
+      if (pt) {
+        const nextHm = tpToHm(nextMin);
+        if (pt.timeHm !== nextHm) {
+          pt.timeHm = nextHm;
+          pt.resolvedTime = nextHm;
+          pt.manual = true;
+          const handle = slGrid.querySelector(`[data-sl-handle="${CSS.escape(drag.pid)}"]`);
+          if (handle) {
+            handle.style.left = (((nextMin - vStart) / Math.max(1, vEnd - vStart)) * 100).toFixed(2) + '%';
+            const lbl = handle.querySelector('.sl-time-lbl');
+            if (lbl) lbl.textContent = nextHm;
+          }
+        }
+      }
+    });
+    const finishDrag = async () => {
+      if (!drag) return;
+      const { pid, moved, isPending } = drag;
+      drag = null;
+      if (!moved) {
+        state.queueFocusedPointId = state.queueFocusedPointId === pid ? null : pid;
+        renderTodayVideos();
+      } else if (isPending && state.queueData) {
+        const pt = (state.queueData.points || []).find((x) => String(x.id) === String(pid));
+        await persistQueuePlanChanges(state.queueData.points, pt ? `已调整发送时刻至 ${pt.timeHm}` : '已更新时刻');
+      }
+    };
+    slGrid.addEventListener('pointerup', finishDrag);
+    slGrid.addEventListener('pointercancel', finishDrag);
+    slGrid.addEventListener('click', (e) => {
+      const laneEl = e.target.closest('[data-sl-lane]');
+      if (!laneEl) return;
+      const key = laneEl.dataset.slLane;
+      if (key === '__auto__') return;
+      state.queueFriendFilter = state.queueFriendFilter === key ? 'all' : key;
+      state.queueFocusedPointId = null;
+      renderTodayVideos();
+    });
+  }
   if ($('#queueTimeline')) {
-    $('#queueTimeline').addEventListener('click', (e) => {
+    $('#queueTimeline').addEventListener('click', async (e) => {
       const btn = e.target.closest('[data-q-action]');
-      if (!btn || btn.tagName === 'SELECT') return;
+      if (!btn || btn.tagName === 'SELECT' || btn.tagName === 'INPUT') return;
       const action = btn.dataset.qAction;
       const pid = btn.dataset.pid;
       const slot = Number(btn.dataset.slot);
@@ -8053,12 +8373,47 @@ function bindHomeVideoQueue() {
         const pt = state.queueData && (state.queueData.points || []).find((x) => String(x.id) === String(pid));
         const sl = pt && (pt.slots || []).find((x) => Number(x.slot) === slot);
         updateTodayVideoSlot(pid, slot, { locked: !(sl && sl.locked) });
+      } else if (action === 'pt-shift' && state.queueData) {
+        const delta = Number(btn.dataset.delta) || 0;
+        const pts = (state.queueData.points || []).map((x) => {
+          if (String(x.id) !== String(pid)) return x;
+          const nextMin = Math.max(0, Math.min(1439, queuePointMin(x) + delta));
+          const hm = tpToHm(nextMin);
+          return { ...x, timeHm: hm, resolvedTime: hm, manual: true };
+        });
+        await persistQueuePlanChanges(pts, '已微调发送时刻');
+      } else if (action === 'pt-reroll' && state.queueData) {
+        const account = state.queueData.account || (state.data && state.data.account) || '';
+        try {
+          await postJSON('/api/today/plan', { action: 'reroll', account, targetId: pid, persist: true });
+          toast('已重新随机该时刻', 'ok');
+          await Promise.all([loadTodayVideos(), loadHome()]);
+        } catch (err) { toast('重随失败：' + err.message, 'bad'); }
+      } else if (action === 'pt-skip' && state.queueData) {
+        const pts = (state.queueData.points || []).map((x) => {
+          if (String(x.id) !== String(pid)) return x;
+          const nextSkip = x.status !== 'skipped';
+          return { ...x, status: nextSkip ? 'skipped' : 'pending', skippedByUser: nextSkip };
+        });
+        await persistQueuePlanChanges(pts, '已更新该时刻状态');
       }
     });
-    $('#queueTimeline').addEventListener('change', (e) => {
+    $('#queueTimeline').addEventListener('change', async (e) => {
       const sel = e.target.closest('select[data-q-action="friend"]');
-      if (!sel) return;
-      updateTodayVideoSlot(sel.dataset.pid, Number(sel.dataset.slot), { friend: sel.value });
+      if (sel) {
+        updateTodayVideoSlot(sel.dataset.pid, Number(sel.dataset.slot), { friend: sel.value });
+        return;
+      }
+      const timeInp = e.target.closest('input[data-q-action="pt-time"]');
+      if (timeInp && timeInp.value && state.queueData) {
+        const pid = timeInp.dataset.pid;
+        const pts = (state.queueData.points || []).map((x) => (
+          String(x.id) === String(pid)
+            ? { ...x, timeHm: timeInp.value, resolvedTime: timeInp.value, manual: true }
+            : x
+        ));
+        await persistQueuePlanChanges(pts, `时刻已更新为 ${timeInp.value}`);
+      }
     });
   }
 }

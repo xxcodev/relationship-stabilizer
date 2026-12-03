@@ -21,6 +21,7 @@ const deviceProfile = require('./device-profile');
 const videoPicker = require('./video-picker');
 const aiRanker = require('./ai/ranker');
 const dbConfig = require('./db-config');
+const planVideos = require('./plan-videos');
 const { ROUTE_HANDLERS } = require('./routes');
 
 const apiRefreshJobs = new Map();
@@ -150,6 +151,14 @@ function scheduleFromAccount(acc) {
   return scheduleConfig.fromAccount(acc);
 }
 
+function enabledFriendRows(acc, preloadedRows = null) {
+  const list = (preloadedRows || repos.listFriends(acc.id))
+    .filter((f) => f.enabled)
+    .map((f) => ({ name: f.name, userid: f.userid || '' }));
+  if (!list.length && acc && acc.friend) return [{ name: acc.friend, userid: '' }];
+  return list;
+}
+
 const clockLabel = (ms) => new Date(ms).toLocaleTimeString('zh-CN', { hour12: false });
 const mapTriggerStatus = (status, reason) => {
   if (status === 'skipped' && reason === 'slow-mail') return 'deferred';
@@ -176,18 +185,28 @@ function seededRandom(seedStr) {
   };
 }
 
-function ensureTodayPlan(acc, { refreshPending = false, planOverride = null, stateOverride } = {}) {
+function ensureTodayPlan(acc, { refreshPending = false, planOverride = null, stateOverride, friendsOverride = null } = {}) {
   const day = today();
   const nowMs = Date.now();
   const plan = planOverride || scheduleFromAccount(acc);
+  const friends = friendsOverride || enabledFriendRows(acc);
   const stored = stateOverride !== undefined ? stateOverride : repos.getBurstState(acc.id);
   const next = refreshPending && stored && stored.day === day
-    ? burstPlanner.refreshPendingPlan(stored, { day, burst: plan, nowMs })
-    : burstPlanner.reconcileState(stored, { day, burst: plan, nowMs });
+    ? burstPlanner.refreshPendingPlan(stored, { day, burst: plan, nowMs, friends })
+    : burstPlanner.reconcileState(stored, { day, burst: plan, nowMs, friends });
   if (!stored || stored.day !== day || stored.updatedAt !== next.updatedAt || !Array.isArray(stored.points)) {
     repos.saveBurstState(acc.id, next);
   }
-  return { day, nowMs, plan, state: next };
+  return { day, nowMs, plan, state: next, friends };
+}
+
+function triggerAutoPrepareToday(acc, { force = false, reason = 'dashboard' } = {}) {
+  if (!acc || !acc.label) return { started: false, running: false };
+  return planVideos.ensureAutoPrepare(acc, {
+    force,
+    reason,
+    ensureStateFn: (a) => ensureTodayPlan(a).state,
+  });
 }
 
 function formatTodayPlanView(acc, { day, nowMs, plan, state }) {
@@ -203,6 +222,8 @@ function formatTodayPlanView(acc, { day, nowMs, plan, state }) {
       mode: p.mode,
       origin,
       manual: !!p.manual,
+      friend: p.friend || '',
+      friendUid: p.friendUid || '',
       time: p.time || '',
       from: p.from || '',
       to: p.to || '',
@@ -236,7 +257,8 @@ function formatTodayPlanView(acc, { day, nowMs, plan, state }) {
 
 // Today's schedule progress for the home page. Stale state from another day is ignored here;
 // the scheduler replaces it with a fresh day state.
-function scheduleRuntime(acc, day, plan, sends = [], preloadedState) {
+function scheduleRuntime(acc, day, plan, sends = [], preloadedState, friends = null) {
+  const friendList = burstPlanner.normalizeFriends(friends || enabledFriendRows(acc));
   const state = preloadedState !== undefined ? preloadedState : repos.getBurstState(acc.id);
   const live = state && state.day === day && Array.isArray(state.points) ? state : null;
   const weekendActive = Boolean((live && live.weekendMode) || (plan.weekendRandom && burstPlanner.isWeekendDay(day)));
@@ -248,7 +270,13 @@ function scheduleRuntime(acc, day, plan, sends = [], preloadedState) {
   }
   const sourcePoints = live && Array.isArray(live.points) && live.points.length
     ? live.points
-    : burstPlanner.resolveDayPoints(day, plan, seededRandom(`${day}:${acc.id}:${plan.totalCount}`));
+    : burstPlanner.freshState({
+      day,
+      burst: plan,
+      nowMs: Date.now(),
+      random: seededRandom(`${day}:${acc.id}:${plan.totalCount}`),
+      friends: friendList,
+    }).points;
   const points = sourcePoints.map((p, idx) => {
     const sp = live ? p : (byKey.get(triggerKey(p)) || p);
     const normalizedSp = sp && sp.status ? sp : null;
@@ -260,6 +288,8 @@ function scheduleRuntime(acc, day, plan, sends = [], preloadedState) {
       mode: p.mode,
       origin: (normalizedSp && normalizedSp.origin) || p.origin || (weekendActive ? 'weekend' : (p.mode === 'random' ? 'random' : 'fixed')),
       manual: Boolean(normalizedSp && normalizedSp.manual),
+      friend: (normalizedSp && normalizedSp.friend) || p.friend || '',
+      friendUid: (normalizedSp && normalizedSp.friendUid) || p.friendUid || '',
       time: p.time,
       from: p.from,
       to: p.to,
@@ -315,6 +345,8 @@ function scheduleRuntime(acc, day, plan, sends = [], preloadedState) {
     id: p.id,
     groupId: p.groupId || '',
     spread: !!p.spread,
+    friend: p.friend || '',
+    friendUid: p.friendUid || '',
     time: p.status === 'running' && p.nextAt ? clockLabel(p.nextAt) : (p.timeHm ? `${p.timeHm} ×${p.count}` : p.label),
     timeHm: p.timeHm || p.time || '',
     count: p.count,
@@ -326,6 +358,8 @@ function scheduleRuntime(acc, day, plan, sends = [], preloadedState) {
   return {
     points,
     pointCount: points.length,
+    friendCount: Math.max(1, friendList.length),
+    perFriendTotal: plan.totalCount,
     count: total,
     sent,
     status,
@@ -616,9 +650,10 @@ function stopSlowSession(acc = currentAccount()) {
 // instead of being skipped as late; later triggers keep their configured/resolved moments.
 function resetSchedule(acc) {
   const plan = scheduleFromAccount(acc);
+  const friends = enabledFriendRows(acc);
   const day = today();
   const now = Date.now();
-  const next = burstPlanner.resetPlan({ day, burst: plan, nowMs: now });
+  const next = burstPlanner.resetPlan({ day, burst: plan, nowMs: now, friends });
   repos.saveBurstState(acc.id, next);
   const first = plan.points[0];
   const earliest = first ? burstPlanner.earliestTriggerAt(day, first) : null;
@@ -643,13 +678,17 @@ function configFromDb(acc = currentAccount()) {
     favoritesEnabled: pickSetting(settings, 'filterFavoritesEnabled', null),
     sharesEnabled: pickSetting(settings, 'filterSharesEnabled', null),
   }, metricFilters);
+  const enabledFriends = repos.listEnabledFriendNames(acc.id);
   return {
     account: acc.label,
     accountName: acc.display_name || acc.label,
     enabled: !!acc.enabled,
-    friend: repos.listEnabledFriendNames(acc.id)[0] || acc.friend,
+    friend: enabledFriends[0] || acc.friend,
+    friendCount: enabledFriends.length,
     schedulePoints: plan.points,
     scheduleTotal: plan.totalCount,
+    scheduleGrandTotal: plan.totalCount * Math.max(1, enabledFriends.length),
+    scheduleRandomMode: plan.randomMode,
     burstMinSec: plan.minSec,
     burstMaxSec: plan.maxSec,
     burstDurationFloor: plan.floor,
@@ -737,7 +776,8 @@ function dataFromDb() {
   const sends = repos.listSends({ accountId: acc.id, limit: 200 });
   const totalSends = repos.countSends({ accountId: acc.id });
   const totalOkSends = repos.countSends({ accountId: acc.id, ok: true });
-  const schedule = scheduleRuntime(acc, day, plan, sends, objectSetting(settings, 'burstState'));
+  const enabledRows = enabledFriendRows(acc, friendRows);
+  const schedule = scheduleRuntime(acc, day, plan, sends, objectSetting(settings, 'burstState'), enabledRows);
   const slow = slowView(acc, { settings, friendRows });
   const nextSend = resolveNextSend({ enabled: !!acc.enabled, slow, schedule });
   return {
@@ -749,6 +789,8 @@ function dataFromDb() {
     schedule,
     slow,
     todayPlan: schedule.count,
+    perFriendPlan: plan.totalCount,
+    scheduleRandomMode: plan.randomMode,
     todayDone: repos.countSendsByDay(day, acc.id),
     todayTimeline: schedule.timeline,
     nextTime: nextSend.label || nextSend.text,
@@ -1355,6 +1397,7 @@ function sanitize(input) {
     maxSec: src.burstMaxSec ?? src.burst_max_sec,
     floor: src.burstDurationFloor ?? src.burst_duration_floor,
     fallbackSec: src.burstFallbackSec ?? src.burst_fallback_sec,
+    randomMode: src.scheduleRandomMode,
   });
   const metrics = videoPicker.normalizeMetricFilters({
     minLikes: src.filterMinLikes,
@@ -1374,6 +1417,7 @@ function sanitize(input) {
     enabled: src.enabled !== false,
     friend: String(src.friend || '').trim(),
     schedulePoints: plan.points,
+    scheduleRandomMode: plan.randomMode,
     burstMinSec: plan.minSec,
     burstMaxSec: plan.maxSec,
     burstDurationFloor: plan.floor,
@@ -1414,6 +1458,7 @@ function persist(cfg, acc = currentAccount()) {
     // against a remote MySQL, where each statement costs a network round trip.
     repos.setAccountSettings(acc.id, {
       schedulePoints: cfg.schedulePoints,
+      scheduleRandomMode: cfg.scheduleRandomMode || 'independent',
       burstMinSec: cfg.burstMinSec,
       burstMaxSec: cfg.burstMaxSec,
       burstDurationFloor: !!cfg.burstDurationFloor,
@@ -1601,7 +1646,9 @@ function startServer({ host = env.dashboard.host, port = env.dashboard.port } = 
     sanitize,
     persist,
     scheduleFromAccount,
+    enabledFriendRows,
     ensureTodayPlan,
+    triggerAutoPrepareToday,
     formatTodayPlanView,
     resetSchedule,
     regenerateToday,

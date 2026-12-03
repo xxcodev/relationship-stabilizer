@@ -438,3 +438,42 @@ test('spread:true expands a random interval into N distinct spaced trigger point
     assert.ok(p.startAt >= at('09:00') && p.startAt <= at('12:00'));
   });
 });
+
+test('per-friend swimlane scheduling gives every enabled friend the full configured count', () => {
+  const friends = [
+    { name: '俺滴钱啊', userid: '3068' },
+    { name: 'Hime', userid: '8821' },
+  ];
+  const plan = burst.normalizeConfig({
+    points: [
+      { mode: 'fixed', time: '12:00', count: 3 },
+      { mode: 'random', from: '19:00', to: '21:00', count: 2, spread: true },
+    ],
+    randomMode: 'independent',
+  });
+  const st = burst.freshState({ day: DAY, burst: plan, nowMs: at('08:00'), random: seeded(23), friends });
+  // Each friend gets 1 fixed point (count 3) + 2 spread random points (count 1 each) = 5 videos per friend, 10 total.
+  const byFriend = { '俺滴钱啊': 0, Hime: 0 };
+  for (const p of st.points) {
+    assert.ok(p.friend === '俺滴钱啊' || p.friend === 'Hime');
+    byFriend[p.friend] += p.count;
+  }
+  assert.deepEqual(byFriend, { '俺滴钱啊': 5, Hime: 5 });
+
+  // Adding a 3rd friend reconciles cleanly and gives all 3 friends 5 videos each (15 total).
+  const threeFriends = [...friends, { name: '小陈', userid: '9911' }];
+  const expanded = burst.reconcileState(st, { day: DAY, burst: plan, nowMs: at('08:10'), random: seeded(29), friends: threeFriends });
+  const totals3 = {};
+  for (const p of expanded.points) totals3[p.friend] = (totals3[p.friend] || 0) + p.count;
+  assert.deepEqual(totals3, { '俺滴钱啊': 5, Hime: 5, '小陈': 5 });
+
+  // Shared random mode gives every friend identical rolled timestamps for random spread rules.
+  const sharedPlan = burst.normalizeConfig({
+    points: [{ mode: 'random', from: '19:00', to: '21:00', count: 2, spread: true }],
+    randomMode: 'shared',
+  });
+  const sharedSt = burst.freshState({ day: DAY, burst: sharedPlan, nowMs: at('08:00'), random: seeded(17), friends });
+  const aTimes = sharedSt.points.filter((p) => p.friend === '俺滴钱啊').map((p) => p.startAt);
+  const bTimes = sharedSt.points.filter((p) => p.friend === 'Hime').map((p) => p.startAt);
+  assert.deepEqual(aTimes, bTimes);
+});

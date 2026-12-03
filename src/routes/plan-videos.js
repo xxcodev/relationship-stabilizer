@@ -8,7 +8,7 @@ const deviceProfile = require('../device-profile');
 const MAX_COVER_BYTES = 4 * 1024 * 1024;
 
 module.exports = async function handlePlanVideoRoutes(req, res, u, ctx) {
-  const { send, readJsonBody, accountFromInput, ensureTodayPlan } = ctx;
+  const { send, readJsonBody, accountFromInput, ensureTodayPlan, triggerAutoPrepareToday } = ctx;
 
   if (u.pathname === '/api/video-cover' && req.method === 'GET') {
     const rawUrl = String(u.searchParams.get('url') || '').trim();
@@ -53,6 +53,9 @@ module.exports = async function handlePlanVideoRoutes(req, res, u, ctx) {
   if (u.pathname === '/api/today/videos' && req.method === 'GET') {
     const acc = accountFromInput({ account: u.searchParams.get('account') || '' });
     const ensured = ensureTodayPlan(acc);
+    if (u.searchParams.get('noAuto') !== '1' && typeof triggerAutoPrepareToday === 'function') {
+      triggerAutoPrepareToday(acc, { reason: 'view' });
+    }
     send(res, 200, planVideos.buildQueueView(acc, ensured.state));
     return true;
   }

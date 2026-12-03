@@ -348,7 +348,10 @@ test('dashboard root supports ETag 304 and gzip and ships UI optimizations', asy
   assert.ok(etag);
   const html = await res.text();
   assert.ok(html.includes('id="cfgDirtyBar"'));
-  assert.ok(html.includes('id="cfgPresetSelect"'));
+  assert.ok(html.includes('id="homeTabs"'));
+  assert.ok(html.includes('id="swimlaneGrid"'));
+  assert.ok(html.includes('data-sched-preset="balanced"'));
+  assert.ok(html.includes('id="btnSaveHomeSchedule"'));
   assert.ok(html.includes('id="cfgCopyFrom"'));
   assert.ok(html.includes('id="apiImportJson"'));
   assert.ok(html.includes('id="vue-mobile-chrome"'));
@@ -669,14 +672,16 @@ test('today plan API pre-generates, re-rolls keeping manual edits, and locks cus
     banWords: [],
     pools: {},
   });
+  const enabledFriendsCount = (await get('/api/friends')).friends.filter((f) => f.enabled).length || 1;
   assert.equal(cfgSaved.ok, true);
-  assert.ok(cfgSaved.todayPlan && cfgSaved.todayPlan.points.length === 2);
+  assert.ok(cfgSaved.todayPlan && cfgSaved.todayPlan.points.length === 2 * enabledFriendsCount);
 
   const loaded = await get('/api/today/plan?account=A');
   assert.equal(loaded.ok, true);
-  assert.equal(loaded.points.length, 2);
-  assert.ok(loaded.points[1].startAt > 0);
-  assert.equal(loaded.points[1].items.length, 3);
+  assert.equal(loaded.points.length, 2 * enabledFriendsCount);
+  const randPt = loaded.points.find((p) => p.mode === 'random');
+  assert.ok(randPt && randPt.startAt > 0);
+  assert.equal(randPt.items.length, 3);
 
   // User adjusts the random range point to 15:25 and adds a temporary point
   const adjusted = await post('/api/today/plan', {
@@ -684,7 +689,7 @@ test('today plan API pre-generates, re-rolls keeping manual edits, and locks cus
     account: 'A',
     points: [
       loaded.points[0],
-      { ...loaded.points[1], timeHm: '15:25', startAt: undefined, manual: true, count: 2 },
+      { ...randPt, timeHm: '15:25', startAt: undefined, manual: true, count: 2 },
       { id: 'temp_dash_1', mode: 'fixed', origin: 'temp', timeHm: '20:10', count: 1, manual: true },
     ],
   });
@@ -734,11 +739,14 @@ test('spread random interval saves 6 distinct points via /api/config and /api/to
     banWords: [],
     pools: {},
   });
+  const enabledFriendsCount = (await get('/api/friends')).friends.filter((f) => f.enabled).length || 1;
   assert.equal(cfgSaved.ok, true);
-  assert.ok(cfgSaved.todayPlan && cfgSaved.todayPlan.points.length === 6);
+  assert.ok(cfgSaved.todayPlan && cfgSaved.todayPlan.points.length === 6 * enabledFriendsCount);
   const groupId = cfgSaved.todayPlan.points[0].groupId;
   assert.ok(groupId);
-  assert.equal(cfgSaved.todayPlan.points.every((p) => p.spread && p.groupId === groupId && p.count === 1), true);
+  const groupPoints = cfgSaved.todayPlan.points.filter((p) => p.groupId === groupId);
+  assert.equal(groupPoints.length, 6);
+  assert.equal(cfgSaved.todayPlan.points.every((p) => p.spread && p.count === 1), true);
 
   const rerolled = await post('/api/today/plan', {
     action: 'reroll',
@@ -750,8 +758,8 @@ test('spread random interval saves 6 distinct points via /api/config and /api/to
   });
   assert.equal(rerolled.ok, true);
   assert.equal(rerolled.changed, 6);
-  assert.equal(rerolled.points.length, 6);
-  assert.equal(rerolled.points.every((p) => p.spread && p.groupId === groupId), true);
+  assert.equal(rerolled.points.length, 6 * enabledFriendsCount);
+  assert.equal(rerolled.points.every((p) => p.spread), true);
 
   const cleared = await post('/api/today/plan', { action: 'save', account: 'A', points: [] });
   assert.equal(cleared.ok, true);

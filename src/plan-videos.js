@@ -12,6 +12,7 @@ const videoPicker = require('./video-picker');
 const friendPicker = require('./friend-picker');
 
 const CACHE_TTL_MS = 15 * 60 * 1000;
+const AUTO_COOLDOWN_MS = 2 * 60 * 1000;
 const MAX_REJECTED_IDS = 300;
 const ALLOWED_COVER_SUFFIXES = [
   '.douyinpic.com',
@@ -23,6 +24,8 @@ const ALLOWED_COVER_SUFFIXES = [
 
 // Key: `${accountLabel}::${scopeKey}` -> { fetchedAt, items: [...] }
 const candidateCache = new Map();
+// Key: accountLabel -> { running, promise, lastError, cooldownUntil, lastSuccessAt }
+const autoPrepareJobs = new Map();
 
 function isAllowedCoverUrl(rawUrl) {
   if (typeof rawUrl !== 'string' || !rawUrl.trim()) return false;
@@ -331,6 +334,8 @@ async function prepareVideos(acc, state, {
   poolName = '',
   replaceUnlocked = false,
   friendFilter = 'all',
+  skipManualCleared = false,
+  minStartAt = null,
   fetchCandidatesFn = defaultFetchCandidates,
 } = {}) {
   const history = videoPicker.buildHistory(repos.listRecentSentVideos(acc.id, 30));
@@ -348,17 +353,23 @@ async function prepareVideos(acc, state, {
   for (const point of Array.isArray(state.points) ? state.points : []) {
     if (!point || point.status === 'done' || point.status === 'skipped' || point.status === 'aborted') continue;
     if (pointId && String(point.id) !== String(pointId)) continue;
+    if (minStartAt != null && Number(point.startAt) > 0 && Number(point.startAt) < Number(minStartAt)) continue;
     const sent = Math.max(0, Number(point.sent) || 0);
     const total = Math.max(1, Number(point.count) || 1);
+    const pointFriend = String(point.friend || '').trim();
+    const pointFriendUid = String(point.friendUid || '').trim();
 
     for (let slot = sent; slot < total; slot += 1) {
       const existing = getSlotEntry(point, slot);
-      const currentFriend = (existing && existing.friend) || 'auto';
+      const currentFriend = (existing && existing.friend && existing.friend !== 'auto')
+        ? existing.friend
+        : (pointFriend || 'auto');
       if (replaceUnlocked) {
         if (existing && existing.locked) continue;
         if (friendFilter && friendFilter !== 'all' && currentFriend !== friendFilter) continue;
-      } else if (existing && existing.awemeId) {
-        continue;
+      } else {
+        if (existing && existing.awemeId) continue;
+        if (skipManualCleared && existing && existing.manualCleared) continue;
       }
 
       if (existing && existing.awemeId) {
@@ -377,7 +388,9 @@ async function prepareVideos(acc, state, {
         if (picked.fromCache) fromCacheCount += 1;
 
         let friend = currentFriend;
-        let friendUid = (existing && existing.friendUid) || '';
+        let friendUid = (existing && existing.friend && existing.friend !== 'auto')
+          ? (existing.friendUid || '')
+          : (pointFriend ? pointFriendUid : '');
         if (!friend || friend === 'auto') {
           const auto = pickNextFriend(friendRows, counts, lastFriend);
           friend = auto.name;
@@ -445,8 +458,12 @@ async function swapSlotVideo(acc, state, {
     fetchCandidatesFn,
   });
 
-  let friend = (existing && existing.friend) || 'auto';
-  let friendUid = (existing && existing.friendUid) || '';
+  let friend = (existing && existing.friend && existing.friend !== 'auto')
+    ? existing.friend
+    : (point.friend || 'auto');
+  let friendUid = (existing && existing.friend && existing.friend !== 'auto')
+    ? (existing.friendUid || '')
+    : (point.friend ? (point.friendUid || '') : '');
   if (!friend || friend === 'auto') {
     const friendRows = Array.isArray(cfg.friendRows) && cfg.friendRows.length
       ? cfg.friendRows
@@ -493,18 +510,21 @@ function updateSlot(acc, state, {
 
   const existing = getSlotEntry(point, slotNum);
   if (clear) {
-    if (existing && existing.friend && existing.friend !== 'auto') {
-      setSlotEntry(point, slotNum, {
-        slot: slotNum,
-        status: 'pending',
-        awemeId: '',
-        friend: existing.friend,
-        friendUid: existing.friendUid || '',
-        locked: false,
-      });
-    } else {
-      setSlotEntry(point, slotNum, null);
-    }
+    const keepFriend = (existing && existing.friend && existing.friend !== 'auto')
+      ? existing.friend
+      : (point.friend || 'auto');
+    const keepFriendUid = (existing && existing.friend && existing.friend !== 'auto')
+      ? (existing.friendUid || '')
+      : (point.friend ? (point.friendUid || '') : '');
+    setSlotEntry(point, slotNum, {
+      slot: slotNum,
+      status: 'pending',
+      awemeId: '',
+      friend: keepFriend,
+      friendUid: keepFriendUid,
+      locked: false,
+      manualCleared: true,
+    });
     state.updatedAt = new Date().toISOString();
     return { state, entry: getSlotEntry(point, slotNum) };
   }
@@ -541,11 +561,13 @@ function updateSlot(acc, state, {
 
 function getPlannedForExecution(point, slot) {
   const entry = getSlotEntry(point, slot);
-  if (!entry) return { video: null, friend: null };
-  const video = entry.awemeId ? entry : null;
-  const friend = entry.friend && entry.friend !== 'auto'
-    ? { name: entry.friend, userid: entry.friendUid || '' }
-    : null;
+  const video = entry && entry.awemeId ? entry : null;
+  let friend = null;
+  if (entry && entry.friend && entry.friend !== 'auto') {
+    friend = { name: entry.friend, userid: entry.friendUid || '' };
+  } else if (point && point.friend) {
+    friend = { name: point.friend, userid: point.friendUid || '' };
+  }
   return { video, friend };
 }
 
@@ -567,6 +589,159 @@ function markPlannedSlotSent(point, slot, sentInfo = {}) {
   return entry;
 }
 
+function hasAutoFillableSlots(state, { minStartAt = null } = {}) {
+  for (const p of Array.isArray(state && state.points) ? state.points : []) {
+    if (!p || p.status === 'done' || p.status === 'skipped' || p.status === 'aborted') continue;
+    if (minStartAt != null && Number(p.startAt) > 0 && Number(p.startAt) < Number(minStartAt)) continue;
+    const sent = Math.max(0, Number(p.sent) || 0);
+    const total = Math.max(1, Number(p.count) || 1);
+    for (let slot = sent; slot < total; slot += 1) {
+      const entry = getSlotEntry(p, slot);
+      if (entry && entry.awemeId) continue;
+      if (entry && entry.manualCleared) continue;
+      return true;
+    }
+  }
+  return false;
+}
+
+function getAutoPrepareStatus(accountLabel) {
+  const job = autoPrepareJobs.get(accountLabel);
+  return {
+    running: Boolean(job && job.running),
+    lastError: (job && job.lastError) || '',
+    cooldownUntil: (job && job.cooldownUntil) || 0,
+  };
+}
+
+function waitAutoPrepare(accountLabel) {
+  const job = autoPrepareJobs.get(accountLabel);
+  return (job && job.promise) ? job.promise : Promise.resolve(null);
+}
+
+function resetAutoPrepareState(accountLabel = null) {
+  if (!accountLabel) {
+    autoPrepareJobs.clear();
+    return;
+  }
+  autoPrepareJobs.delete(accountLabel);
+}
+
+function mergePreparedIntoLatest(latest, preparedState) {
+  if (!latest || !preparedState || latest.day !== preparedState.day || !Array.isArray(latest.points)) {
+    return null;
+  }
+  const byId = new Map();
+  for (const p of Array.isArray(preparedState.points) ? preparedState.points : []) {
+    if (p && p.id) byId.set(String(p.id), p);
+  }
+  let mergedAny = false;
+  for (const lp of latest.points) {
+    if (!lp || lp.status === 'done' || lp.status === 'skipped' || lp.status === 'aborted') continue;
+    const pp = byId.get(String(lp.id));
+    if (!pp || !Array.isArray(pp.plannedVideos)) continue;
+    const sent = Math.max(0, Number(lp.sent) || 0);
+    const total = Math.max(1, Number(lp.count) || 1);
+    for (const pv of pp.plannedVideos) {
+      if (!pv || !pv.awemeId) continue;
+      const s = Number(pv.slot);
+      if (!Number.isInteger(s) || s < sent || s >= total) continue;
+      const cur = getSlotEntry(lp, s);
+      if (cur && (cur.awemeId || cur.locked || cur.manualCleared)) continue;
+      setSlotEntry(lp, s, pv);
+      mergedAny = true;
+    }
+  }
+  if (!mergedAny) return null;
+  latest.updatedAt = new Date().toISOString();
+  return latest;
+}
+
+/**
+ * Non-blocking single-flight auto-prepare for today's unpicked video slots.
+ * Safe to invoke from dashboard reads, config/friend writes, and the scheduler loop.
+ */
+function ensureAutoPrepare(acc, {
+  force = false,
+  reason = 'auto',
+  ensureStateFn = null,
+  cfgFn = null,
+  fetchCandidatesFn = null,
+  minStartAt = null,
+} = {}) {
+  if (!acc || !acc.label) return { started: false, running: false, reason: 'no-account' };
+  const label = acc.label;
+  const existing = autoPrepareJobs.get(label) || { running: false, promise: null, lastError: '', cooldownUntil: 0, lastSuccessAt: 0 };
+  if (existing.running) return { started: false, running: true, reason: 'in-flight' };
+  const now = Date.now();
+  if (!force && existing.cooldownUntil && now < existing.cooldownUntil) {
+    return { started: false, running: false, cooldown: true, lastError: existing.lastError, reason: 'cooldown' };
+  }
+
+  const session = apiSession.load(label);
+  const st = apiSession.status(session, null);
+  if (!st.valid) {
+    autoPrepareJobs.set(label, { ...existing, running: false, lastError: st.reason || '纯 API 会话未就绪' });
+    return { started: false, running: false, reason: 'session-invalid', lastError: st.reason || '纯 API 会话未就绪' };
+  }
+
+  const initialState = ensureStateFn ? ensureStateFn(acc) : repos.getBurstState(acc.id);
+  if (!hasAutoFillableSlots(initialState, { minStartAt })) {
+    autoPrepareJobs.set(label, { ...existing, running: false, lastError: '' });
+    return { started: false, running: false, reason: 'already-prepared' };
+  }
+
+  const job = { ...existing, running: true, lastError: '', promise: null };
+  autoPrepareJobs.set(label, job);
+
+  const run = (async () => {
+    try {
+      const scheduler = require('./scheduler');
+      const cfg = cfgFn ? cfgFn(acc) : scheduler.runtimeConfig(label);
+      const workingState = JSON.parse(JSON.stringify(initialState));
+      const out = await prepareVideos(acc, workingState, {
+        cfg,
+        skipManualCleared: true,
+        minStartAt,
+        ...(fetchCandidatesFn ? { fetchCandidatesFn } : {}),
+      });
+      if (out.changed > 0) {
+        const latest = repos.getBurstState(acc.id);
+        const merged = mergePreparedIntoLatest(latest, out.state);
+        if (merged) repos.saveBurstState(acc.id, merged);
+        else if (!latest || latest.day === out.state.day) repos.saveBurstState(acc.id, out.state);
+        repos.logEvent('plan-videos-auto-prepare', {
+          account: label,
+          reason,
+          changed: out.changed,
+          fromCacheCount: out.fromCacheCount,
+        });
+        job.lastSuccessAt = Date.now();
+        job.lastError = out.errors.length ? out.errors[0] : '';
+        job.cooldownUntil = out.errors.length ? Date.now() + AUTO_COOLDOWN_MS : 0;
+      } else if (out.errors.length) {
+        job.lastError = out.errors[0];
+        job.cooldownUntil = Date.now() + AUTO_COOLDOWN_MS;
+      } else {
+        job.lastError = '';
+        job.cooldownUntil = 0;
+      }
+      return out;
+    } catch (e) {
+      job.lastError = (e && e.message ? e.message : String(e)).split('\n')[0];
+      job.cooldownUntil = Date.now() + AUTO_COOLDOWN_MS;
+      return { changed: 0, errors: [job.lastError] };
+    } finally {
+      job.running = false;
+      job.promise = null;
+      autoPrepareJobs.set(label, job);
+    }
+  })();
+
+  job.promise = run;
+  return { started: true, running: true, promise: run };
+}
+
 function buildQueueView(acc, state, { friends = null, pools = null } = {}) {
   const friendList = (friends || repos.listFriends(acc.id).filter((f) => f.enabled)).map((f) => ({
     name: f.name,
@@ -585,6 +760,8 @@ function buildQueueView(acc, state, { friends = null, pools = null } = {}) {
     const sent = Math.max(0, Number(p.sent) || 0);
     const resolvedTime = clockHm(p.startAt);
     const label = p.mode === 'random' && p.from && p.to ? `${p.from}–${p.to}` : (p.time || resolvedTime || '--:--');
+    const pointFriend = String(p.friend || '').trim();
+    const pointFriendUid = String(p.friendUid || '').trim();
 
     const slots = [];
     for (let slot = 0; slot < count; slot += 1) {
@@ -592,8 +769,12 @@ function buildQueueView(acc, state, { friends = null, pools = null } = {}) {
       const isSent = slot < sent || p.status === 'done' || (entry && entry.status === 'sent');
       const isSkipped = !isSent && (p.status === 'skipped' || p.status === 'aborted');
       const status = isSent ? 'sent' : (isSkipped ? p.status : 'pending');
-      const friend = (entry && entry.friend) || 'auto';
-      const friendUid = (entry && entry.friendUid) || '';
+      const friend = (entry && entry.friend && entry.friend !== 'auto')
+        ? entry.friend
+        : (pointFriend || 'auto');
+      const friendUid = (entry && entry.friend && entry.friend !== 'auto')
+        ? (entry.friendUid || '')
+        : (pointFriend ? pointFriendUid : '');
       const hasVideo = Boolean(entry && entry.awemeId);
 
       if (status === 'pending') {
@@ -610,6 +791,7 @@ function buildQueueView(acc, state, { friends = null, pools = null } = {}) {
         friend,
         friendUid,
         locked: Boolean(entry && entry.locked),
+        manualCleared: Boolean(entry && entry.manualCleared),
         video: hasVideo ? {
           awemeId: entry.awemeId,
           title: entry.title || '',
@@ -629,10 +811,21 @@ function buildQueueView(acc, state, { friends = null, pools = null } = {}) {
 
     return {
       id: p.id,
+      groupId: p.groupId || '',
+      spread: !!p.spread,
+      origin: p.origin || (p.mode === 'random' ? 'random' : 'fixed'),
+      manual: !!p.manual,
+      skippedByUser: !!(p.skippedByUser || p.lastError === 'manual-skip'),
+      friend: pointFriend,
+      friendUid: pointFriendUid,
       label,
       mode: p.mode || 'fixed',
+      time: p.time || '',
+      origTime: p.origTime || '',
       from: p.from || null,
       to: p.to || null,
+      startAt: Number(p.startAt) || null,
+      timeHm: resolvedTime || p.time || '',
       resolvedTime,
       status: p.status || 'pending',
       count,
@@ -641,13 +834,18 @@ function buildQueueView(acc, state, { friends = null, pools = null } = {}) {
     };
   });
 
+  const autoStatus = getAutoPrepareStatus(acc.label);
+
   return {
     ok: true,
     account: acc.label,
     day: (state && state.day) || '',
+    weekendMode: Boolean(state && state.weekendMode),
     friends: friendList,
     pools: poolList,
     points,
+    autoPreparing: autoStatus.running,
+    autoPrepareError: autoStatus.lastError,
     summary: {
       pendingTotal,
       prepared,
@@ -669,5 +867,10 @@ module.exports = {
   updateSlot,
   getPlannedForExecution,
   markPlannedSlotSent,
+  hasAutoFillableSlots,
+  getAutoPrepareStatus,
+  waitAutoPrepare,
+  resetAutoPrepareState,
+  ensureAutoPrepare,
   buildQueueView,
 };

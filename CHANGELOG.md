@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.32.32 — 2026-12-03
+
+- **排班按每位开启好友等量发送（多好友泳道模型）**（`src/burst.js`、`src/schedule.js`、`src/scheduler.js`、`src/dashboard.js`、`src/routes/config.js`、`src/routes/friends.js`）：
+  - 配置的每条排班数量从“所有好友总计”改为“每位开启投递好友各自发送同样数量”，每位好友拥有独立泳道点位（`friend`/`friendUid`）。
+  - 支持 `scheduleRandomMode`（默认 `independent` 各好友错峰随机，可选 `shared` 同随机时刻同步）；增删或开关投递好友时保留已发进度并自动对齐待发槽位；调度器新增同分钟连续泳道点位防误判 `late-start` 保护。
+- **自动生成今日待发视频，无需手动点击**（`src/plan-videos.js`、`src/routes/plan-videos.js`、`src/scheduler.js`）：
+  - 新增按账户单飞防重与 2 分钟失败冷却的后台自动预选引擎，在跨零点/启动/保存排班/调整今日计划/好友变更/进入首页待发队列时自动补全今日待发视频；手动「清除」的槽位标记 `manualCleared` 避免被自动回填。
+- **首页顶栏吸顶 Tag 与排班泳道一体化工作台**（`web/index.html`、`web/src/legacy-runtime.js`、`web/src/styles/legacy-base.css`、`web/src/styles/responsive-modern.css`）：
+  - 首页标签页（`01 总览与好友` / `02 排班与待发视频`）移入顶栏 `<header class="topbar">`，与配置页吸顶位置、样式、浅/深色主题及移动端适配保持统一。
+  - 将排班规则（快捷预设、`条/人` 步进、固定/随机时段、多好友随机方式、折叠式节奏/周末随机/自动已读）、多好友 24h 交互泳道时间轴（拖圆点独立调时、悬停看封面、点击聚焦、放大/重随/加临时点）与待发视频队列整体整合进首页「02 排班与待发视频」；配置页精简为 `01 视频来源 / 02 AI / 03 数据库 / 04 高级与维护`。
+
 ## 0.32.31 — 2026-12-02
 
 - **纯 API 会话（Cookie 与发送模板）按抖音 UID 持久化入库**（`schema/009_api_sessions.sql`、`src/external-schema.js`、`src/repos.js`、`src/api-session.js`、`src/docker-login.js`、`src/api-export.js`、`app/main.js`）：

@@ -799,13 +799,28 @@ async function markDailyRead(cfg, res) {
 async function runSchedule(
   cfg,
   day,
-  { now = () => new Date(), retryDelayMs = 15000, windowRetryMs = null, maxWindowRetries = 3 } = {}
+  { now = null, retryDelayMs = 15000, windowRetryMs = null, maxWindowRetries = 3, autoPrepare = null } = {}
 ) {
-  const nowMs = () => now().getTime();
+  const clock = typeof now === 'function' ? now : () => new Date();
+  const shouldAutoPrepare = autoPrepare === null ? typeof now !== 'function' : Boolean(autoPrepare);
+  const nowMs = () => clock().getTime();
   const stored = repos.getBurstState(cfg.accountId);
   const newDay = !stored || stored.day !== day || !Array.isArray(stored.points);
-  let state = burstPlanner.reconcileState(stored, { day, burst: cfg.schedule, nowMs: nowMs() });
+  let state = burstPlanner.reconcileState(stored, { day, burst: cfg.schedule, nowMs: nowMs(), friends: cfg.friendRows });
   persistSchedule(cfg, state);
+  const triggerUpcomingAutoPrepare = (reason) => {
+    if (!shouldAutoPrepare) return;
+    const accObj = repos.getAccount(cfg.accountLabel);
+    if (!accObj) return;
+    // Only auto-prepare points that are still ahead in the future (>5s away) so an immediately
+    // due trigger is never delayed or double-fetched.
+    planVideos.ensureAutoPrepare(accObj, {
+      reason,
+      minStartAt: nowMs() + 5000,
+      ensureStateFn: () => state,
+      cfgFn: () => cfg,
+    });
+  };
   if (newDay) {
     repos.logEvent('schedule-plan', {
       account: cfg.accountLabel, day,
@@ -814,9 +829,10 @@ async function runSchedule(
       floor: cfg.schedule.floor, fallbackSec: cfg.schedule.fallbackSec,
     });
   }
+  triggerUpcomingAutoPrepare(newDay ? 'scheduler-new-day' : 'scheduler-start');
 
   for (;;) {
-    const at = now();
+    const at = clock();
     if (ymd(at) !== day) return scheduleResult(state, { dayChanged: true });
     if (!accountEnabled(cfg)) return scheduleResult(state, { paused: true });
     if (slowMail.isLive(repos.getSlowMailState(cfg.accountId))) {
@@ -826,17 +842,18 @@ async function runSchedule(
     // Re-read the account config on every step so pause/edit takes effect mid-run.
     const latest = refreshConfig(cfg);
     cfg = { ...latest, naturalShare: false };
-    if (burstPlanner.fingerprint(cfg.schedule, day) !== state.configKey) {
-      state = burstPlanner.reconcileState(state, { day, burst: cfg.schedule, nowMs: nowMs() });
+    if (burstPlanner.fingerprint(cfg.schedule, day, cfg.friendRows) !== state.configKey) {
+      state = burstPlanner.reconcileState(state, { day, burst: cfg.schedule, nowMs: nowMs(), friends: cfg.friendRows });
       persistSchedule(cfg, state);
       repos.logEvent('schedule-config', { account: cfg.accountLabel, day, points: state.points.length, sent: state.sent });
+      triggerUpcomingAutoPrepare('scheduler-config');
     }
 
     // The dashboard may reset today's schedule (or a manual DB edit may land) while this loop
     // is waiting. updatedAt is the state revision: any write that is not ours bumps it.
     const persisted = repos.getBurstState(cfg.accountId);
     if (!persisted || persisted.day !== day || !Array.isArray(persisted.points) || persisted.updatedAt !== state.updatedAt) {
-      state = burstPlanner.reconcileState(persisted, { day, burst: cfg.schedule, nowMs: nowMs() });
+      state = burstPlanner.reconcileState(persisted, { day, burst: cfg.schedule, nowMs: nowMs(), friends: cfg.friendRows });
       persistSchedule(cfg, state);
       repos.logEvent('schedule-state-sync', { account: cfg.accountLabel, day, active: state.active, status: state.status });
     }
@@ -852,7 +869,12 @@ async function runSchedule(
 
     const t = nowMs();
     const inWindowBackoff = Number(point.windowRetries) > 0;
-    if (point.sent === 0 && !inWindowBackoff && t > Number(point.startAt) + burstPlanner.FIRST_START_GRACE_MS) {
+    const queuedRightAfterSend = Boolean(
+      state.lastAt
+      && Number(point.startAt) <= Number(state.lastAt)
+      && (t - Number(state.lastAt)) <= burstPlanner.FIRST_START_GRACE_MS
+    );
+    if (point.sent === 0 && !inWindowBackoff && !queuedRightAfterSend && t > Number(point.startAt) + burstPlanner.FIRST_START_GRACE_MS) {
       point.status = 'skipped';
       point.nextAt = null;
       point.lastError = 'late-start';

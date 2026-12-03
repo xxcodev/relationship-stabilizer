@@ -13,7 +13,7 @@ module.exports = async function handleConfigAndRuntimeRoutes(req, res, u, ctx) {
   const {
     send, readJsonBody, currentAccount, accountFromInput, today,
     dataFromDb, statusFromDb, configFromDb, sanitize, persist,
-    scheduleFromAccount, ensureTodayPlan, formatTodayPlanView,
+    scheduleFromAccount, enabledFriendRows, ensureTodayPlan, triggerAutoPrepareToday, formatTodayPlanView,
     resetSchedule, regenerateToday, databaseRestartRequired,
     manualSendBlocked, runSendJob, getSendJob, startBrowserFor, SHOTS_DIR,
   } = ctx;
@@ -180,14 +180,16 @@ module.exports = async function handleConfigAndRuntimeRoutes(req, res, u, ctx) {
       floor: savedCfg.burstDurationFloor,
       fallbackSec: savedCfg.burstFallbackSec,
       weekendRandom: savedCfg.weekendRandomEnabled,
+      randomMode: savedCfg.scheduleRandomMode,
     });
+    const friends = enabledFriendRows(acc);
     let todayPlan = null;
     if (!slowMail.isLive(repos.getSlowMailState(acc.id))) {
       const day = today();
       const existing = savedCfg.scheduleState;
       if (input.generateToday === true || (existing && existing.day === day)) {
         todayPlan = formatTodayPlanView(acc, ensureTodayPlan(acc, {
-          refreshPending: true, planOverride: plan, stateOverride: existing,
+          refreshPending: true, planOverride: plan, stateOverride: existing, friendsOverride: friends,
         }));
         savedCfg.scheduleState = todayPlan.state;
       } else {
@@ -196,9 +198,10 @@ module.exports = async function handleConfigAndRuntimeRoutes(req, res, u, ctx) {
           day,
           nowMs,
           plan,
-          state: burstPlanner.freshState({ day, burst: plan, nowMs }),
+          state: burstPlanner.freshState({ day, burst: plan, nowMs, friends }),
         });
       }
+      triggerAutoPrepareToday(acc, { force: true, reason: 'config-save' });
     }
     send(res, 200, { ok: true, config: savedCfg, todayPlan });
     return true;
@@ -218,20 +221,23 @@ module.exports = async function handleConfigAndRuntimeRoutes(req, res, u, ctx) {
     const day = today();
     const nowMs = Date.now();
     const plan = scheduleFromAccount(acc);
+    const friends = enabledFriendRows(acc);
 
     if (action === 'ensure') {
       if (slowMail.isLive(repos.getSlowMailState(acc.id)) && input.refreshPending) {
         send(res, 409, { ok: false, error: '慢递进行中，先收束再重排今日计划' });
         return true;
       }
-      send(res, 200, formatTodayPlanView(acc, ensureTodayPlan(acc, { refreshPending: !!input.refreshPending })));
+      const ensured = ensureTodayPlan(acc, { refreshPending: !!input.refreshPending, friendsOverride: friends });
+      if (input.refreshPending) triggerAutoPrepareToday(acc, { force: true, reason: 'today-ensure' });
+      send(res, 200, formatTodayPlanView(acc, ensured));
       return true;
     }
 
     if (action === 'reroll') {
       const base = Array.isArray(input.points)
-        ? burstPlanner.applyCustomTodayPlan(repos.getBurstState(acc.id), input.points, { day, burst: plan, nowMs })
-        : ensureTodayPlan(acc).state;
+        ? burstPlanner.applyCustomTodayPlan(repos.getBurstState(acc.id), input.points, { day, burst: plan, nowMs, friends })
+        : ensureTodayPlan(acc, { friendsOverride: friends }).state;
       const rolled = burstPlanner.rerollTodayPlan(base, {
         day,
         burst: plan,
@@ -239,6 +245,7 @@ module.exports = async function handleConfigAndRuntimeRoutes(req, res, u, ctx) {
         includeManual: !!input.includeManual,
         targetId: input.targetId || null,
         groupId: input.groupId || null,
+        friends,
       });
       if (input.persist === true) {
         if (slowMail.isLive(repos.getSlowMailState(acc.id))) {
@@ -246,6 +253,7 @@ module.exports = async function handleConfigAndRuntimeRoutes(req, res, u, ctx) {
           return true;
         }
         repos.saveBurstState(acc.id, rolled.state);
+        triggerAutoPrepareToday(acc, { force: false, reason: 'today-reroll' });
       }
       send(res, 200, {
         ...formatTodayPlanView(acc, { day, nowMs, plan, state: rolled.state }),
@@ -264,7 +272,7 @@ module.exports = async function handleConfigAndRuntimeRoutes(req, res, u, ctx) {
         send(res, 400, { ok: false, error: '缺少今日时间点列表' });
         return true;
       }
-      const nextState = burstPlanner.applyCustomTodayPlan(repos.getBurstState(acc.id), input.points, { day, burst: plan, nowMs });
+      const nextState = burstPlanner.applyCustomTodayPlan(repos.getBurstState(acc.id), input.points, { day, burst: plan, nowMs, friends });
       repos.saveBurstState(acc.id, nextState);
       repos.logEvent('schedule-today-customized', {
         account: acc.label,
@@ -272,6 +280,7 @@ module.exports = async function handleConfigAndRuntimeRoutes(req, res, u, ctx) {
         points: nextState.points.length,
         total: burstPlanner.counts(nextState).total,
       });
+      triggerAutoPrepareToday(acc, { force: true, reason: 'today-save' });
       send(res, 200, { ...formatTodayPlanView(acc, { day, nowMs, plan, state: nextState }), persisted: true });
       return true;
     }
@@ -288,6 +297,7 @@ module.exports = async function handleConfigAndRuntimeRoutes(req, res, u, ctx) {
       minSec: cfg.burstMinSec, maxSec: cfg.burstMaxSec,
       floor: cfg.burstDurationFloor, fallbackSec: cfg.burstFallbackSec,
       weekendRandom: cfg.weekendRandomEnabled !== false,
+      randomMode: cfg.scheduleRandomMode,
     });
     const est = burstPlanner.estimate(plan);
     const last = est.points[est.points.length - 1];
@@ -301,11 +311,12 @@ module.exports = async function handleConfigAndRuntimeRoutes(req, res, u, ctx) {
     let todayPlan = null;
     try {
       const acc = accountFromInput(input);
+      const friends = enabledFriendRows(acc);
       const stored = repos.getBurstState(acc.id);
-      const sameLive = stored && stored.day === day && stored.pointsConfigKey === burstPlanner.pointsFingerprint(plan, day);
+      const sameLive = stored && stored.day === day && stored.pointsConfigKey === burstPlanner.pointsFingerprint(plan, day, friends);
       const state = sameLive
-        ? burstPlanner.reconcileState(stored, { day, burst: plan, nowMs })
-        : burstPlanner.refreshPendingPlan(stored, { day, burst: plan, nowMs });
+        ? burstPlanner.reconcileState(stored, { day, burst: plan, nowMs, friends })
+        : burstPlanner.refreshPendingPlan(stored, { day, burst: plan, nowMs, friends });
       todayPlan = formatTodayPlanView(acc, { day, nowMs, plan, state });
     } catch (e) {}
     send(res, 200, {
@@ -339,6 +350,7 @@ module.exports = async function handleConfigAndRuntimeRoutes(req, res, u, ctx) {
     }
     const { forceNow, plan } = resetSchedule(acc);
     repos.logEvent('schedule-reset', { account: acc.label, reason: 'manual', forceNow, points: plan.pointCount });
+    triggerAutoPrepareToday(acc, { force: true, reason: 'burst-reset' });
     send(res, 200, { ok: true, forceNow });
     return true;
   }
@@ -349,7 +361,9 @@ module.exports = async function handleConfigAndRuntimeRoutes(req, res, u, ctx) {
       send(res, 409, { ok: false, error: '慢递进行中，先收束再重置今日计划' });
       return true;
     }
-    send(res, 200, { ok: true, ...regenerateToday(acc) });
+    const out = regenerateToday(acc);
+    triggerAutoPrepareToday(acc, { force: true, reason: 'regenerate' });
+    send(res, 200, { ok: true, ...out });
     return true;
   }
 

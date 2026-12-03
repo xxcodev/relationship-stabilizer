@@ -17,9 +17,9 @@
   </script>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%92%8C%3C/text%3E%3C/svg%3E" />
   <title>心动投递 · 控制台</title>
-  <script type="module" crossorigin src="/assets/index-DJVL4mLm.js"></script>
+  <script type="module" crossorigin src="/assets/index-izpmbVyB.js"></script>
   <link rel="modulepreload" crossorigin href="/assets/vue.runtime.esm-bundler-BFCzApr8.js">
-  <link rel="stylesheet" crossorigin href="/assets/index-SA9pwI7C.css">
+  <link rel="stylesheet" crossorigin href="/assets/index-CPIyBPBU.css">
 </head>
 <body>
 <div class="ambient-bg" id="ambientBg" aria-hidden="true"><span class="ambient-blob a"></span><span class="ambient-blob b"></span></div>
@@ -63,7 +63,7 @@
     <header class="topbar">
       <div>
         <h1 id="pageTitle">首页</h1>
-        <div class="sub" id="pageSub">总览 · 今日排班 · 好友</div>
+        <div class="sub" id="pageSub">总览 · 排班与待发视频 · 好友</div>
       </div>
       <div class="top-actions">
         <span class="pill" id="svcPill">检查中…</span>
@@ -75,12 +75,15 @@
         </button>
         <button class="btn primary" id="btnSendNow">立即发送一次</button>
       </div>
+      <nav class="config-tabs home-tabs" id="homeTabs" role="tablist" aria-label="首页标签页">
+        <button class="config-tab is-active" type="button" role="tab" data-home-tab="overview" aria-selected="true" aria-controls="homeTabOverview"><span class="n">01</span><span>总览与好友</span></button>
+        <button class="config-tab" type="button" role="tab" data-home-tab="queue" aria-selected="false" aria-controls="homeTabQueue"><span class="n">02</span><span>排班与待发视频</span><b class="tab-badge" id="homeQueueBadge">-</b></button>
+      </nav>
       <nav class="config-tabs" id="configNav" hidden role="tablist" aria-label="配置分区">
-        <button class="config-tab is-active" type="button" role="tab" data-config-tab="plan" aria-selected="true" aria-controls="sec-plan"><span class="n">01</span><span>发送计划</span></button>
-        <button class="config-tab" type="button" role="tab" data-config-tab="video" aria-selected="false" aria-controls="sec-video"><span class="n">02</span><span>视频来源</span></button>
-        <button class="config-tab" type="button" role="tab" data-config-tab="ai" aria-selected="false" aria-controls="sec-ai"><span class="n">03</span><span>AI</span></button>
-        <button class="config-tab" type="button" role="tab" data-config-tab="database" aria-selected="false" aria-controls="sec-database"><span class="n">04</span><span>数据库</span></button>
-        <button class="config-tab" type="button" role="tab" data-config-tab="advanced" aria-selected="false" aria-controls="sec-advanced"><span class="n">05</span><span>高级与维护</span></button>
+        <button class="config-tab is-active" type="button" role="tab" data-config-tab="video" aria-selected="true" aria-controls="sec-video"><span class="n">01</span><span>视频来源</span></button>
+        <button class="config-tab" type="button" role="tab" data-config-tab="ai" aria-selected="false" aria-controls="sec-ai"><span class="n">02</span><span>AI</span></button>
+        <button class="config-tab" type="button" role="tab" data-config-tab="database" aria-selected="false" aria-controls="sec-database"><span class="n">03</span><span>数据库</span></button>
+        <button class="config-tab" type="button" role="tab" data-config-tab="advanced" aria-selected="false" aria-controls="sec-advanced"><span class="n">04</span><span>高级与维护</span></button>
       </nav>
 
     </header>
@@ -88,11 +91,6 @@
 
     <!-- ================= 首页 ================= -->
     <section class="view" id="view-home" data-view-panel="home">
-      <div class="home-tabs" id="homeTabs" role="tablist" aria-label="首页标签页">
-        <button class="home-tab active" type="button" role="tab" data-home-tab="overview" aria-selected="true">总览与好友</button>
-        <button class="home-tab" type="button" role="tab" data-home-tab="queue" aria-selected="false">今日待发视频 <b id="homeQueueBadge">-</b></button>
-      </div>
-
       <div id="homeTabOverview">
       <div class="card slow-card" id="slowCard">
         <div class="slow-card-icon" aria-hidden="true">☾</div>
@@ -120,7 +118,11 @@
       <div class="hero-grid">
         <div class="card hero-card">
           <div class="card-head">
-            <div><div class="eyebrow">今日进度</div><div class="hero-num"><span id="homeDone">-</span><span class="hero-den">/ <span id="homePlan">-</span></span></div></div>
+            <div>
+              <div class="eyebrow">今日进度</div>
+              <div class="hero-num"><span id="homeDone">-</span><span class="hero-den">/ <span id="homePlan">-</span></span></div>
+              <div class="field-note" id="homePerFriendNote" style="margin-top:4px"></div>
+            </div>
             <span class="pill" id="homeEnabled">…</span>
           </div>
           <div class="progress"><div id="homeBar"></div></div>
@@ -307,17 +309,145 @@
       </div>
 
       <div id="homeTabQueue" hidden>
+        <div class="vq-auto-banner" id="queueAutoBanner" hidden>
+          <span class="vq-auto-dot" aria-hidden="true"></span>
+          <span id="queueAutoText">正在自动为您生成今日待发视频…</span>
+        </div>
+
+        <!-- 1. 一体化排班规则与发送节奏（直接在首页配置，无需进入配置页） -->
+        <section class="card home-sched-card" id="sec-plan">
+          <input type="hidden" id="c_enabled" value="true">
+          <div class="home-sched-head">
+            <div class="home-sched-title">
+              <div class="eyebrow">排班规则与发送节奏</div>
+              <span class="pill blue" id="planModePill">触发计划</span>
+              <span class="hint" id="scheduleHint"></span>
+            </div>
+            <div class="home-sched-actions">
+              <button class="btn ghost sm" id="btnToggleHomeRules" type="button" aria-expanded="false">展开排班设置 ▾</button>
+            </div>
+          </div>
+
+          <div class="home-sched-body" id="homeRulesBody" hidden>
+            <div class="home-sched-presets-row">
+              <div class="home-sched-presets">
+                <span class="muted">快捷预设：</span>
+                <button class="rhythm-chip" type="button" data-sched-preset="conservative">保守 3条/人</button>
+                <button class="rhythm-chip" type="button" data-sched-preset="balanced">均衡 6条/人</button>
+                <button class="rhythm-chip" type="button" data-sched-preset="active">活跃 10条/人</button>
+              </div>
+              <div class="home-sched-randmode">
+                <span class="muted">多好友随机方式：</span>
+                <select id="c_random_mode" hidden><option value="independent">各好友错峰</option><option value="shared">同随机时刻</option></select>
+                <div class="seg" id="randomModeSeg" role="group" aria-label="多好友随机方式">
+                  <button class="sched-mode-btn on" type="button" data-random-mode="independent">各好友错峰</button>
+                  <button class="sched-mode-btn" type="button" data-random-mode="shared">同随机时刻</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="field-note" style="margin-top:2px">以下每条规则配置的条数为<strong>每位开启投递好友</strong>各自发送的数量，修改保存后自动刷新泳道并生成今日待发视频。</div>
+            <div class="sched-list" id="schedulePoints" style="margin-top:8px"></div>
+            <div class="sched-conflict-note" id="schedConflictNote" hidden></div>
+
+            <div class="home-sched-bar">
+              <div class="rowbtns" id="schedAddBar" style="margin:0">
+                <button class="btn soft sm" id="scheduleAdd" type="button">+ 添加固定时刻</button>
+                <button class="btn ghost sm" id="scheduleAddRandom" type="button">+ 添加随机时段</button>
+                <button class="btn ghost sm" id="btnToggleHomeRhythm" type="button" aria-expanded="false">⚙ 节奏与偏好 ▾</button>
+              </div>
+              <div class="home-sched-save-group">
+                <span class="field-note js-save-msg" id="msg"></span>
+                <button class="btn ghost sm" id="scheduleReset" type="button">重新开始今天</button>
+                <button class="btn primary sm" id="btnSaveHomeSchedule" type="button">保存并更新泳道与视频</button>
+              </div>
+            </div>
+
+            <div class="home-rhythm-drawer" id="homeRhythmBody" hidden>
+              <div class="sub-head" style="margin-bottom:8px">
+                <div>
+                  <div class="eyebrow">发送节奏</div>
+                  <div class="field-note">同触发点连发多条时，每条视频之间随机等待；建议保留合理间隔降低风控。</div>
+                </div>
+                <div class="rhythm-presets" id="rhythmPresets">
+                  <button class="rhythm-chip" type="button" data-rhythm="8,25">偏快 8–25s</button>
+                  <button class="rhythm-chip" type="button" data-rhythm="15,50">均衡 15–50s</button>
+                  <button class="rhythm-chip" type="button" data-rhythm="30,90">保守 30–90s</button>
+                </div>
+              </div>
+              <div class="rhythm-grid">
+                <div class="rhythm-card">
+                  <div class="rhythm-card-title">连续发送间隔</div>
+                  <div class="rhythm-range-row">
+                    <input id="c_min_sec" type="number" min="1" max="600" placeholder="10" aria-label="间隔下限（秒）">
+                    <span class="muted">–</span>
+                    <input id="c_max_sec" type="number" min="1" max="600" placeholder="50" aria-label="间隔上限（秒）">
+                    <span class="muted">秒 / 条</span>
+                  </div>
+                  <div class="field-note" id="rhythmSummary">每条随机等待 10–50 秒</div>
+                </div>
+                <div class="rhythm-card">
+                  <div class="switch-row" style="margin-top:0;padding:0;border:0;background:transparent">
+                    <div>
+                      <b>不短于上条视频时长</b>
+                      <div class="field-note">等完上一条视频实际播放时长后再发下一条</div>
+                    </div>
+                    <div class="switch-control">
+                      <span class="switch-state" id="c_floor_state">开启</span>
+                      <button class="switch on" id="c_floor_switch" type="button" role="switch" aria-checked="true" aria-label="不短于上条视频时长"></button>
+                    </div>
+                  </div>
+                  <select id="c_floor" hidden><option value="true">开启</option><option value="false">关闭</option></select>
+                  <div class="rhythm-fallback-row" id="c_fallback_wrap">
+                    <span>拿不到时长时兜底按</span>
+                    <input id="c_fallback" type="number" min="0" max="600" placeholder="15" aria-label="兜底秒数">
+                    <span>秒（0 = 不兜底）</span>
+                  </div>
+                </div>
+              </div>
+              <div class="switch-row" style="margin-top:10px">
+                <div>
+                  <b>周六周日随机集中发送</b>
+                  <div class="field-note">周六、周日改为随机挑选 2–3 个集中时段批量发送（保持每人相同日均条数）。</div>
+                </div>
+                <div class="switch-control">
+                  <span class="switch-state" id="c_weekend_state">开启</span>
+                  <button class="switch on" id="c_weekend_switch" type="button" role="switch" aria-checked="true" aria-label="周六周日随机集中发送"></button>
+                </div>
+              </div>
+              <div class="switch-row" style="margin-top:10px">
+                <div>
+                  <b>排班发送后自动已读</b>
+                  <div class="field-note">每次排班发送成功后，自动标记该收件人的 1:1 会话已读（纯 API，不读消息内容）。</div>
+                </div>
+                <div class="switch-control">
+                  <span class="switch-state" id="c_daily_read_state">开启</span>
+                  <button class="switch on" id="c_daily_read_switch" type="button" role="switch" aria-checked="true" aria-label="排班发送后自动已读"></button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. 多好友 24h 泳道时间轴 + 队列筛选 -->
         <div class="card vq-toolbar">
           <div class="vq-toolbar-head">
-            <div>
-              <div class="eyebrow">今日待发视频队列</div>
-              <div class="section-sub">提前预览每个排班点位要分享的视频与接收好友；不满意可随时换一条或调整收件人。</div>
+            <div class="sl-head-left">
+              <div class="eyebrow">今日多好友泳道时间轴与待发视频</div>
+              <span class="pill blue" id="slSummaryPill">加载中…</span>
             </div>
             <div class="vq-toolbar-actions">
-              <button class="btn primary sm" id="btnQueuePrepare" type="button">一键预选今日视频</button>
-              <button class="btn soft sm" id="btnQueueSwapAll" type="button">全部换一批</button>
+              <button class="btn ghost sm" id="btnSlZoom" type="button">放大当前时段</button>
+              <button class="btn soft sm" id="btnSlRerollAll" type="button">全部重随时间</button>
+              <button class="btn soft sm" id="btnSlAddTemp" type="button">+ 全员加临时点</button>
+              <button class="btn ghost sm" id="btnQueuePrepare" type="button">补齐未预选</button>
+              <button class="btn primary sm" id="btnQueueSwapAll" type="button">全部换一批</button>
               <button class="btn ghost sm" id="btnQueueRefresh" type="button">刷新</button>
             </div>
+          </div>
+
+          <div id="previewBox">
+            <div class="sl-wrap" id="swimlaneGrid"></div>
           </div>
 
           <div class="vq-filter-row">
@@ -342,6 +472,7 @@
               <button class="vq-status-btn" type="button" data-q-status="locked">已锁定</button>
             </div>
             <div class="vq-meta-counts">
+              <span id="queueFocusBanner"></span>
               <span>本地缓存 <b id="queueCacheCount">0</b> 条</span>
               <span>今日淘汰 <b id="queueRejectedCount">0</b> 条</span>
             </div>
@@ -477,13 +608,7 @@
         </div>
         <div class="config-hero-actions">
           <div class="cfg-quick-tools">
-            <select id="cfgPresetSelect" aria-label="选择配置预设">
-              <option value="">快捷预设…</option>
-              <option value="conservative">保守（3条/天 · 长间隔）</option>
-              <option value="balanced">均衡（6条/天 · 常规节奏）</option>
-              <option value="active">活跃（10条/天 · 多时段）</option>
-            </select>
-            <button class="btn ghost sm" id="cfgApplyPreset" type="button">应用预设</button>
+            <button class="btn soft sm" id="btnCfgGotoSchedule" type="button">前往首页排班 ↗</button>
             <select id="cfgCopyFrom" aria-label="从其他账户复制配置" hidden></select>
             <button class="btn ghost sm" id="cfgCopyBtn" type="button" hidden>复制配置</button>
           </div>
@@ -492,115 +617,10 @@
 
       <div class="config-grid">
         <div class="config-col">
-          <section class="card settings-card" id="sec-plan">
+          <section class="card settings-card" id="sec-video">
             <header class="section-head">
               <div class="section-title">
                 <span class="section-num">01</span>
-                <div>
-                  <div class="eyebrow">发送计划</div>
-                  <div class="section-sub">设置每日触发时刻或随机时段、每次条数及连发间隔节奏。</div>
-                </div>
-              </div>
-              <span class="pill blue" id="planModePill">触发计划</span>
-            </header>
-            <div class="section-body">
-              <input type="hidden" id="c_enabled" value="true">
-
-              <div class="sub-block" style="margin-top:0">
-                <div class="sub-head">
-                  <div>
-                    <div class="eyebrow">时间轴排班</div>
-                    <div class="field-note">在时间轴空白处左右滑动选区间，设置发送次数后随机生成发送时间；拖圆点可自动放大微调。</div>
-                  </div>
-                  <span class="hint" id="scheduleHint"></span>
-                </div>
-                <div id="previewBox"></div>
-                <div class="sched-list" id="schedulePoints" style="margin-top:10px"></div>
-                <div class="sched-conflict-note" id="schedConflictNote" hidden></div>
-                <div class="rowbtns" id="schedAddBar">
-                  <button class="btn soft sm" id="scheduleAdd" type="button">+ 添加固定时刻</button>
-                  <button class="btn ghost sm" id="scheduleAddRandom" type="button">+ 添加随机时段</button>
-                </div>
-              </div>
-
-              <div class="sub-block">
-                <div class="sub-head">
-                  <div>
-                    <div class="eyebrow">发送节奏</div>
-                    <div class="field-note">同触发点连发多条时，每条视频之间随机等待；建议保留合理间隔降低风控。</div>
-                  </div>
-                  <div class="rhythm-presets" id="rhythmPresets">
-                    <button class="rhythm-chip" type="button" data-rhythm="8,25">偏快 8–25s</button>
-                    <button class="rhythm-chip" type="button" data-rhythm="15,50">均衡 15–50s</button>
-                    <button class="rhythm-chip" type="button" data-rhythm="30,90">保守 30–90s</button>
-                  </div>
-                </div>
-                <div class="rhythm-grid">
-                  <div class="rhythm-card">
-                    <div class="rhythm-card-title">连续发送间隔</div>
-                    <div class="rhythm-range-row">
-                      <input id="c_min_sec" type="number" min="1" max="600" placeholder="10" aria-label="间隔下限（秒）">
-                      <span class="muted">–</span>
-                      <input id="c_max_sec" type="number" min="1" max="600" placeholder="50" aria-label="间隔上限（秒）">
-                      <span class="muted">秒 / 条</span>
-                    </div>
-                    <div class="field-note" id="rhythmSummary">每条随机等待 10–50 秒</div>
-                  </div>
-                  <div class="rhythm-card">
-                    <div class="switch-row" style="margin-top:0;padding:0;border:0;background:transparent">
-                      <div>
-                        <b>不短于上条视频时长</b>
-                        <div class="field-note">等完上一条视频实际播放时长后再发下一条</div>
-                      </div>
-                      <div class="switch-control">
-                        <span class="switch-state" id="c_floor_state">开启</span>
-                        <button class="switch on" id="c_floor_switch" type="button" role="switch" aria-checked="true" aria-label="不短于上条视频时长"></button>
-                      </div>
-                    </div>
-                    <select id="c_floor" hidden><option value="true">开启</option><option value="false">关闭</option></select>
-                    <div class="rhythm-fallback-row" id="c_fallback_wrap">
-                      <span>拿不到时长时兜底按</span>
-                      <input id="c_fallback" type="number" min="0" max="600" placeholder="15" aria-label="兜底秒数">
-                      <span>秒（0 = 不兜底）</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div class="switch-row" style="margin-top:12px">
-                <div>
-                  <b>周六周日随机集中发送</b>
-                  <div class="field-note">周六、周日不按上方排班触发，改为随机挑选 2–3 个集中时段批量发送（保持相同日均条数）。</div>
-                </div>
-                <div class="switch-control">
-                  <span class="switch-state" id="c_weekend_state">开启</span>
-                  <button class="switch on" id="c_weekend_switch" type="button" role="switch" aria-checked="true" aria-label="周六周日随机集中发送"></button>
-                </div>
-              </div>
-
-              <div class="switch-row" style="margin-top:12px">
-                <div>
-                  <b>排班发送后自动已读</b>
-                  <div class="field-note">每次排班发送成功后，自动标记该收件人的 1:1 会话已读（纯 API，不读消息内容）。</div>
-                </div>
-                <div class="switch-control">
-                  <span class="switch-state" id="c_daily_read_state">开启</span>
-                  <button class="switch on" id="c_daily_read_switch" type="button" role="switch" aria-checked="true" aria-label="排班发送后自动已读"></button>
-                </div>
-              </div>
-
-              <div class="inline-note" style="margin-top:12px">每个触发点发够自己的条数即停。某个点错过超过 30 分钟、或发送过程中断超过 10 分钟，只跳过该点，后面的触发点照常。</div>
-              <div class="config-actions">
-                <button class="btn ghost" id="scheduleReset" type="button">重新开始今天的计划</button>
-                <span class="field-note js-save-msg" id="msg"></span>
-              </div>
-            </div>
-          </section>
-
-          <section class="card settings-card" id="sec-video" hidden>
-            <header class="section-head">
-              <div class="section-title">
-                <span class="section-num">02</span>
                 <div>
                   <div class="eyebrow">视频来源与筛选</div>
                   <div class="section-sub">先选择来源方式与分类，再按时效、互动指标、AI 筛选与屏蔽词过滤。</div>
@@ -763,7 +783,7 @@
           <section class="card settings-card" id="sec-ai" hidden>
             <header class="section-head">
               <div class="section-title">
-                <span class="section-num">03</span>
+                <span class="section-num">02</span>
                 <div>
                   <div class="eyebrow">AI</div>
                   <div class="section-sub">连接模型、只读问诊与自然语言改配置；默认关闭。</div>
@@ -812,7 +832,7 @@
           <section class="card settings-card" id="sec-database" hidden>
             <header class="section-head">
               <div class="section-title">
-                <span class="section-num">04</span>
+                <span class="section-num">03</span>
                 <div>
                   <div class="eyebrow">数据库</div>
                   <div class="section-sub">默认 SQLite；可选 MySQL / PostgreSQL，保存后重启生效。</div>
@@ -846,7 +866,7 @@
           <section class="card settings-card" id="sec-advanced" hidden>
             <header class="section-head">
               <div class="section-title">
-                <span class="section-num">05</span>
+                <span class="section-num">04</span>
                 <div>
                   <div class="eyebrow">高级与维护</div>
                   <div class="section-sub">池间延迟与自然分享设置。</div>
