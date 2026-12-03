@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.32.38 — 2026-12-03
+
+- **修复 `src/host.js` 导出 `ping` 缺失导致 Docker 容器启动崩溃**（`src/host.js`、`test/https.test.js`）：
+  - 恢复并统一 `ping(url, timeout)` 实现，使其同时支持 HTTP 与本地环回 HTTPS 探测，并补充单测验证。
+
 ## 0.32.37 — 2026-12-03
 
 - **控制台支持通过 `.env` 配置证书启用 HTTPS 访问**（`src/env.js`、`src/dashboard.js`、`src/host.js`、`src/docker.js`、`Dockerfile`、`compose.yaml`、`app/main.js`、`test/https.test.js`）：

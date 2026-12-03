@@ -154,6 +154,9 @@ test('dashboard startServer serves HTTPS and sets Secure cookies when DASH_TLS_C
     assert.equal(health.encrypted, true);
     assert.equal(health.peerCn, 'localhost');
 
+    const { ping } = require('../src/host');
+    assert.equal(await ping(`${started.url}/healthz`), true);
+
     const loginPayload = JSON.stringify({ username: 'admin', password: 'tls-test-password' });
     const login = await httpsRequest(started.port, '/api/auth/login', {
       method: 'POST',

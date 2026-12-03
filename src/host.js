@@ -42,17 +42,25 @@ function alive(pid) {
   }
 }
 
-function pingLocal(port, reqPath, { useHttps = false, timeout = 1500 } = {}) {
+function ping(url, timeout = 1500) {
   return new Promise((resolve) => {
+    let parsed;
+    try {
+      parsed = new URL(url);
+    } catch {
+      return resolve(false);
+    }
+    const useHttps = parsed.protocol === 'https:';
     const mod = useHttps ? https : http;
+    const isLoopback = ['127.0.0.1', 'localhost', '::1', '[::1]'].includes(parsed.hostname);
     const req = mod.request(
       {
-        hostname: '127.0.0.1',
-        port,
-        path: reqPath,
+        hostname: parsed.hostname,
+        port: parsed.port || (useHttps ? 443 : 80),
+        path: `${parsed.pathname}${parsed.search}`,
         method: 'GET',
         // Local loopback readiness check must work with domain-issued or self-signed certs.
-        ...(useHttps ? { rejectUnauthorized: false } : {}),
+        ...(useHttps && isLoopback ? { rejectUnauthorized: false } : {}),
       },
       (res) => {
         res.resume();
@@ -286,9 +294,9 @@ class Host {
 
   async waitReady(ms) {
     const deadline = Date.now() + ms;
-    const useHttps = this.usesHttps();
+    const proto = this.usesHttps() ? 'https' : 'http';
     while (!this.stopping && Date.now() < deadline) {
-      if (await pingLocal(this.port, this.readyPath, { useHttps })) return;
+      if (await ping(`${proto}://127.0.0.1:${this.port}${this.readyPath}`)) return;
       await sleep(500);
     }
     if (this.stopping) return;
