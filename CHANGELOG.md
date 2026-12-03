@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.32.35 — 2026-12-03
+
+- **修复开启/关闭或移除好友时前端报 `loadConfig is not defined`**（`web/src/legacy-runtime.js`）：
+  - `toggleUnifiedSend` 与 `deleteUnifiedFriend` 改为调用实际存在的 `loadHomeScheduleConfig({ force: true })` 刷新排班配置与泳道计数。
+
 ## 0.32.34 — 2026-12-03
 
 - **关闭好友后自动清理对应泳道与计数**（`src/burst.js`、`web/src/legacy-runtime.js`）：

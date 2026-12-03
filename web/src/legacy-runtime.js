@@ -2142,7 +2142,7 @@ async function toggleUnifiedSend({ id, uid, name, enabled, isMutual }) {
     renderUnifiedFriends();
     await Promise.all([
       loadHome(),
-      loadConfig().catch(() => {}),
+      loadHomeScheduleConfig({ force: true }).catch(() => {}),
       loadTodayVideos().catch(() => {}),
     ]);
     if (enabled && !isMutual && mutualCache && mutualCache.cached) {
@@ -2163,7 +2163,7 @@ async function deleteUnifiedFriend(id) {
     renderUnifiedFriends();
     await Promise.all([
       loadHome(),
-      loadConfig().catch(() => {}),
+      loadHomeScheduleConfig({ force: true }).catch(() => {}),
       loadTodayVideos().catch(() => {}),
     ]);
     toast('已移除旧好友记录', 'ok');
