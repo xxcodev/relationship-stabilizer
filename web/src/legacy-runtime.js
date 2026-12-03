@@ -150,7 +150,7 @@ const state = {
   poolOpen: new Set(), poolFilter: 'all',
   poolBatch: false, poolPick: new Set(),
   homeTab: 'overview', queueData: null, queueFriendFilter: 'all', queueStatusFilter: 'all', queueSearch: '', queueBusy: false,
-  queueFocusedPointId: null, queueAutoTimer: null, swimlaneZoom: false, homeRulesOpen: false, homeRhythmOpen: false,
+  queueFocusedPointId: null, queueAutoTimer: null, swimlaneZoom: null, homeRulesOpen: false, homeRhythmOpen: false,
 };
 
 // Every account may be deleted, including the last one. Everything that needs an account is
@@ -2140,7 +2140,11 @@ async function toggleUnifiedSend({ id, uid, name, enabled, isMutual }) {
     }, 'PATCH');
     state.friendRows = Array.isArray(r.friends) ? r.friends : state.friendRows;
     renderUnifiedFriends();
-    await loadHome();
+    await Promise.all([
+      loadHome(),
+      loadConfig().catch(() => {}),
+      loadTodayVideos().catch(() => {}),
+    ]);
     if (enabled && !isMutual && mutualCache && mutualCache.cached) {
       toast('已开启投递「' + name + '」（提示：非互关好友可能受抖音私信限制）', 'ok');
     } else {
@@ -2157,7 +2161,11 @@ async function deleteUnifiedFriend(id) {
     const r = await getJSON('/api/friends/' + id, { method: 'DELETE' });
     state.friendRows = Array.isArray(r.friends) ? r.friends : state.friendRows;
     renderUnifiedFriends();
-    await loadHome();
+    await Promise.all([
+      loadHome(),
+      loadConfig().catch(() => {}),
+      loadTodayVideos().catch(() => {}),
+    ]);
     toast('已移除旧好友记录', 'ok');
   } catch (e) {
     toast('移除失败：' + e.message, 'bad');
@@ -3365,6 +3373,26 @@ async function deleteSelectedPools() {
   const ok = await removePools(names);
   if (ok) setPoolBatch(false);
 }
+function poolAiOffsetLabel(val) {
+  const n = Math.max(0, Math.min(100, Math.round(Number(val) || 0)));
+  if (n <= 30) return '精准 ' + n + '%';
+  if (n <= 70) return '均衡 ' + n + '%';
+  return '发散 ' + n + '%';
+}
+function readPoolAiOffset() {
+  const el = $('#poolAiOffset');
+  if (el) return Math.max(0, Math.min(100, Math.round(Number(el.value) || 0)));
+  try {
+    const saved = Number(localStorage.getItem('dyf_pool_ai_offset'));
+    if (Number.isFinite(saved)) return Math.max(0, Math.min(100, Math.round(saved)));
+  } catch (e) {}
+  return 50;
+}
+function syncPoolAiOffsetUI(val) {
+  const n = Math.max(0, Math.min(100, Math.round(Number(val) || 0)));
+  if ($('#poolAiOffset')) $('#poolAiOffset').value = String(n);
+  if ($('#poolAiOffsetVal')) $('#poolAiOffsetVal').textContent = poolAiOffsetLabel(n);
+}
 async function generalizePool(parent) {
   const btn = $$('[data-pool-ai]').find((b) => b.dataset.poolAi === parent);
   const originalHtml = btn ? btn.innerHTML : '';
@@ -3377,8 +3405,9 @@ async function generalizePool(parent) {
   const before = selectedPoolMap();
   try {
     const hint = $('#poolAiHint') ? $('#poolAiHint').value.trim() : '';
+    const offset = readPoolAiOffset();
     const account = (state.config && state.config.account) || (state.accounts && state.accounts.active) || undefined;
-    const d = await postJSON('/api/pools/generalize', { parent, hint, account });
+    const d = await postJSON('/api/pools/generalize', { parent, hint, offset, account });
     state.pools = Array.isArray(d.pools) ? d.pools : state.pools;
     const addedNames = (d.categories || []).map((c) => c.name);
     const merged = { ...before };
@@ -3388,7 +3417,8 @@ async function generalizePool(parent) {
     if ($('#poolSearch')) $('#poolSearch').value = '';
     state.poolFilter = 'all';
     renderPoolDropdown(merged);
-    const okMsg = 'AI 为「' + parent + '」新增 ' + addedNames.length + ' 个子分类并已保存：' + addedNames.join('、');
+    const angleNote = d.angle ? ('（偏移 ' + (d.offset ?? offset) + '% · ' + d.angle + '）') : '';
+    const okMsg = 'AI 为「' + parent + '」新增 ' + addedNames.length + ' 个子分类' + angleNote + '：' + addedNames.join('、');
     setPoolFeedback(okMsg, 'ok');
     toast('AI 新增 ' + addedNames.length + ' 个子分类，已保存', 'ok');
     setTimeout(() => {
@@ -6698,6 +6728,19 @@ function bindConfigActions() {
       $('#poolAiHint').focus();
     };
   }
+  if ($('#poolAiOffset')) {
+    let savedOffset = 50;
+    try {
+      const raw = localStorage.getItem('dyf_pool_ai_offset');
+      if (raw != null && raw !== '' && Number.isFinite(Number(raw))) savedOffset = Number(raw);
+    } catch (e) {}
+    syncPoolAiOffsetUI(savedOffset);
+    $('#poolAiOffset').addEventListener('input', () => {
+      const val = readPoolAiOffset();
+      syncPoolAiOffsetUI(val);
+      try { localStorage.setItem('dyf_pool_ai_offset', String(val)); } catch (e) {}
+    });
+  }
   if ($('#poolFilterSeg')) {
     $('#poolFilterSeg').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-pool-filter]');
@@ -7715,14 +7758,15 @@ function renderSwimlanes() {
 
   const now = new Date();
   const nowMin = now.getHours() * 60 + now.getMinutes();
-  const zoomCenter = Math.max(120, Math.min(1320, nowMin));
-  const vStart = state.swimlaneZoom ? Math.max(0, Math.floor((zoomCenter - 150) / 30) * 30) : 0;
-  const vEnd = state.swimlaneZoom ? Math.min(1440, vStart + 300) : 1440;
+  const z = state.swimlaneZoom && typeof state.swimlaneZoom === 'object' ? state.swimlaneZoom : null;
+  const vStart = z ? Math.max(0, Math.min(1380, Math.round(Number(z.start) || 0))) : 0;
+  const vEnd = z ? Math.max(vStart + 60, Math.min(1440, Math.round(Number(z.end) || 1440))) : 1440;
   const span = Math.max(60, vEnd - vStart);
   const pct = (m) => ((m - vStart) / span) * 100;
+  grid.classList.toggle('is-zoomed', !!z);
 
   if ($('#btnSlZoom')) {
-    $('#btnSlZoom').textContent = state.swimlaneZoom
+    $('#btnSlZoom').textContent = z
       ? `返回全天 24h (${tpToHm(vStart)}–${vEnd === 1440 ? '24:00' : tpToHm(vEnd)})`
       : '放大当前时段';
   }
@@ -7732,7 +7776,7 @@ function renderSwimlanes() {
     $('#slSummaryPill').textContent = `${laneLabel}${sum.prepared || 0}/${sum.pendingTotal || 0} 已预选` + (sum.sent ? ` · 已发 ${sum.sent}/${totalAll}` : '');
   }
 
-  const step = state.swimlaneZoom ? 30 : 180;
+  const step = z ? (span <= 210 ? 15 : 30) : 180;
   let rulerMarks = '';
   let gridLines = '';
   for (let m = vStart; m <= vEnd; m += step) {
@@ -7760,13 +7804,15 @@ function renderSwimlanes() {
     const va = Math.max(vStart, a);
     const vb = Math.min(vEnd, b);
     if (vb <= va) continue;
-    bandsHtml += `<div class="sl-band" style="left:${pct(va).toFixed(2)}%;width:${(((vb - va) / span) * 100).toFixed(2)}%"></div>`;
+    const bLabel = p.from + '–' + p.to;
+    const tip = z ? '双击返回全天 24h' : `双击放大 ${bLabel} 时段`;
+    bandsHtml += `<div class="sl-band" data-band-from="${a}" data-band-to="${b}" data-band-label="${esc(bLabel)}" title="${esc(tip)}" style="left:${pct(va).toFixed(2)}%;width:${(((vb - va) / span) * 100).toFixed(2)}%"><span class="sl-band-hint">${z ? '双击返回 24h' : '双击放大'}</span></div>`;
   }
 
   const headerHtml = `
     <div class="sl-row sl-ruler-row">
       <div class="sl-lane-label" style="cursor:default"><span class="muted" style="font-size:11.5px">好友泳道</span></div>
-      <div class="sl-ruler-track">${rulerMarks}${nowTag}</div>
+      <div class="sl-ruler-track" data-vstart="${vStart}" data-vend="${vEnd}" title="${z ? '双击返回全天 24h' : '双击放大该时段'}">${rulerMarks}${nowTag}</div>
     </div>
   `;
 
@@ -7936,6 +7982,10 @@ function renderTodayVideos() {
 
   const friends = Array.isArray(d.friends) ? d.friends : [];
   const points = Array.isArray(d.points) ? d.points : [];
+  if (state.queueFriendFilter !== 'all' && state.queueFriendFilter !== 'auto'
+    && !friends.some((f) => f.name === state.queueFriendFilter)) {
+    state.queueFriendFilter = 'all';
+  }
   const counts = { all: 0, auto: 0 };
   for (const f of friends) counts[f.name] = 0;
   for (const p of points) {
@@ -8239,9 +8289,34 @@ function bindHomeVideoQueue() {
     });
   });
   if ($('#btnSaveHomeSchedule')) $('#btnSaveHomeSchedule').onclick = saveHomeSchedule;
+  function zoomToBandRange(fromMin, toMin, label) {
+    const pad = 15;
+    const start = Math.max(0, Math.floor((fromMin - pad) / 15) * 15);
+    const end = Math.min(1440, Math.max(start + 90, Math.ceil((toMin + pad) / 15) * 15));
+    state.swimlaneZoom = { start, end, label: label || `${tpToHm(fromMin)}–${tpToHm(toMin)}` };
+  }
   if ($('#btnSlZoom')) {
     $('#btnSlZoom').onclick = () => {
-      state.swimlaneZoom = !state.swimlaneZoom;
+      if (state.swimlaneZoom) {
+        state.swimlaneZoom = null;
+      } else {
+        const now = new Date();
+        const nowMin = now.getHours() * 60 + now.getMinutes();
+        const pts = (state.queueData && Array.isArray(state.queueData.points)) ? state.queueData.points : [];
+        const hit = pts.find((p) => {
+          if (p.mode !== 'random' || !p.from || !p.to) return false;
+          const a = hhmmMin(p.from);
+          const b = hhmmMin(p.to);
+          return a !== null && b !== null && nowMin >= a && nowMin <= b;
+        });
+        if (hit) {
+          zoomToBandRange(hhmmMin(hit.from), hhmmMin(hit.to), hit.from + '–' + hit.to);
+        } else {
+          const center = Math.max(120, Math.min(1320, nowMin));
+          const start = Math.max(0, Math.floor((center - 150) / 30) * 30);
+          state.swimlaneZoom = { start, end: Math.min(1440, start + 300), label: '当前时段' };
+        }
+      }
       renderSwimlanes();
     };
   }
@@ -8388,6 +8463,45 @@ function bindHomeVideoQueue() {
       state.queueFriendFilter = state.queueFriendFilter === key ? 'all' : key;
       state.queueFocusedPointId = null;
       renderTodayVideos();
+    });
+    slGrid.addEventListener('dblclick', (e) => {
+      if (e.target.closest('[data-sl-handle]') || e.target.closest('[data-sl-lane]')) return;
+      if (state.swimlaneZoom) {
+        state.swimlaneZoom = null;
+        renderSwimlanes();
+        return;
+      }
+      const band = e.target.closest('.sl-band');
+      if (band) {
+        const fromMin = Number(band.dataset.bandFrom);
+        const toMin = Number(band.dataset.bandTo);
+        if (Number.isFinite(fromMin) && Number.isFinite(toMin) && toMin > fromMin) {
+          zoomToBandRange(fromMin, toMin, band.dataset.bandLabel);
+          renderSwimlanes();
+          return;
+        }
+      }
+      const track = e.target.closest('.sl-track, .sl-ruler-track');
+      if (!track) return;
+      const rect = track.getBoundingClientRect();
+      const vStart = Number(track.dataset.vstart) || 0;
+      const vEnd = Number(track.dataset.vend) || 1440;
+      const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+      const clickMin = vStart + ratio * (vEnd - vStart);
+      const pts = (state.queueData && Array.isArray(state.queueData.points)) ? state.queueData.points : [];
+      const hit = pts.find((p) => {
+        if (p.mode !== 'random' || !p.from || !p.to) return false;
+        const a = hhmmMin(p.from);
+        const b = hhmmMin(p.to);
+        return a !== null && b !== null && clickMin >= a && clickMin <= b;
+      });
+      if (hit) {
+        zoomToBandRange(hhmmMin(hit.from), hhmmMin(hit.to), hit.from + '–' + hit.to);
+      } else {
+        const start = Math.max(0, Math.floor((clickMin - 90) / 30) * 30);
+        state.swimlaneZoom = { start, end: Math.min(1440, start + 180), label: `${tpToHm(clickMin)} 附近` };
+      }
+      renderSwimlanes();
     });
   }
   if ($('#queueTimeline')) {

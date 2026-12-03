@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.32.34 — 2026-12-03
+
+- **关闭好友后自动清理对应泳道与计数**（`src/burst.js`、`web/src/legacy-runtime.js`）：
+  - `reconcileState` 与 `refreshPendingPlan` 在好友停用/移除后一并清理其当日泳道点位（已发历史保留在记录表），不再残留「未指定/自动」幽灵泳道。
+  - 停用或删除好友后同步刷新配置与待发队列，并在当前筛选好友被关闭时自动回到「全部泳道」。
+- **多好友泳道支持双击放大任意时段**（`web/src/legacy-runtime.js`、`web/src/styles/legacy-base.css`）：
+  - 泳道缩放升级为任意区间视图：双击任意随机时段底带直接放大到该时段（前后留 15 分钟余量），双击空白轨放大附近 3 小时，再次双击返回全天 24h。
+  - 悬停时段底带新增高亮与「双击放大」提示，放大后时间标尺自动细化到 15/30 分钟刻度。
+- **AI 扩展视频分类新增发散偏移量与维度轮换**（`src/ai/pools.js`、`src/routes/pools.js`、`web/index.html`、`web/src/legacy-runtime.js`、`web/src/styles/legacy-base.css`）：
+  - 分类弹窗「AI 扩展方向」栏新增 0–100% 偏移量滑块（本地持久化），动态调节采样温度（`0.35 → 1.25`）与语义发散提示，并结合多维切入角度随机轮换，解决重复扩展结果雷同的问题。
+
 ## 0.32.33 — 2026-12-03
 
 - **会话过期自动生成提示与刷新联动**（`src/dashboard.js`、`src/routes/api-session.js`、`web/src/legacy-runtime.js`）：

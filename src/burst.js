@@ -186,6 +186,15 @@ function scopedPointKey(point) {
   return fk ? `${base}@${fk}` : base;
 }
 
+function pointMatchesEnabledFriends(point, friendList) {
+  if (!point) return false;
+  const uid = String(point.friendUid || '').trim();
+  const name = String(point.friend || '').trim();
+  if (!Array.isArray(friendList) || !friendList.length) return !uid && !name;
+  if (!uid && !name) return false;
+  return friendList.some((f) => (uid && f.userid && f.userid === uid) || (name && f.name === name));
+}
+
 /**
  * Clamp a raw schedule config. `points` wins; a legacy single `start`/`count` is accepted for
  * databases written by 0.26, and a missing/empty list falls back to the default trigger.
@@ -652,7 +661,9 @@ function refreshPendingPlan(existingState, { day, burst, nowMs, random = Math.ra
   const friendList = normalizeFriends(friends);
   const lanes = friendList.length ? friendList : [null];
   const preserved = base.points
-    .filter((p) => p && (p.status === 'done' || p.status === 'running' || p.status === 'aborted' || (p.status === 'skipped' && !p.skippedByUser)))
+    .filter((p) => p
+      && pointMatchesEnabledFriends(p, friendList)
+      && (p.status === 'done' || p.status === 'running' || p.status === 'aborted' || (p.status === 'skipped' && !p.skippedByUser)))
     .map((p) => reconcileRunningPoint(p, b, nowMs, true));
   const usedIds = new Set(preserved.map((p) => p.id).filter(Boolean));
   const preservedNonSpreadKeys = new Set(
@@ -756,7 +767,10 @@ function reconcileState(state, { day, burst, nowMs, random = Math.random, friend
     if (state.pointsConfigKey && state.pointsConfigKey !== pKey && !legacyCustomMatch) {
       return refreshPendingPlan(state, { day, burst: b, nowMs, random, friends });
     }
-    const points = state.points.map((p) => reconcileRunningPoint(p, b, nowMs, rekeyed));
+    const kept = friendList.length
+      ? state.points.filter((p) => !p || (!p.friend && !p.friendUid) || pointMatchesEnabledFriends(p, friendList))
+      : state.points.filter((p) => !p || (!p.friend && !p.friendUid));
+    const points = kept.map((p) => reconcileRunningPoint(p, b, nowMs, rekeyed));
     const next = {
       ...state,
       mode: 'schedule',
@@ -937,10 +951,12 @@ function reconcileState(state, { day, burst, nowMs, random = Math.random, friend
     });
   });
 
-  // Preserve any already-settled (done/running/aborted) points from friends that were disabled mid-day.
+  // Preserve settled (done/running/aborted) points from edited rules only for still-enabled friends;
+  // disabled friends have their swimlane cleaned up completely (send logs remain in history).
   for (const leftoverList of byScopedKey.values()) {
     for (const extra of leftoverList) {
       if (!extra || (extra.status !== 'done' && extra.status !== 'running' && extra.status !== 'aborted')) continue;
+      if (!pointMatchesEnabledFriends(extra, friendList)) continue;
       if (extra.id && usedIds.has(extra.id)) continue;
       if (extra.id) usedIds.add(extra.id);
       points.push(reconcileRunningPoint(extra, b, nowMs, rekeyed));

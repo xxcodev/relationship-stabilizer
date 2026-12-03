@@ -1173,6 +1173,11 @@
       <span class="pool-ai-badge"><span aria-hidden="true">✨</span> AI 扩展方向</span>
       <input id="poolAiHint" placeholder="可选偏好，如：洛丽塔、cosplay…（填好后点 ✨）" autocomplete="off">
       <button class="pool-hint-clear" id="poolAiHintClear" type="button" aria-label="清空扩展方向" hidden>×</button>
+      <div class="pool-ai-offset" title="偏移量越高，AI 越倾向探索冷门细分、圈层热梗和跨界子类，避免每次生成雷同">
+        <span class="pool-offset-lbl">偏移</span>
+        <input id="poolAiOffset" type="range" min="0" max="100" step="10" value="50" aria-label="AI 扩展偏移量">
+        <span class="pool-offset-val" id="poolAiOffsetVal">均衡 50%</span>
+      </div>
       <span class="pool-ai-status" id="poolAiStatus"></span>
     </div>
     <div class="pool-add-bar" id="poolAddBar" hidden>

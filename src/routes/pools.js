@@ -95,7 +95,8 @@ module.exports = async function handlePoolRoutes(req, res, u, ctx) {
     if (!parent) { send(res, 404, { ok: false, error: '父分类不存在' }); return true; }
     try {
       const existing = repos.listPools().map((p) => p.name);
-      const out = await aiPools.expand({ parent, existing, hint: String(input.hint || '').slice(0, 80) });
+      const offset = aiPools.normalizeOffset(input.offset);
+      const out = await aiPools.expand({ parent, existing, hint: String(input.hint || '').slice(0, 80), offset });
       const added = [];
       for (const cat of out.categories) {
         const row = repos.addPool({ name: cat.name, keyword: cat.keyword, parentName: parent.name, enabled: false });
@@ -103,8 +104,8 @@ module.exports = async function handlePoolRoutes(req, res, u, ctx) {
         added.push({ id: row.id, name: cat.name, keyword: cat.keyword, parentName: parent.name });
       }
       repos.setAccountPoolEnabled(acc.id, parent.name, true);
-      repos.logEvent('pool-ai-generalize', { account: acc.label, parent: parent.name, added: added.map((x) => x.name) });
-      send(res, 200, { ok: true, model: out.model, categories: added, pools: poolsWithMeta(acc.id) });
+      repos.logEvent('pool-ai-generalize', { account: acc.label, parent: parent.name, offset: out.offset, angle: out.angle, added: added.map((x) => x.name) });
+      send(res, 200, { ok: true, model: out.model, offset: out.offset, angle: out.angle, categories: added, pools: poolsWithMeta(acc.id) });
     } catch (e) {
       send(res, 502, { ok: false, error: e.message.split('\n')[0] });
     }

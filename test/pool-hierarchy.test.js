@@ -52,3 +52,40 @@ test('AI category expansion validates and de-duplicates names', async () => {
     assert.deepEqual(out.categories.map((c) => c.name), ['cosplay', '梦女']);
   } finally { global.fetch = original; }
 });
+
+test('AI category expansion applies offset temperature and exploration angle', async () => {
+  const bodies = [];
+  const mockFetch = async (_url, opts) => {
+    bodies.push(JSON.parse(opts.body));
+    return {
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify({ choices: [{ message: { content: JSON.stringify({ categories: [
+        { name: '痛包搭配', keyword: '痛包扎包教程' },
+      ] }) } }] }),
+    };
+  };
+  const cfg = { enabled: true, baseUrl: 'https://ai.test/v1', model: 'm', apiKey: 'k', assistantEnabled: true };
+  const low = await aiPools.expand({
+    parent: { name: '二次元', keyword: '@acg' },
+    existing: ['二次元', '漫画'],
+    offset: 10,
+    angleIndex: 0,
+    cfg,
+    fetchImpl: mockFetch,
+  });
+  const high = await aiPools.expand({
+    parent: { name: '二次元', keyword: '@acg' },
+    existing: ['二次元', '漫画'],
+    offset: 90,
+    angleIndex: 4,
+    cfg,
+    fetchImpl: mockFetch,
+  });
+  assert.equal(low.offset, 10);
+  assert.equal(high.offset, 90);
+  assert.ok(bodies[1].temperature > bodies[0].temperature, 'higher offset should raise sampling temperature');
+  assert.notEqual(low.angle, high.angle);
+  assert.match(bodies[1].messages[1].content, /发散偏移量：90%/);
+  assert.match(bodies[1].messages[1].content, new RegExp(high.angle));
+});

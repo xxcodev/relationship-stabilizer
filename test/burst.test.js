@@ -476,4 +476,34 @@ test('per-friend swimlane scheduling gives every enabled friend the full configu
   const aTimes = sharedSt.points.filter((p) => p.friend === '俺滴钱啊').map((p) => p.startAt);
   const bTimes = sharedSt.points.filter((p) => p.friend === 'Hime').map((p) => p.startAt);
   assert.deepEqual(aTimes, bTimes);
+
+  // Disabling a friend removes all their swimlane points (including done/skipped), leaving only enabled friends.
+  const midDay = burst.freshState({ day: DAY, burst: plan, nowMs: at('08:00'), random: seeded(23), friends });
+  const disabledPts = midDay.points.filter((p) => p.friend === '俺滴钱啊');
+  disabledPts[0].status = 'done';
+  disabledPts[0].sent = disabledPts[0].count;
+  disabledPts[1].status = 'skipped';
+  burst.settleState(midDay);
+  const afterDisable = burst.reconcileState(midDay, {
+    day: DAY,
+    burst: plan,
+    nowMs: at('12:30'),
+    random: seeded(31),
+    friends: [friends[1]],
+  });
+  assert.ok(afterDisable.points.length > 0);
+  assert.ok(afterDisable.points.every((p) => p.friend === 'Hime'));
+  assert.equal(burst.counts(afterDisable).total, 5);
+
+  // Customized plan also cleans up disabled friend's lane when friends change.
+  const customSt = { ...midDay, customized: true };
+  const afterCustomDisable = burst.reconcileState(customSt, {
+    day: DAY,
+    burst: plan,
+    nowMs: at('12:35'),
+    random: seeded(37),
+    friends: [friends[1]],
+  });
+  assert.ok(afterCustomDisable.points.every((p) => p.friend === 'Hime'));
+  assert.equal(burst.counts(afterCustomDisable).total, 5);
 });
