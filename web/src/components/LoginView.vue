@@ -1,5 +1,6 @@
 <script setup>
 import { ref, onMounted } from 'vue';
+import appIconUrl from '../assets/app-icon.png';
 
 const username = ref('admin');
 const password = ref('');
@@ -84,12 +85,12 @@ async function submit() {
     <!-- Left Showcase (Desktop) -->
     <section class="hidden lg:flex lg:col-span-7 xl:col-span-7 p-10 xl:p-16 flex-col justify-between">
       <div class="flex items-center gap-3.5">
-        <div
-          class="w-12 h-12 rounded-2xl flex items-center justify-center text-2xl shrink-0"
-          style="background: linear-gradient(135deg, rgba(255,196,230,.52), rgba(198,202,255,.42), rgba(184,255,238,.42)); border: 1px solid var(--hb-border-strong);"
-        >
-          💌
-        </div>
+        <img
+          :src="appIconUrl"
+          alt="心动投递"
+          class="w-12 h-12 rounded-2xl object-cover shrink-0 block"
+          style="border: 1px solid var(--hb-border-strong);"
+        />
         <div>
           <div class="font-bold text-lg tracking-tight">心动投递</div>
           <div class="text-xs uppercase tracking-wider" style="color: var(--hb-subtle);">
@@ -146,12 +147,12 @@ async function submit() {
       <div class="hb-card w-full max-w-md rounded-3xl p-6 sm:p-8 space-y-6">
         <div class="flex items-center justify-between gap-3">
           <div class="flex items-center gap-3 min-w-0">
-            <div
-              class="w-11 h-11 rounded-2xl flex items-center justify-center text-xl shrink-0"
-              style="background: linear-gradient(135deg, rgba(255,196,230,.52), rgba(198,202,255,.42), rgba(184,255,238,.42)); border: 1px solid var(--hb-border-strong);"
-            >
-              💌
-            </div>
+            <img
+              :src="appIconUrl"
+              alt="心动投递"
+              class="w-11 h-11 rounded-2xl object-cover shrink-0 block"
+              style="border: 1px solid var(--hb-border-strong);"
+            />
             <div class="min-w-0">
               <div class="font-bold text-xl leading-tight truncate">欢迎回来</div>
               <div class="text-xs mt-0.5 truncate" style="color: var(--hb-muted);">登录心动投递控制台</div>

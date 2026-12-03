@@ -1,155 +1,207 @@
-# douyin-forwarder
+<div align="center">
+  <img src="logo.png" alt="心动投递 Heartbeat Delivery" width="96" height="96" style="border-radius: 22px;" />
+  <h1>心动投递 · Heartbeat Delivery</h1>
+  <p><strong>把喜欢的抖音视频，按自己的节奏慢慢递给重要的人。</strong></p>
+  <p>
+    支持纯 API 调度、多好友 24h 泳道排班、今日待发预选、慢递、互关自动已读与 AI 选片；<br/>
+    提供桌面应用（macOS / Windows）、Docker 一键部署与手机端自适应控制台。
+  </p>
 
-把「定时从抖音挑视频 → 转发给好友」做成一个可移植、数据默认落在 SQLite（可选 MySQL/PostgreSQL）里的后台程序。
+  <p>
+    <a href="https://github.com/xxcodev/relationship-stabilizer/releases"><img src="https://img.shields.io/github/v/release/xxcodev/relationship-stabilizer?style=flat-square&color=ff6b6b&label=Release" alt="Release" /></a>
+    <a href="https://hub.docker.com/r/alonemanxiao/douyin-forwarder"><img src="https://img.shields.io/docker/v/alonemanxiao/douyin-forwarder?style=flat-square&color=2496ed&label=Docker%20Hub" alt="Docker Hub" /></a>
+    <img src="https://img.shields.io/badge/Node.js-%E2%89%A522.5-339933?style=flat-square" alt="Node.js >= 22.5" />
+    <a href="LICENSE"><img src="https://img.shields.io/github/license/xxcodev/relationship-stabilizer?style=flat-square&color=5b8cff" alt="License" /></a>
+  </p>
+</div>
 
-它不是一个网页爬虫,而是一个**受控的浏览器代理**:用 Playwright 驱动本机 Chrome,
-按配置好的触发计划,挑选视频并发给指定好友。所有可调参数、计划、发送记录、
-事件流水都在本机数据库里,并提供本地控制面板。
+---
+
+## 简介
+
+**心动投递（`douyin-forwarder`）** 是一个数据默认落盘在本机 SQLite（可选 MySQL / PostgreSQL）的多账号抖音视频定时转发助手。
+
+它以**纯 HTTP API 调度为主、受控浏览器（Playwright）兜底与续期为辅**：平时无需常驻打开浏览器窗口即可低开销完成选片、转发与已读；在需要扫码登录、刷新会话或处理人机验证时，可直接在桌面端或 Docker 网页内置的登录工作区（noVNC）中完成。
 
 ```
- ┌──────────────┐   排班   ┌───────────────┐   HTTP   ┌──────────────────┐
- │  scheduler   │ ───────▶ │ browser-server│ ───────▶ │ Chrome(登录态)  │
- │  (SQLite)    │ ◀─────── │  (Playwright) │ ◀─────── │  抖音网页版      │
- └──────┬───────┘  结果回写 └───────────────┘          └──────────────────┘
-        │
- ┌──────▼───────┐
- │  dashboard   │  http://127.0.0.1:9400  只读统计 + 参数配置 + 立即发送
- └──────────────┘
+                      ┌─────────────────────────────┐
+                      │  Web 控制台 (Vue 3 / 手机适配) │  http://127.0.0.1:9400
+                      │  登录认证 · 泳道排班 · 待发预选 │
+                      └──────────────┬──────────────┘
+                                     │
+                      ┌──────────────▼──────────────┐
+                      │   scheduler + plan-videos   │  SQLite / MySQL / PostgreSQL
+                      │   多账号调度 · 慢递 · 自动已读  │  (含 UID 持久化会话 api_sessions)
+                      └──────┬───────────────┬──────┘
+                纯 API 优先   │               │ 扫码 / 续期 / 兜底
+              ┌──────────────▼──┐         ┌──▼───────────────┐
+              │ 抖音 Web API     │         │ browser-server   │
+              │ 选片 · 分享 · 已读│         │ Playwright/noVNC │
+              └─────────────────┘         └──────────────────┘
 ```
 
-## 特性
+## 核心特性
 
-- **按账户独立配置**:触发计划、发送节奏、视频时效、屏蔽词、池延迟、发送模式、视频来源都按账户保存;新增 `account_settings` / `account_pools`
-- **统一触发计划**:每行可选「固定时间」或在「时间范围」内随机触发,每行单独填条数;条数大于 1 时按 10–50 秒(可配)的随机间隔连续分享,间隔不短于上一条视频时长
-- **慢递（临时长会话）**:首页一键打开选择面板，选时长、节奏、收件人和上限；在接下来 2 小时（可调）内按随机间隔发送，间隔不短于「上一条视频时长 + 5 秒」，到点自动收束；暂停会冻结倒计时，重启不补发；可勾选「顺便已读」，每 45 秒用纯 API 标记收件人会话已读
-- **视频池分类始终可见**:即使当前用默认推荐，配置页「02 视频来源」也保留分类选择器，切换回视频池后立即生效
-- **筛选条件表格**:视频时效、点赞/评论/收藏/转发各一行,每行独立开关;关闭后不参与筛选,开启时可设门槛;纯 API 选片全量校验,浏览器回退只能校验点赞
-- **选片来源可配**:视频池搜索(20 个池、随机搜索词),或抖音首页默认推荐(纯 HTTP,零浏览器,需要导出的 feed URL);默认只发最近 7 天发布的视频,30 天内发过的视频优先跳过
-- **AI 旁路**:可选 AI 运维助手(只读问诊/日报上下文)、自然语言配置草案,以及推荐源的 AI 安全过滤/排序;默认关闭,失败自动回退规则
-- **数据库可选**:默认 SQLite;面板可配置 MySQL / PostgreSQL(单机,重启生效)
-- **好友以 UID 为身份**:`friends.userid` 是稳定键，昵称只做展示；浏览器分享面板按 `data-userid` 命中，纯 API 按 `userid` 建会话，好友改名不会让发送失效
-- **自动已读（纯 API）**:排班模式在「配置 → 发送计划」有独立开关（默认开），每次纯 API 发送成功后标记收件人 1:1 会话已读；慢递面板有自己的「顺便已读」，会话期间每 45 秒一次；浏览器发送不生效
-- **独立自动已读**:首页「自动已读」可多选好友；默认在 10–60 分钟内随机取下一次检查时间，可选固定时段内按固定分钟频率检查（时段外随机或暂停）；不依赖排班/慢递，账户暂停也会运行；好友端会显示「已读」
-- **首页好友管理**:首页「发送好友」卡片可新增、启用/停用、删除发送好友；下方「好友关系」按互关 / 关注 / 粉丝 / 分析查看，点「添加」即加入发送好友；每 6 小时按 UID 同步互关并更新昵称
-- **好友轮换**:优先发给当天成功次数最少的好友,先每人一轮再进入下一轮,避免连着发给同一个人
-- **可观测**:控制面板、`events` 事件流水、发送截图、`npm run verify` 跨层冒烟
-- **可运维**:暂停/继续/重启服务、失败重试一次后跳过、验证码检测后停手、每日自检
-- **可移植**:`doctor` 环境自检、迁移系统、空目录一键初始化
+### 排班与待发工作台
+- **多好友等量泳道排班**：每条排班规则按「条 / 人」为每位已开启投递的好友独立生成 24h 泳道点位，支持**错峰随机**或**同随机时刻同步**；支持拖拽圆点微调时间、悬停预览封面、双击放大任意时段，关闭好友自动清理对应待发泳道。
+- **今日待发视频自动预选**：后台自动为当日槽位预选好视频，首页直接展示封面、标题、作者、赞评与原视频链接；支持单条秒换、锁定、清除及一键全部换一批，到点优先发送预选内容并在失效时自动回退现选。
+- **慢递（临时长会话）**：首页一键开启，自定义时长、节奏、收件人与上限，按不短于「上一条视频时长 + 5 秒」的随机间隔持续分享；支持「顺便已读」、暂停冻结倒计时、重启不补发。
+- **独立自动已读**：可多选好友按 10–60 分钟随机间隔或固定时段频率检查并标记已读，不依赖排班或慢递，账户暂停时仍可运行。
+
+### 选片、好友与 AI 旁路
+- **双模式选片与精细筛选**：支持「视频池分类搜索」（20+ 分类词池）与「抖音首页默认推荐」，可独立开关视频时效、点赞 / 评论 / 收藏 / 转发门槛与屏蔽词，30 天内已发视频自动去重。
+- **好友以 UID 为稳定身份**：按抖音 `userid` 绑定收件人，每 6 小时自动同步互关 / 关注 / 粉丝列表并更新昵称，好友改名不影响发送。
+- **AI 旁路增强（默认关闭）**：支持只读运维问答助手、自然语言生成配置草案、推荐源 AI 筛选与排序，以及支持 **0–100% 发散偏移量**调节的 AI 分类扩展；AI 异常时自动平滑回退规则逻辑。
+
+### 纯 API 会话与多端部署
+- **纯 API 优先 + 会话自动续期**：日常选片、转发、已读全走纯 HTTP，极低资源占用；后台定时检测并在到期前自动刷新会话。
+- **按抖音 UID 持久化入库**：Cookie 与发送模板持久化到 `api_sessions` 表（支持 SQLite / MySQL / PostgreSQL，可选 `SESSION_ENCRYPTION_KEY` AES-256-GCM 加密），Docker 重建或迁移容器不丢登录态。
+- **现代双端界面与登录保护**：Vue 3 + Tailwind CSS v4 构建，宽屏多栏流式布局 + 手机端顶 / 底导航栏与侧滑抽屉，内置浅 / 深色主题；配置 `DASH_PASSWORD` 后自动启用独立 `/login` 登录页（HttpOnly Cookie 会话，支持 7 天免登、防爆破限流并兼容 HTTP Basic Auth）。
+- **多形态运行**：支持 Docker Compose（`linux/amd64` + `linux/arm64`）、Electron 桌面应用（macOS / Windows）及宿主机 CLI / 守护进程；支持多账号独立配置、可删光至 0 账户的空状态管理与自动日志 / 截图 / 备份运维。
+
+---
 
 ## 快速开始
 
-要求:Node.js ≥ 22.5(使用内置 `node:sqlite`,无原生依赖)、本机安装 Chrome。
+### 方式一：Docker 一键部署（推荐服务器 / NAS）
+
+镜像内置 Chromium、Xvfb 与同源 noVNC，直接在网页端扫码登录与处理验证，支持 `linux/amd64` 与 `linux/arm64`。
+
+1. 准备 `compose.yaml` 与 `.env`：
+
+```dotenv
+DASH_USERNAME=admin
+DASH_PASSWORD=替换成自己的长密码
+TZ=Asia/Shanghai
+```
+
+2. 拉取镜像并启动：
 
 ```bash
-git clone <this repo> && cd douyin-forwarder
+docker compose pull app
+docker compose up -d --no-build
+```
+
+3. 浏览器打开 `http://<你的地址>:9400` 登录控制台，在「账户」页扫码添加抖音账号即可。
+
+> 完整配置（外部 MySQL / PostgreSQL、会话加密、数据迁移与排查）见 [docs/docker.md](docs/docker.md)。
+
+### 方式二：桌面应用（macOS / Windows）
+
+从 [GitHub Releases](https://github.com/xxcodev/relationship-stabilizer/releases) 下载对应平台安装包（提供标准版与内置 Chromium 的免依赖版）：
+
+- **macOS**：拖入「应用程序」后首次打开若提示「已损坏」，参见文末 [Gatekeeper 说明](#macos-首次打开提示已损坏)。
+- **Windows**：直接运行安装程序或解压绿色版。
+
+详细托盘、开机自启与数据目录说明见 [docs/app.md](docs/app.md)。
+
+### 方式三：源码运行（Node.js CLI）
+
+要求：**Node.js ≥ 22.5**（使用内置 `node:sqlite`，零原生编译依赖）、本机已安装 Chrome 或 Playwright Chromium。
+
+```bash
+git clone https://github.com/xxcodev/relationship-stabilizer.git
+cd relationship-stabilizer
 npm install
-cp .env.example .env      # 可选,默认值即可跑
+cp .env.example .env      # 可选，默认值即可运行
 
-npm run doctor            # 环境自检:Node / sqlite / 数据目录 / 浏览器 / 端口
-npm run init              # 建库 + 灌入 20 个视频池 + 默认账号与时段
-npm run verify            # 跨层冒烟(15 项,不碰调度和浏览器)
-npm run dashboard         # http://127.0.0.1:9400
+npm run doctor            # 环境自检：Node / SQLite / 数据目录 / 浏览器 / 端口
+npm run init              # 初始化数据库、默认视频池与排班配置
+npm run verify            # 跨层冒烟测试（不触碰调度与浏览器）
+npm run dashboard         # 启动控制台：http://127.0.0.1:9400
 ```
 
-首次使用某个账号需要**扫码登录一次**。窗口默认在屏幕外,可以在面板的「🖥 浏览器画面」里
-看到二维码并直接点击完成;也可以先把窗口移到台前再操作。,登录态留在该账号的
-`profile_dir`(Playwright 的 user data dir),之后无需重复扫码。
-
-启动调度:
+另开终端启动后台调度（或配置为系统守护进程，见 [docs/daemon.md](docs/daemon.md)）：
 
 ```bash
-npm run schedule          # 常驻,按数据库里的时段发送
-node src/index.js api:export    # 导出纯 API 会话(短暂开一次最小化浏览器,不发送)
-node src/index.js api:status    # 会话是否可用、是否捕获到推荐 feed
-node src/index.js api:feed      # 只读验证推荐 feed(重放,不发送)
-node src/index.js api:mode auto|browser [account]
-
+npm run schedule
 ```
+
+常用纯 API 调试命令：
+
+```bash
+node src/index.js api:export            # 导出纯 API 会话
+node src/index.js api:status            # 检查会话与推荐 feed 状态
+node src/index.js api:feed              # 只读验证推荐 feed（不发送）
+node src/index.js api:mode auto|browser [account]
+```
+
+---
 
 ## 目录结构
 
-```
+```text
+web/                 Vue 3 + Tailwind CSS v4 + Vite 控制台与登录页源码
 src/
   index.js           CLI 入口
-  env.js             环境变量与路径解析
-  db.js              SQLite / 可选 MySQL/PG 连接 + 迁移执行器
-  db-config.js       数据库后端配置(data/database.json)
-  db-worker.js       外部数据库 worker(同步门面)
-  db-sql.js          SQL 方言小工具
-  external-schema.js MySQL/PG 最终 schema
-  repos.js           所有 SQL 集中于此
-  ai/                AI 客户端 / 推荐源 ranker / 只读助手
-  planner.js         纯函数排班(可单测)
-  slow-mail.js       慢递纯状态机(间隔 / 收束 / 暂停恢复)
-  api-read.js        纯 HTTP 已读(cookies + mark_read 模板)
-  pools.js           视频池种子数据
-  picker.js          选片(经 browser-server)
-  browser-server.js  Playwright 控制服务
-  scheduler.js       调度循环
-  dashboard.js       控制面板 + HTTP API
-  service.js         launchd / systemd 封装
-  doctor.js          环境自检
-  verify.js          跨层冒烟
-  importer.js        旧数据导入
-  backup.js          数据库快照
-  page.html          面板前端(无构建链)
-schema/              编号迁移(001、002、…)
-test/                单元测试(node --test)
-docs/                架构、部署、切换、事故记录
-deploy/              launchd plist 模板
-app/                 Electron 桌面壳(P0,见 docs/app.md)
-scripts/             开发辅助脚本(如 app:dev 启动器)
+  dashboard.js       Web 控制台服务器与静态资源分发
+  routes/            按业务域拆分的 HTTP API 路由模块
+  http-auth.js       登录页 Cookie 会话 + Basic Auth 鉴权与同源保护
+  scheduler.js       多账号调度主循环
+  burst.js           多好友泳道排班状态机
+  plan-videos.js     今日待发视频后台自动预选与换片引擎
+  slow-mail.js       慢递状态机
+  api-session.js     纯 API 会话按 UID 持久化（数据库 + 本地缓存）
+  api-export.js      浏览器导出会话与发送模板
+  api-read.js        纯 HTTP 会话已读
+  browser-server.js  Playwright 浏览器受控服务
+  picker.js          视频选片与分享执行
+  docker.js          Docker 容器入口（面板 + 调度 + 登录工作区）
+  docker-web.js      Docker 鉴权与同源 noVNC 代理
+  docker-login.js    网页端扫码登录与人工验证工作区
+  db.js / repos.js   SQLite / MySQL / PostgreSQL 数据库抽象与 SQL 仓储
+  ai/                AI 客户端、推荐源排序、分类扩展与只读运维助手
+  maintenance.js     日志轮转、过期截图 / 事件清理与自动备份
+  public/            前端构建产物（npm run web:build 输出目录）
+app/                 Electron 桌面应用外壳（托盘 / 窗口 / 自动启动）
+schema/              增量 SQL 迁移脚本（001–009）
+test/                单元与集成测试（node --test）
+docs/                Docker / 桌面端 / 守护进程 / 架构文档
 ```
 
-## 配置
+---
 
-所有配置都可通过 `.env` 覆盖,也可在面板里编辑并写入数据库。
+## 环境变量
 
-| 变量 | 默认 | 说明 |
+所有核心参数均可在控制台直接编辑并落库，也可通过 `.env` 覆盖：
+
+| 变量 | 默认值 | 说明 |
 |---|---|---|
-| `DATA_DIR` | `data` | 数据库与浏览器配置的根目录 |
-| `DB_FILE` | `data/app.db` | SQLite 文件位置 |
-| `DASH_HOST` / `DASH_PORT` | `127.0.0.1` / `9400` | 面板监听地址 |
-| `BROWSER_CHANNEL` | `chrome` | `chrome` 用系统安装的 Chrome,`chromium` 用 Playwright 自带 |
-| `BROWSER_EXECUTABLE` | — | 显式指定浏览器可执行文件 |
-| `BROWSER_HEADLESS` | `false` | 无头模式(注意:抖音对无头更敏感) |
-| `BROWSER_POS` | `-20000,-20000` | 自动化窗口初始位置(默认屏幕外,不打扰) |
-| `BROWSER_VISIBLE_POS` | `80,80` | 面板点「移到台前」时的位置 |
-| `SHOTS_DIR` | `data/shots` | 发送截图目录 |
-| `DB_DRIVER` / `DB_URL` / `DB_HOST` … | `sqlite` | 可选数据库后端;面板 `data/database.json` 优先,环境变量覆盖 |
-| `AI_ENABLED` / `AI_BASE_URL` / `AI_MODEL` / `AI_API_KEY` | 关闭 | 可选 AI;面板 `data/ai.json` 优先,环境变量覆盖 |
+| `DATA_DIR` | `data` | 数据、日志、会话与浏览器目录根路径 |
+| `DB_FILE` | `data/app.db` | SQLite 数据库文件路径 |
+| `DASH_HOST` / `DASH_PORT` | `127.0.0.1` / `9400` | 控制台监听地址与端口 |
+| `DASH_USERNAME` | `admin` | 控制台登录用户名 |
+| `DASH_PASSWORD` / `DASH_PASSWORD_FILE` | — | 控制台登录密码（设置即开启登录页与鉴权；Docker 模式必填） |
+| `SESSION_ENCRYPTION_KEY` | — | 可选，启用后以 AES-256-GCM 加密入库的纯 API 会话 |
+| `DB_DRIVER` / `DB_URL` / `DB_HOST` … | `sqlite` | 可选 `mysql` / `postgres`；面板 `data/database.json` 优先，环境变量覆盖 |
+| `AI_ENABLED` / `AI_BASE_URL` / `AI_MODEL` / `AI_API_KEY` | 关闭 | 可选 AI 旁路配置；面板 `data/ai.json` 优先，环境变量覆盖 |
+| `BROWSER_CHANNEL` | `chrome` | `chrome` 使用系统 Chrome，`chromium` 使用 Playwright 自带 |
+| `BROWSER_EXECUTABLE` | — | 显式指定浏览器可执行文件路径 |
+| `BROWSER_HEADLESS` | `false` | 无头模式开关（抖音对无头模式更敏感，默认关闭） |
+| `BROWSER_POS` / `BROWSER_VISIBLE_POS` | `-20000,-20000` / `80,80` | 自动化窗口隐藏与前台位置 |
+| `SHOTS_DIR` | `data/shots` | 发送与排查截图目录 |
 
-## 数据模型
+---
 
-| 表 | 作用 |
-|---|---|
-| `accounts` | 发送账号:配置目录、端口、好友、启用状态 |
-| `settings` | 全局默认值/应用级参数(账户级配置的回退) |
-| `account_settings` | 每账户配置:触发计划、发送节奏、屏蔽词、视频来源、发送模式、AI 模式等;`slowMailState` 存慢递运行时状态 |
-| `friends` | 每账户好友:昵称仅展示，`userid` 为稳定身份；互关定时同步按 UID 更新昵称 |
-| `pools` | 视频来源目录:名称、搜索词、默认开关 |
-| `account_pools` | 每账户的视频池启用状态 |
-| `bands` | 历史时段配置(旧版本迁移用;新触发计划不再依赖它) |
-| `plans` | 旧版每日时刻表(历史记录/迁移用;统一计划改用 `burstState`) |
-| `sends` | 每次发送的结果(分类、来源、标题、作者、赞、toast、截图、视频 id) |
-| `events` | 计划、重排、失败、验证码、人工操作等流水 |
-
-## 命令
+## 常用命令
 
 ```bash
-npm run init            # 初始化数据库与默认配置
-npm run migrate -- DIR  # 从旧版 JSON/JSONL 导入(幂等;--force 才覆盖当日计划)
-npm run status          # 当前账号 / 计划 / 今日已发
-npm run plan            # 今天的计划(有则读库,无则现场生成)
-npm run dashboard       # 启动面板
-npm run schedule        # 启动调度(前台)
+npm run dashboard       # 启动 Web 控制台
+npm run schedule        # 前台启动后台调度
+npm run web:dev         # 前端开发热重载（Vite）
+npm run web:build       # 构建前端产物到 src/public
+npm run app:dev         # 启动 Electron 桌面应用开发模式
+npm run app:dist:mac    # 打包 macOS 桌面应用
+npm run app:dist:win    # 打包 Windows 桌面应用
+npm run status          # 查看当前账号、计划与今日已发
 npm run doctor          # 环境自检
-npm run verify          # 跨层冒烟
-npm run backup          # 数据库快照到 data/backups/
-npm test                # 单元测试
+npm run verify          # 跨层冒烟验证
+npm run backup          # 导出数据库快照到 data/backups/
+npm run check           # 全量语法检查
+npm test                # 运行单元与集成测试
 ```
 
-多账号:
+多账号管理：
 
 ```bash
 node src/index.js account list
@@ -158,82 +210,41 @@ node src/index.js account enable|disable|remove work
 node src/index.js account move-profile work --to data/profile-work
 ```
 
-## HTTP 接口
+---
 
-| 方法 | 路径 | 说明 |
-|---|---|---|
-| GET | `/api/data` | 面板数据:今日计划/已发/时间线/历史 |
-| GET | `/api/config` | 当前配置 |
-| POST | `/api/config` | 保存配置 |
-| GET | `/api/status` | 服务与浏览器状态(含验证页检测) |
-| POST | `/api/control` | `pause` / `resume` / `restart` |
-| POST | `/api/send-now` | 立即分享一次(后台任务) |
-| GET | `/api/send-now` | 任务进度 |
-| POST | `/api/preview` | 按当前参数试算一份计划,不落库 |
-| POST | `/api/apply` | 保存配置并采用预览结果 |
-| POST | `/api/today/regenerate` | 重置今日计划（兼容旧入口） |
-| GET | `/api/slow` | 慢递默认值、当前状态、预估、好友与调度预检 |
-| POST | `/api/slow/start` | 开始一次慢递（`durationMin` / `minGapSec` / `maxGapSec` / `friendUid` / `readEnabled` …） |
-| POST | `/api/slow/stop` | 提前收束慢递 |
-| GET | `/api/accounts` | 账号列表 |
-| GET | `/api/accounts/mutual-friends` | 读取互关 / 关注 / 粉丝缓存（含 UID） |
-| POST | `/api/accounts/mutual-friends` | 立即同步互关 / 关注 / 粉丝，并按 UID 更新好友昵称 |
-| GET | `/api/events` | 最近事件 |
-| GET | `/api/ai/status` | AI 配置/本账户模式 |
-| POST | `/api/ai/config` | 保存 AI 连接、账户级模式 |
-| POST | `/api/ai/test` | 测试 AI 连接 |
-| POST | `/api/ai/ask` | 只读运维问答 |
-| POST | `/api/ai/config-draft` | 自然语言生成配置草案(需确认后保存) |
-| GET | `/api/database` | 数据库后端/当前驱动/是否需重启 |
-| POST | `/api/database` | 保存数据库连接配置(重启生效) |
-| POST | `/api/database/test` | 测试数据库连接 |
+## 数据模型
 
-## 测试
+| 表 | 用途 |
+|---|---|
+| `accounts` | 账号元数据：标签、浏览器目录、调试端口、启用状态 |
+| `settings` / `account_settings` | 全局默认配置与按账户独立配置（排班规则、慢递状态、屏蔽词、AI 与发送模式等） |
+| `friends` | 每账户好友列表，以 `userid` 为稳定主键，定时按 UID 同步昵称 |
+| `pools` / `account_pools` / `pool_hierarchy` | 视频分类池目录、层级结构与每账户启用状态 |
+| `api_sessions` | 按抖音 UID 持久化的纯 API 会话（Cookie 与发送模板，可选加密） |
+| `sends` | 发送历史（好友、分类、标题、作者、赞评、视频 ID 与截图） |
+| `events` | 调度、预选、会话续期、验证码拦截与人工操作流水 |
 
-```bash
-npm test        # 数据库 / 排班 / 导入 / 浏览器层(本地 fixture,不访问抖音)
-npm run test:pg # PostgreSQL schema/repos 回归(pg-mem,无服务)
-npm run test:mysql # 真实 MySQL 8 回归(会启动临时 mysqld,默认不在 npm test 里)
-npm run test:pg:real # 真实 PostgreSQL 回归(自带二进制,默认不在 npm test 里)
-npm run verify  # 环境 + 表结构 + HTTP 接口冒烟
-```
-
-`test/picker.test.js` 需要一个真实 Chrome;CI 里只跑其余三个文件(见 `.github/workflows/ci.yml`)。
-
-## 部署
-
-Docker 部署支持网页扫码、人工验证和会话自动刷新，可复用现有 MySQL。镜像构建、Compose 配置和数据迁移见 [Docker 部署](docs/docker.md)。
-
-macOS(launchd)与 Linux(systemd --user)的示例配置见 `docs/daemon.md`;
-从旧版脚本切换与回滚见 `docs/cutover.md`。
-
-桌面应用「心动投递」(Electron):`npm install && npm run app:dev` 打开原生窗口加载现有面板(开发数据隔离在
-`data-app/`);打包用 `npm run app:dist:mac`(macOS)或 `npm run app:dist:win`(Windows)。
-安装、托盘、开机自启与数据目录说明见 `docs/app.md`。
+---
 
 ## 已知限制
 
-- 抖音网页端是前端渲染的,搜索结果可能延迟 15–40 秒才出现;程序用轮询等待,但仍受平台可用性影响。
-- 自动化请求密度过高会触发人机验证或网关 502;程序会记录 `captcha-blocked` / 限流事件并停手,
-  恢复需要人工在浏览器窗口完成验证。
-- 同一账号被多个进程同时驱动会锁冲突;面板与调度会互相避让(端口/锁检测)。
-- 平台若调整 DOM 结构,需要更新 `picker.js` 里的选择器,并跑 `test/picker.test.js`。
-- 互关 / 关注 / 粉丝列表依赖抖音 web API;粉丝列表分页或接口字段变化时会在面板显示警告，互关仍可用 `follow_status` 兜底。自动同步默认每 6 小时一次，首次会拉起一次浏览器。
-- 慢递「顺便已读」只支持纯 API 发送：浏览器发送模式拿不到会话 ID，面板会要求切到「纯 API 优先」。已读走私有 web 接口，平台改版可能失效；失败只记录事件，不影响发送。
+- 抖音网页端与私有接口可能随平台更新调整；触发人机验证或风控时程序会自动记录事件并停手，需人工在登录工作区或浏览器窗口完成验证。
+- 浏览器兜底模式下部分搜索结果加载较慢（15–40 秒），建议开启纯 API 优先模式以获得更稳定体验。
+- 「顺便已读」与「独立自动已读」依赖纯 API 会话；接口变更时失败仅记录事件，不影响视频发送主流程。
+- 同一账号禁止多实例并发驱动（面板与调度内置端口 / 锁避让；从桌面端迁移至 Docker 时请先停止旧实例）。
 
-## 许可
-
-本项目以 GPL-3.0 许可发布,详见 [LICENSE](LICENSE)。
-
+---
 
 ## macOS 首次打开提示「已损坏」
 
-这是 macOS Gatekeeper 对**未签名且从浏览器下载**的应用的拦截，不是文件真的损坏。
-把应用拖进「应用程序」后，在终端执行一次：
+这是 macOS Gatekeeper 对**未签名且从浏览器下载**应用的常见拦截，并非安装包损坏。将应用拖入「应用程序」后，在终端执行一次即可：
 
 ```bash
 xattr -dr com.apple.quarantine "/Applications/心动投递.app"
 ```
 
-然后再双击打开即可（数据/登录态不受影响）。以后每个新版本替换后都需要执行一次；
-如果希望彻底免掉这一步，需要 Apple Developer ID 签名 + 公证（付费账号）。
+执行后直接双击打开，数据与登录态不受影响；每次覆盖升级新版本后执行一次即可。
+
+## 许可
+
+本项目基于 [GPL-3.0](LICENSE) 开源协议发布。

@@ -49,15 +49,30 @@ function pathnameOf(req) {
   }
 }
 
+const PUBLIC_BROWSER_META = new Set([
+  '/favicon.ico',
+  '/safari-pinned-tab.svg',
+  '/robots.txt',
+  '/manifest.json',
+  '/site.webmanifest',
+]);
+const APPLE_TOUCH_ICON_RE = /^\/apple-touch-icon(?:-\d+x\d+)?(?:-precomposed)?\.png$/;
+
 function isPublicPath(req) {
   const pathname = pathnameOf(req);
   if (HEALTH_METHODS.has(req.method)) {
-    if (pathname === '/login' || pathname === '/login/' || pathname === '/favicon.ico') return true;
+    if (pathname === '/login' || pathname === '/login/' || PUBLIC_BROWSER_META.has(pathname) || APPLE_TOUCH_ICON_RE.test(pathname)) return true;
     if (pathname.startsWith('/assets/')) return true;
   }
   if (pathname === '/api/auth/me' && req.method === 'GET') return true;
   if ((pathname === '/api/auth/login' || pathname === '/api/auth/logout') && req.method === 'POST') return true;
   return false;
+}
+
+function isBrowserRequest(req) {
+  const h = req?.headers || {};
+  if (h['sec-fetch-site'] || h['sec-fetch-dest']) return true;
+  return /\b(?:Mozilla\/5\.0|Safari\/|CFNetwork\/)\b/i.test(String(h['user-agent'] || ''));
 }
 
 function wantsHtmlLoginRedirect(req) {
@@ -228,10 +243,12 @@ function createAuth({ envObj = process.env, required = false } = {}) {
         }).end();
         return false;
       }
-      res.writeHead(401, {
-        'Cache-Control': 'no-store',
-        'WWW-Authenticate': 'Basic realm="Heartbeat Delivery", charset="UTF-8"',
-      }).end('Authentication required');
+      const headers = { 'Cache-Control': 'no-store' };
+      // Avoid triggering native Basic Auth popups in browsers (e.g. Safari icon probes or expired-session fetches).
+      if (!isBrowserRequest(req)) {
+        headers['WWW-Authenticate'] = 'Basic realm="Heartbeat Delivery", charset="UTF-8"';
+      }
+      res.writeHead(401, headers).end('Authentication required');
       return false;
     }
     return true;

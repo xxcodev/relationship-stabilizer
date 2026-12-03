@@ -1,5 +1,6 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue';
+import appIconUrl from '../assets/app-icon.png';
 
 const VIEW_LABELS = {
   home: '首页',
@@ -192,7 +193,7 @@ onUnmounted(() => {
       <aside class="hb-mobile-drawer">
         <div class="flex items-center justify-between gap-2 pb-3" style="border-bottom: 1px solid var(--line);">
           <div class="flex items-center gap-2.5 min-w-0">
-            <div class="logo" style="width: 34px; height: 34px; font-size: 16px;">💌</div>
+            <div class="logo" style="width: 34px; height: 34px;"><img :src="appIconUrl" alt="心动投递" class="logo-img" /></div>
             <div class="min-w-0">
               <div class="font-bold text-sm truncate">心动投递</div>
               <div class="text-[11px] truncate" style="color: var(--dim2);">

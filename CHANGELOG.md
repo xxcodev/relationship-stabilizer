@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.32.36 — 2026-12-03
+
+- **修复 Safari 打开登录页触发原生 HTTP Basic 认证弹窗**（`src/http-auth.js`、`test/http-auth.test.js`）：
+  - `isPublicPath` 放行常见浏览器图标与元数据探测路径（`/apple-touch-icon*.png`、`/safari-pinned-tab.svg`、`/robots.txt`、`/manifest.json`、`/site.webmanifest`）。
+  - 对浏览器发起的未认证请求返回 `401` 时省略 `WWW-Authenticate: Basic`，避免 Safari 后台探测或会话过期后的 `fetch` 触发原生弹窗，同时保持 `curl`/脚本等非浏览器客户端的 Basic Auth 兼容。
+- **统一应用左上角与浏览器标签页图标**（`web/src/assets/app-icon.png`、`web/index.html`、`web/login.html`、`web/src/components/LoginView.vue`、`web/src/components/MobileChrome.vue`、`web/src/styles/legacy-base.css`）：
+  - 将控制台侧边栏左上角、移动端侧滑抽屉、登录页品牌图标以及浏览器标签页 `favicon` / `apple-touch-icon` 统一替换为与应用图标一致的视觉资产。
+- **全面更新 `README.md` 文档**：同步纯 API 调度、多好友泳道排班、今日待发视频自动预选、UID 会话持久化、Vue 3 双端控制台与 Docker 一键部署说明。
+
 ## 0.32.35 — 2026-12-03
 
 - **修复开启/关闭或移除好友时前端报 `loadConfig is not defined`**（`web/src/legacy-runtime.js`）：

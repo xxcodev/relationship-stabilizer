@@ -78,6 +78,26 @@ test('non-Docker dashboard enforces Basic Auth when DASH_PASSWORD is set', async
     assert.equal(unauth.status, 401);
     assert.match(unauth.headers.get('www-authenticate') || '', /Basic/);
 
+    // Browser icon probes (Safari apple-touch-icon, etc.) must not return 401/WWW-Authenticate
+    for (const iconPath of ['/apple-touch-icon.png', '/apple-touch-icon-precomposed.png', '/apple-touch-icon-180x180.png', '/safari-pinned-tab.svg']) {
+      const iconRes = await fetch(base + iconPath);
+      assert.equal(iconRes.status, 404);
+      assert.equal(iconRes.headers.get('www-authenticate'), null);
+    }
+
+    // Browser API fetches still get 401, but without WWW-Authenticate so no native Basic popup appears
+    const browserApi = await fetch(base + '/api/status', {
+      headers: { 'Sec-Fetch-Mode': 'cors', 'Sec-Fetch-Site': 'same-origin' },
+    });
+    assert.equal(browserApi.status, 401);
+    assert.equal(browserApi.headers.get('www-authenticate'), null);
+
+    const safariUaApi = await fetch(base + '/api/status', {
+      headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15' },
+    });
+    assert.equal(safariUaApi.status, 401);
+    assert.equal(safariUaApi.headers.get('www-authenticate'), null);
+
     const authHeader = 'Basic ' + Buffer.from('ops:s3cr3t-password').toString('base64');
     const crossOrigin = await fetch(base + '/api/status', {
       headers: { Authorization: authHeader, Origin: 'https://evil.example' },
