@@ -242,11 +242,22 @@ const WEEKEND_DENSE_BANDS = [
   { from: 20 * 60, to: 22 * 60 + 45 },
 ];
 
+/** Local minute-of-day (0–1439) if `nowMs` falls on `day`, otherwise null. */
+function localMinOnDay(day, nowMs) {
+  const bounds = dayBounds(day);
+  const t = Number(nowMs);
+  if (!bounds || !Number.isFinite(t) || t < bounds.minMs || t > bounds.maxMs) return null;
+  const d = new Date(t);
+  return d.getHours() * 60 + d.getMinutes();
+}
+
 /**
  * Generate weekend trigger windows concentrated into 1–4 randomized leisure clusters
  * instead of following the fixed weekday schedule, while keeping the daily share total.
+ * When `minStartMin` is provided (e.g. mid-day refresh), past bands are skipped/clipped so
+ * new pending clusters are only scheduled in the future and avoid overlapping `avoidMins`.
  */
-function weekendClusters(burst, random = Math.random) {
+function weekendClusters(burst, random = Math.random, { minStartMin = null, avoidMins = null } = {}) {
   const b = coerce(burst);
   const total = Math.max(1, Math.min(200, b.totalCount || b.points.reduce((n, p) => n + p.count, 0) || DEFAULTS.points[0].count));
   let poolBands;
@@ -264,8 +275,21 @@ function weekendClusters(burst, random = Math.random) {
     poolBands = WEEKEND_DENSE_BANDS;
     desiredClusters = 4;
   }
-  const indices = poolBands.map((_, i) => i);
-  while (indices.length > desiredClusters) {
+  const hasMinStart = Number.isFinite(minStartMin) && minStartMin > 0;
+  let candidateBands = poolBands.map((band) => ({ from: band.from, to: band.to }));
+  if (hasMinStart) {
+    const floorMin = Math.min(1439, Math.max(0, Math.round(minStartMin)));
+    candidateBands = candidateBands
+      .map((band) => ({ from: Math.max(band.from, floorMin), to: band.to }))
+      .filter((band) => band.to - band.from >= 15);
+    if (!candidateBands.length) {
+      if (floorMin > 23 * 60 + 40) return [];
+      candidateBands = [{ from: floorMin, to: Math.min(23 * 60 + 55, floorMin + 30) }];
+    }
+  }
+  const indices = candidateBands.map((_, i) => i);
+  const targetClusters = Math.min(desiredClusters, indices.length);
+  while (indices.length > targetClusters) {
     indices.splice(Math.floor(clamp01(random()) * indices.length), 1);
   }
   indices.sort((a, bIdx) => a - bIdx);
@@ -279,15 +303,27 @@ function weekendClusters(burst, random = Math.random) {
   for (let r = 0; r < total % indices.length; r++) {
     countsPerCluster[order[r]] += 1;
   }
-  const spanMin = 40;
+  const avoid = Array.isArray(avoidMins) ? avoidMins.filter((m) => Number.isFinite(m)) : [];
   return indices.map((bandIdx, pos) => {
-    const band = poolBands[bandIdx];
+    const band = candidateBands[bandIdx];
+    const spanMin = Math.min(40, Math.max(10, band.to - band.from));
     const maxOffset = Math.max(1, band.to - band.from - spanMin);
-    const startMin = band.from + Math.floor(clamp01(random()) * maxOffset);
-    const endMin = Math.min(1439, startMin + spanMin);
+    let bestStart = band.from + Math.floor(clamp01(random()) * maxOffset);
+    if (avoid.length && maxOffset > 1) {
+      let bestDist = Math.min(...avoid.map((a) => Math.abs((bestStart + spanMin / 2) - a)));
+      for (let attempt = 0; attempt < 8 && bestDist < 35; attempt++) {
+        const cand = band.from + Math.floor(clamp01(random()) * maxOffset);
+        const dist = Math.min(...avoid.map((a) => Math.abs((cand + spanMin / 2) - a)));
+        if (dist > bestDist) {
+          bestStart = cand;
+          bestDist = dist;
+        }
+      }
+    }
+    const endMin = Math.min(1439, bestStart + spanMin);
     return {
       mode: 'random',
-      from: planner.hm(startMin),
+      from: planner.hm(bestStart),
       to: planner.hm(endMin),
       count: Math.min(50, Math.max(1, countsPerCluster[pos])),
     };
@@ -672,7 +708,11 @@ function refreshPendingPlan(existingState, { day, burst, nowMs, random = Math.ra
   const preserved = base.points
     .filter((p) => p
       && pointMatchesEnabledFriends(p, friendList)
-      && (p.status === 'done' || p.status === 'running' || p.status === 'aborted' || (p.status === 'skipped' && !p.skippedByUser)))
+      && (p.status === 'done'
+        || p.status === 'running'
+        || p.status === 'aborted'
+        || (!weekendActive && p.status === 'skipped' && !p.skippedByUser)
+        || (weekendActive && p.status === 'skipped' && Number(p.sent) > 0)))
     .map((p) => reconcileRunningPoint(p, b, nowMs, true));
   const usedIds = new Set(preserved.map((p) => p.id).filter(Boolean));
   const preservedNonSpreadKeys = new Set(
@@ -686,20 +726,24 @@ function refreshPendingPlan(existingState, { day, burst, nowMs, random = Math.ra
   });
   const freshPoints = [];
   if (weekendActive) {
-    // Only generate weekend clusters for the remaining daily quota per lane so saving config
-    // mid-day never stacks a fresh full-day batch on top of already-settled clusters.
+    // Only generate future weekend clusters for the remaining daily quota per lane so saving config
+    // mid-day never stacks clusters in the past or on top of already-settled clusters.
+    const nowMin = localMinOnDay(day, nowMs);
+    const minStartMin = nowMin !== null ? Math.min(23 * 60 + 45, nowMin + 5) : null;
     const shared = b.randomMode === 'shared';
     const sharedByQuota = new Map();
     lanes.forEach((friendObj, fIdx) => {
-      const usedCount = preserved
-        .filter((p) => pointMatchesLane(p, friendObj))
-        .reduce((n, p) => n + Math.max(0, Number(p.count) || 0), 0);
+      const lanePreserved = preserved.filter((p) => pointMatchesLane(p, friendObj));
+      const usedCount = lanePreserved.reduce((n, p) => n + Math.max(0, Number(p.count) || 0), 0);
       const remaining = Math.max(0, b.totalCount - usedCount);
       if (remaining <= 0) return;
+      const avoidMins = lanePreserved
+        .map((p) => localMinOnDay(day, p.startAt))
+        .filter((m) => m !== null);
       let laneClusters;
       if (shared) {
         if (!sharedByQuota.has(remaining)) {
-          const clusters = weekendClusters({ ...b, totalCount: remaining }, random);
+          const clusters = weekendClusters({ ...b, totalCount: remaining }, random, { minStartMin, avoidMins });
           sharedByQuota.set(remaining, clusters.map((cfg) => ({
             cfg,
             at: resolveTriggerAt(day, cfg, random),
@@ -707,7 +751,7 @@ function refreshPendingPlan(existingState, { day, burst, nowMs, random = Math.ra
         }
         laneClusters = sharedByQuota.get(remaining);
       } else {
-        laneClusters = weekendClusters({ ...b, totalCount: remaining }, random).map((cfg) => ({
+        laneClusters = weekendClusters({ ...b, totalCount: remaining }, random, { minStartMin, avoidMins }).map((cfg) => ({
           cfg,
           at: undefined,
         }));
@@ -876,8 +920,16 @@ function reconcileState(state, { day, burst, nowMs, random = Math.random, friend
       const lanePts = kept.filter((p) => pointMatchesLane(p, friendObj));
       if (!lanePts.length) return true;
       const laneTotal = lanePts.reduce((n, p) => n + Math.max(0, Number(p.count) || 0), 0);
-      const hasPending = lanePts.some((p) => p.status === 'pending');
-      return laneTotal > b.totalCount && hasPending;
+      const pendingPts = lanePts.filter((p) => p.status === 'pending');
+      if (laneTotal > b.totalCount && pendingPts.length) return true;
+      // Self-heal overlapping past-time pending + skipped weekend ghosts left over from earlier builds.
+      const skippedPts = lanePts.filter((p) => p.status === 'skipped' && Number(p.sent) === 0);
+      if (pendingPts.length && skippedPts.length) {
+        return pendingPts.some((pp) => skippedPts.some((sp) => (
+          Number(pp.startAt) > 0 && Number(sp.startAt) > 0 && Math.abs(Number(pp.startAt) - Number(sp.startAt)) <= 30 * 60 * 1000
+        )));
+      }
+      return false;
     });
     if (needsRebuild) {
       return refreshPendingPlan({ ...state, points: kept }, { day, burst: b, nowMs, random, friends });

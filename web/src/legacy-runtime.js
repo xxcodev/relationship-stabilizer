@@ -7855,10 +7855,16 @@ function renderSwimlanes() {
     const isDimmedLane = state.queueFriendFilter !== 'all' && state.queueFriendFilter !== lane.key && lane.key !== '__auto__';
 
     let lastLblPct = -99;
+    let lastPosPct = -99;
+    let overlapSlot = 0;
     const handlesHtml = lanePoints.map((p) => {
       const m = queuePointMin(p);
       if (m < vStart || m > vEnd) return '';
       const posPct = pct(m);
+      const nearPrev = (posPct - lastPosPct) < (state.swimlaneZoom ? 2.2 : 2.6);
+      overlapSlot = nearPrev ? ((overlapSlot + 1) % 3) : 0;
+      lastPosPct = posPct;
+      const topPct = overlapSlot === 0 ? 50 : (overlapSlot === 1 ? 30 : 70);
       const isActive = state.queueFocusedPointId === p.id;
       const showLbl = isActive || (posPct - lastLblPct >= (state.swimlaneZoom ? 2.8 : 4.6));
       if (showLbl) lastLblPct = posPct;
@@ -7891,7 +7897,7 @@ function renderSwimlanes() {
       const knobBg = p.manual ? '#f59e0b' : lane.color;
       const knobTextColor = p.manual ? '#111' : '#fff';
       return `
-        <div class="${cls}" data-sl-handle="${esc(p.id)}" data-sl-pending="${isPending ? '1' : '0'}" style="left:${posPct.toFixed(2)}%">
+        <div class="${cls}" data-sl-handle="${esc(p.id)}" data-sl-pending="${isPending ? '1' : '0'}" style="left:${posPct.toFixed(2)}%;top:${topPct}%">
           <div class="sl-hover-card">
             <div class="sl-hover-head">
               <b>${esc(lane.name)}</b>

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.32.41 — 2026-12-06
+
+- **修复周末中途刷新仍把新待发批次排进过去时段并与旧跳过球重叠的问题**（`src/burst.js`、`web/src/legacy-runtime.js`、`web/src/styles/legacy-base.css`、`src/public/`、`test/burst.test.js`）：
+  - `weekendClusters` 新增 `minStartMin` 与 `avoidMins`，周末中途刷新/自愈时自动跳过或截断已过时段，只把剩余配额排在当前时间之后并避开已有触发点。
+  - 周末 `refreshPendingPlan` 不再保留未发送（`sent = 0`）的 `skipped` 幽灵批次，`reconcileState` 对历史遗留的同泳道 30 分钟内重叠 `pending` + `skipped` 状态自动触发自愈清理。
+  - 泳道前端对水平间距过近的点位自动上下错层排布，并降低 `skipped` 灰球层级，避免遮挡可操作点位。
+
 ## 0.32.40 — 2026-12-06
 
 - **阻止 Chromium 弹出系统级 `Open xdg-open?` 外部协议对话框遮挡登录与自动刷新**（`Dockerfile`、`src/browser-server.js`、`test/picker.test.js`、`test/api-export.test.js`）：

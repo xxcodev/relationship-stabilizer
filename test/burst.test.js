@@ -569,4 +569,31 @@ test('weekend refreshPendingPlan and reconcileState respect daily quota, avoid s
   const twoLaneTick = burst.reconcileState(twoLane, { day: SUNDAY, burst: plan, nowMs: sunAt('09:10'), random: seeded(88), friends: friends2 });
   assert.equal(burst.counts(twoLaneTick).total, 40);
   assert.deepEqual(twoLaneTick.points, twoLane.points);
+
+  // Mid-day (16:41) weekend refresh/self-heal drops skipped(sent=0) ghosts and places ALL new pending
+  // clusters strictly in the future (>= 16:46), never back into 10:44 / 14:55 overlapping old dots.
+  const overlappingAfternoon = {
+    ...refreshed,
+    points: [
+      { id: 's1', mode: 'random', origin: 'weekend', from: '10:30', to: '11:10', count: 2, sent: 0, status: 'skipped', startAt: sunAt('10:44'), nextAt: null, friend: 'Hime', friendUid: '7640' },
+      { id: 'p1', mode: 'random', origin: 'weekend', from: '10:30', to: '11:10', count: 2, sent: 0, status: 'pending', startAt: sunAt('10:44'), nextAt: sunAt('10:44'), friend: 'Hime', friendUid: '7640' },
+      { id: 's2', mode: 'random', origin: 'weekend', from: '14:30', to: '15:10', count: 5, sent: 0, status: 'skipped', startAt: sunAt('14:55'), nextAt: null, friend: 'Hime', friendUid: '7640' },
+      { id: 'p2', mode: 'random', origin: 'weekend', from: '14:30', to: '15:10', count: 2, sent: 0, status: 'pending', startAt: sunAt('14:55'), nextAt: sunAt('14:55'), friend: 'Hime', friendUid: '7640' },
+      { id: 'd1', mode: 'random', origin: 'weekend', from: '16:00', to: '16:40', count: 5, sent: 5, status: 'done', startAt: sunAt('16:18'), nextAt: null, friend: 'Hime', friendUid: '7640' },
+      { id: 'p3', mode: 'random', origin: 'weekend', from: '21:20', to: '22:00', count: 2, sent: 0, status: 'pending', startAt: sunAt('21:46'), nextAt: sunAt('21:46'), friend: 'Hime', friendUid: '7640' },
+    ],
+  };
+  const afternoonHealed = burst.reconcileState(overlappingAfternoon, {
+    day: SUNDAY, burst: editedPlan, nowMs: sunAt('16:41'), random: seeded(99), friends: friends1,
+  });
+  assert.equal(burst.counts(afternoonHealed).total, 20);
+  assert.equal(afternoonHealed.points.filter((p) => p.status === 'skipped').length, 0);
+  assert.equal(afternoonHealed.points.filter((p) => p.status === 'done').length, 1);
+  const newPending = afternoonHealed.points.filter((p) => p.status === 'pending');
+  assert.ok(newPending.length > 0);
+  assert.ok(newPending.every((p) => p.startAt >= sunAt('16:46')), 'all newly scheduled weekend pending points must be in the future');
+  const afternoonStable = burst.reconcileState(afternoonHealed, {
+    day: SUNDAY, burst: editedPlan, nowMs: sunAt('16:42'), random: seeded(101), friends: friends1,
+  });
+  assert.deepEqual(afternoonStable.points, afternoonHealed.points);
 });

@@ -57,7 +57,7 @@ UID `+a+`？`)){r&&(r.textContent=`已取消绑定。`);return}e=await C(`/api/a
       <div class="sl-lane-label" style="cursor:default"><span class="muted" style="font-size:11.5px">好友泳道</span></div>
       <div class="sl-ruler-track" data-vstart="${d}" data-vend="${f}" title="${u?`双击返回全天 24h`:`双击放大该时段`}">${g}${b}</div>
     </div>
-  `+s.map(e=>{let t=i.filter(t=>e.key===`__auto__`?!t.friend||!r.some(e=>e.name===t.friend):t.friend===e.key),n=t.filter(e=>e.status!==`skipped`&&e.status!==`aborted`).reduce((e,t)=>e+t.count,0),a=y.queueFriendFilter===e.key,s=y.queueFriendFilter!==`all`&&y.queueFriendFilter!==e.key&&e.key!==`__auto__`,c=-99,u=t.map(t=>{let n=mi(t);if(n<d||n>f)return``;let r=m(n),i=y.queueFocusedPointId===t.id,a=i||r-c>=(y.swimlaneZoom?2.8:4.6);a&&(c=r);let l=t.status===`pending`,u=t.status===`done`,p=t.status===`skipped`||t.status===`aborted`,h=[`sl-handle`,i?`is-active`:``,u?`is-done`:``,p?`is-skipped`:``,l?``:`is-locked`,s?`is-dimmed`:``].filter(Boolean).join(` `),g=(t.slots||[]).slice(0,2).map(e=>{let t=e.video,n=t&&t.coverUrl?`/api/video-cover?url=${encodeURIComponent(t.coverUrl)}`:``;return`
+  `+s.map(e=>{let t=i.filter(t=>e.key===`__auto__`?!t.friend||!r.some(e=>e.name===t.friend):t.friend===e.key),n=t.filter(e=>e.status!==`skipped`&&e.status!==`aborted`).reduce((e,t)=>e+t.count,0),a=y.queueFriendFilter===e.key,s=y.queueFriendFilter!==`all`&&y.queueFriendFilter!==e.key&&e.key!==`__auto__`,c=-99,u=-99,p=0,h=t.map(t=>{let n=mi(t);if(n<d||n>f)return``;let r=m(n);p=r-u<(y.swimlaneZoom?2.2:2.6)?(p+1)%3:0,u=r;let i=p===0?50:p===1?30:70,a=y.queueFocusedPointId===t.id,l=a||r-c>=(y.swimlaneZoom?2.8:4.6);l&&(c=r);let h=t.status===`pending`,g=t.status===`done`,_=t.status===`skipped`||t.status===`aborted`,v=[`sl-handle`,a?`is-active`:``,g?`is-done`:``,_?`is-skipped`:``,h?``:`is-locked`,s?`is-dimmed`:``].filter(Boolean).join(` `),b=(t.slots||[]).slice(0,2).map(e=>{let t=e.video,n=t&&t.coverUrl?`/api/video-cover?url=${encodeURIComponent(t.coverUrl)}`:``;return`
           <div class="sl-hover-row">
             <span class="sl-hover-thumb">${n?`<img src="${o(n)}" alt="" onerror="this.remove()">`:`▶`}</span>
             <div style="min-width:0;flex:1">
@@ -65,18 +65,18 @@ UID `+a+`？`)){r&&(r.textContent=`已取消绑定。`);return}e=await C(`/api/a
               <div class="sl-hover-sub">${t?o(t.bucket||`推荐`):`到点现选`}${e.locked?` 🔒`:``}</div>
             </div>
           </div>
-        `}).join(``),_=t.manual?`#f59e0b`:e.color,v=t.manual?`#111`:`#fff`;return`
-        <div class="${h}" data-sl-handle="${o(t.id)}" data-sl-pending="${l?`1`:`0`}" style="left:${r.toFixed(2)}%">
+        `}).join(``),x=t.manual?`#f59e0b`:e.color,S=t.manual?`#111`:`#fff`;return`
+        <div class="${v}" data-sl-handle="${o(t.id)}" data-sl-pending="${h?`1`:`0`}" style="left:${r.toFixed(2)}%;top:${i}%">
           <div class="sl-hover-card">
             <div class="sl-hover-head">
               <b>${o(e.name)}</b>
               <span style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace">${o(Z(n))} · ${t.count}条</span>
             </div>
-            ${g}
+            ${b}
             ${(t.slots||[]).length>2?`<div class="sl-hover-sub" style="color:var(--acc);margin-top:4px">还有 ${t.slots.length-2} 条，点击聚焦</div>`:``}
           </div>
-          <div class="sl-knob" style="background:${_};color:${v}">${t.count>1?`×`+t.count:u?`✓`:`1`}</div>
-          <div class="sl-time-lbl${a?` is-shown`:``}">${o(Z(n))}</div>
+          <div class="sl-knob" style="background:${x};color:${S}">${t.count>1?`×`+t.count:g?`✓`:`1`}</div>
+          <div class="sl-time-lbl${l?` is-shown`:``}">${o(Z(n))}</div>
         </div>
       `}).join(``);return`
       <div class="sl-row">
@@ -87,7 +87,7 @@ UID `+a+`？`)){r&&(r.textContent=`已取消绑定。`);return}e=await C(`/api/a
         <div class="sl-track" data-sl-track="${o(e.key)}" data-vstart="${d}" data-vend="${f}">
           ${_}${S}
           ${v?`<div class="sl-now" style="left:${m(l).toFixed(2)}%"></div>`:``}
-          ${u}
+          ${h}
         </div>
       </div>
     `}).join(``)}function yi(e,t){if(y.queueFriendFilter!==`all`&&e.friend!==y.queueFriendFilter||y.queueStatusFilter===`pending`&&e.status!==`pending`||y.queueStatusFilter===`unpicked`&&(e.status!==`pending`||e.video)||y.queueStatusFilter===`locked`&&(e.status!==`pending`||!e.locked))return!1;let n=String(y.queueSearch||``).trim().toLowerCase();if(n){let r=(t||[]).find(t=>t.name===e.friend),i=e.friend===`auto`?`自动轮换`:`${e.friend} ${e.friendUid||``} ${r?r.userid+` `+r.shortUid:``}`,a=e.video;if(!`${i} ${a?`${a.title||``} ${a.author||``} ${a.bucket||``} ${a.awemeId||``}`:`尚未预选 自动选片`}`.toLowerCase().includes(n))return!1}return!0}function bi(e){let t=n(`#queuePoolSelect`);if(!t)return;let r=t.value,i=[...new Set([...Array.isArray(e)?e:[],`默认推荐`])];t.innerHTML=`<option value="">换片：任意分类</option>`+i.map(e=>`<option value="${o(e)}">换片：${o(e)}</option>`).join(``),r&&i.includes(r)&&(t.value=r)}function xi(e){y.queueBusy=!!e;for(let e of[`#btnQueuePrepare`,`#btnQueueSwapAll`,`#btnQueueRefresh`,`#btnSlRerollAll`,`#btnSlAddTemp`])n(e)&&(n(e).disabled=y.queueBusy)}function Q(){let e=y.queueData,t=n(`#homeQueueBadge`);if(!e){t&&(t.textContent=`-`);return}let i=e.summary||{};t&&(t.textContent=e.autoPreparing?`生成中…`:`${i.prepared||0}/${i.pendingTotal||0}`);let a=n(`#queueAutoBanner`);if(a){if(e.autoPreparing)a.hidden=!1,a.innerHTML=`<div class="vq-auto-banner-main"><span class="vq-auto-dot" aria-hidden="true"></span><span>正在后台自动生成今日待发视频，稍后将自动展示封面…</span></div>`;else if(e.autoPrepareError&&(i.prepared||0)<(i.pendingTotal||0)){let t=String(e.autoPrepareError||``),r=/session|会话|old \(max|登录/i.test(t),i=r?`纯 API 会话已过期或不可用（${t}），请先刷新会话后再自动生成待发视频`:`自动生成暂停：${t}（可点「补齐未预选」重试）`;a.hidden=!1,a.innerHTML=`
