@@ -633,6 +633,77 @@ function shouldSeedCookies(existing = [], seed = []) {
   return false;
 }
 
+/**
+ * Init script that silently blocks external/custom URL schemes (e.g. douyin://, snssdk1128://)
+ * so Chromium on Linux/macOS/Windows does not pop up a native "Open xdg-open?" dialog over
+ * the login QR code or background auto-refresh flow.
+ */
+function externalProtocolGuardScript() {
+  return `(() => {
+  const SAFE_SCHEME = /^(?:https?|about|blob|data|javascript|wss?):/i;
+  const HAS_SCHEME = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
+  const isExternal = (raw) => {
+    const val = String(raw ?? '').trim();
+    return Boolean(val) && HAS_SCHEME.test(val) && !SAFE_SCHEME.test(val);
+  };
+  try {
+    const origOpen = window.open;
+    if (typeof origOpen === 'function') {
+      window.open = function (url, ...rest) {
+        if (isExternal(url)) return null;
+        return origOpen.call(this, url, ...rest);
+      };
+    }
+  } catch (e) {}
+  try {
+    const origAnchorClick = HTMLAnchorElement.prototype.click;
+    if (typeof origAnchorClick === 'function') {
+      HTMLAnchorElement.prototype.click = function (...args) {
+        if (isExternal(this.getAttribute?.('href') || this.href)) return undefined;
+        return origAnchorClick.apply(this, args);
+      };
+    }
+  } catch (e) {}
+  try {
+    document.addEventListener('click', (e) => {
+      const a = e.target && typeof e.target.closest === 'function' ? e.target.closest('a[href]') : null;
+      if (a && isExternal(a.getAttribute('href') || a.href)) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }
+    }, true);
+  } catch (e) {}
+  try {
+    const desc = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'src');
+    if (desc && typeof desc.set === 'function') {
+      Object.defineProperty(HTMLIFrameElement.prototype, 'src', {
+        configurable: true,
+        enumerable: desc.enumerable,
+        get: desc.get,
+        set(val) {
+          if (isExternal(val)) return;
+          return desc.set.call(this, val);
+        },
+      });
+    }
+  } catch (e) {}
+  try {
+    const origSetAttr = Element.prototype.setAttribute;
+    if (typeof origSetAttr === 'function') {
+      Element.prototype.setAttribute = function (name, value) {
+        const attr = String(name || '').toLowerCase();
+        const tag = String(this.tagName || '').toUpperCase();
+        if (((attr === 'src' && (tag === 'IFRAME' || tag === 'FRAME' || tag === 'EMBED'))
+          || (attr === 'data' && tag === 'OBJECT')) && isExternal(value)) {
+          return undefined;
+        }
+        return origSetAttr.call(this, name, value);
+      };
+    }
+  } catch (e) {}
+})();`;
+}
+
 if (require.main === module) {
   for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, closeBrowser);
   if (process.send) process.once('disconnect', closeBrowser);
@@ -658,6 +729,9 @@ if (require.main === module) {
   launching = chromium.launchPersistentContext(PROFILE, launch);
   ctx = await launching;
   if (closing) return;
+  try {
+    await ctx.addInitScript({ content: externalProtocolGuardScript() });
+  } catch (e) {}
   if (DEVICE) {
     try {
       await ctx.addInitScript({ content: deviceProfile.initScript(DEVICE) });
@@ -719,4 +793,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { shouldAbortSendUrl, SEND_ABORT_RE, openSharePanel, clickShareTarget, cleanStaleProfileLocks, shouldSeedCookies, resolveWindowPosition };
+module.exports = { shouldAbortSendUrl, SEND_ABORT_RE, openSharePanel, clickShareTarget, cleanStaleProfileLocks, shouldSeedCookies, resolveWindowPosition, externalProtocolGuardScript };

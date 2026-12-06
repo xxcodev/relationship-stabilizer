@@ -507,3 +507,66 @@ test('per-friend swimlane scheduling gives every enabled friend the full configu
   assert.ok(afterCustomDisable.points.every((p) => p.friend === 'Hime'));
   assert.equal(burst.counts(afterCustomDisable).total, 5);
 });
+
+test('weekend refreshPendingPlan and reconcileState respect daily quota, avoid snowballing, self-heal duplicates, and keep multi-friend lanes stable', () => {
+  const SUNDAY = '2026-12-06';
+  const sunAt = (hm) => burst.startAt(SUNDAY, hm);
+  const friends1 = [{ name: 'Hime', userid: '7640' }];
+  const plan = burst.normalizeConfig({
+    points: [
+      { mode: 'random', from: '08:00', to: '10:00', count: 3, spread: true },
+      { mode: 'random', from: '12:00', to: '14:00', count: 8, spread: true },
+      { mode: 'random', from: '19:00', to: '23:00', count: 9, spread: true },
+    ],
+    weekendRandom: true,
+  });
+
+  // Start Sunday with 20 total (4 clusters of 5), mark first done and second running (2/5 sent).
+  const initial = burst.freshState({ day: SUNDAY, burst: plan, nowMs: sunAt('09:00'), random: seeded(11), friends: friends1 });
+  assert.equal(burst.counts(initial).total, 20);
+  initial.points[0] = { ...initial.points[0], status: 'done', sent: initial.points[0].count, nextAt: null };
+  initial.points[1] = { ...initial.points[1], status: 'running', sent: 2, lastAt: sunAt('11:35') };
+  burst.settleState(initial);
+
+  // User saves an edited schedule (12:00 -> 11:40) mid-day: total must stay 20, not stack 10 + 20 = 30.
+  const editedPlan = burst.normalizeConfig({
+    points: [
+      { mode: 'random', from: '08:00', to: '10:00', count: 3, spread: true },
+      { mode: 'random', from: '11:40', to: '14:00', count: 8, spread: true },
+      { mode: 'random', from: '19:00', to: '23:00', count: 9, spread: true },
+    ],
+    weekendRandom: true,
+  });
+  const refreshed = burst.refreshPendingPlan(initial, { day: SUNDAY, burst: editedPlan, nowMs: sunAt('11:40'), random: seeded(22), friends: friends1 });
+  assert.equal(burst.counts(refreshed).total, 20);
+  assert.equal(refreshed.points.filter((p) => p.status === 'done' || p.status === 'running').length, 2);
+
+  // Repeated reconcileState calls must remain completely stable (no re-roll / no snowballing).
+  const tick1 = burst.reconcileState(refreshed, { day: SUNDAY, burst: editedPlan, nowMs: sunAt('11:41'), random: seeded(33), friends: friends1 });
+  assert.deepEqual(tick1.points, refreshed.points);
+  assert.equal(tick1.updatedAt, refreshed.updatedAt);
+
+  // A previously snowballed 45-item state (done + running + excess pending clusters) self-heals back to 20.
+  const corrupted = {
+    ...refreshed,
+    points: [
+      ...refreshed.points,
+      ...burst.freshState({ day: SUNDAY, burst: editedPlan, nowMs: sunAt('11:42'), random: seeded(44), friends: friends1 }).points.map((p, i) => ({
+        ...p, id: `dup_${i}`,
+      })),
+    ],
+  };
+  assert.ok(burst.counts(corrupted).total > 20);
+  const healed = burst.reconcileState(corrupted, { day: SUNDAY, burst: editedPlan, nowMs: sunAt('11:43'), random: seeded(55), friends: friends1 });
+  assert.equal(burst.counts(healed).total, 20);
+  const afterHeal = burst.reconcileState(healed, { day: SUNDAY, burst: editedPlan, nowMs: sunAt('11:44'), random: seeded(66), friends: friends1 });
+  assert.deepEqual(afterHeal.points, healed.points);
+
+  // Multi-friend weekend reconcileState must NOT multiply clusters by laneCount.
+  const friends2 = [{ name: 'Hime', userid: '7640' }, { name: '拍拍', userid: '8821' }];
+  const twoLane = burst.freshState({ day: SUNDAY, burst: plan, nowMs: sunAt('09:00'), random: seeded(77), friends: friends2 });
+  assert.equal(burst.counts(twoLane).total, 40);
+  const twoLaneTick = burst.reconcileState(twoLane, { day: SUNDAY, burst: plan, nowMs: sunAt('09:10'), random: seeded(88), friends: friends2 });
+  assert.equal(burst.counts(twoLaneTick).total, 40);
+  assert.deepEqual(twoLaneTick.points, twoLane.points);
+});

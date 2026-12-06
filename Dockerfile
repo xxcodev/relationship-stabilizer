@@ -85,7 +85,13 @@ COPY schema ./schema
 COPY app/viewer.html ./app/viewer.html
 # Checkouts on some NAS hosts carry restrictive (0700) file modes; relax read
 # access on copied app files only (without touching cached node_modules).
-RUN chmod -R a+rX /app/src /app/schema /app/app /app/package.json /app/package-lock.json /app/LICENSE /app/README.md
+# Also install a Chromium managed policy blocking custom external URL schemes (e.g. douyin://)
+# so Linux Chromium never pops up a native "Open xdg-open?" dialog over login or auto-refresh.
+RUN chmod -R a+rX /app/src /app/schema /app/app /app/package.json /app/package-lock.json /app/LICENSE /app/README.md \
+    && for dir in /etc/opt/chrome/policies/managed /etc/chromium/policies/managed /etc/chromium-browser/policies/managed; do \
+        mkdir -p "$dir" \
+        && printf '%s\n' '{"URLBlocklist":["*"],"URLAllowlist":["http://*","https://*","ws://*","wss://*","about:*","about://*","blob:*","blob://*","data:*","javascript:*","chrome://*","chrome-extension://*","chrome-error://*","chrome-untrusted://*","devtools://*","filesystem:*","file://*"]}' > "$dir/block-external-protocols.json"; \
+    done
 
 USER node
 EXPOSE 9400

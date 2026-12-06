@@ -1291,6 +1291,8 @@ async function loadHome() {
       state.queueFriendFilter = 'all';
       state.queueFocusedPointId = null;
       state.config = null;
+      state.homeScheduleDirty = false;
+      state.homeScheduleHydratedAccount = null;
     }
     renderHome();
     loadHomeEvents();
@@ -3735,6 +3737,7 @@ function applyConfigPreset(key) {
   $('#c_pdelay').value = p.poolDelayMs;
   syncFloorSwitchFromSelect();
   updateScheduleHint();
+  state.homeScheduleDirty = true;
   setConfigDirty(true);
   toast('已填充「' + p.label + '」预设，点击「保存设置」生效', 'ok');
 }
@@ -3778,16 +3781,28 @@ function hydrateScheduleFields(cfg) {
   setEnabledState(cfg.enabled !== false);
   syncFloorSwitchFromSelect();
   updateScheduleHint();
+  state.homeScheduleDirty = false;
+  state.homeScheduleHydratedAccount = cfg.account || (state.data && state.data.account) || null;
+}
+function isEditingHomeSchedule() {
+  if (state.homeScheduleDirty) return true;
+  const sec = $('#sec-plan');
+  const active = document.activeElement;
+  return Boolean(sec && active && sec.contains(active) && /^(INPUT|SELECT|TEXTAREA)$/.test(active.tagName));
 }
 async function loadHomeScheduleConfig({ force = false } = {}) {
   if (!hasAccounts()) return;
+  if (!force && isEditingHomeSchedule()) return;
   if (!force && state.config && state.data && state.config.account === state.data.account) {
-    hydrateScheduleFields(state.config);
+    if (state.homeScheduleHydratedAccount !== state.config.account || !$$('#schedulePoints .schedrow').length) {
+      hydrateScheduleFields(state.config);
+    }
     return;
   }
   try {
     const cfg = await getJSON('/api/config');
     state.config = cfg;
+    if (!force && isEditingHomeSchedule()) return;
     hydrateScheduleFields(cfg);
   } catch (e) {}
 }
@@ -6528,17 +6543,30 @@ async function loadTodayPlan() {
 
 function bindConfigActions() {
   const markDirty = () => { if (state.cfgLoaded) setConfigDirty(true); };
+  const markScheduleDirty = () => { state.homeScheduleDirty = true; markDirty(); };
+  if ($('#sec-plan')) {
+    $('#sec-plan').addEventListener('input', (e) => {
+      if (e.target && e.target.closest('.sched-today-strip')) return;
+      state.homeScheduleDirty = true;
+    });
+    $('#sec-plan').addEventListener('change', (e) => {
+      if (e.target && e.target.closest('.sched-today-strip')) return;
+      state.homeScheduleDirty = true;
+    });
+  }
   $('#schedulePoints').addEventListener('input', (e) => {
     if (e.target.closest('.sched-today-strip')) return;
     const row = e.target.closest('.schedrow');
     if (row) syncScheduleRow(row);
     updateScheduleHint();
+    markScheduleDirty();
   });
   $('#schedulePoints').addEventListener('change', (e) => {
     if (e.target.closest('.sched-today-strip')) return;
     const row = e.target.closest('.schedrow');
     if (row && e.target.matches('[data-sk="mode"]')) syncScheduleRow(row);
     updateScheduleHint();
+    markScheduleDirty();
   });
   $('#schedulePoints').addEventListener('click', (e) => {
     const row = e.target.closest('.schedrow');
@@ -6551,7 +6579,7 @@ function bindConfigActions() {
         sel.value = mode;
         syncScheduleRow(row);
         updateScheduleHint();
-        markDirty();
+        markScheduleDirty();
       }
       return;
     }
@@ -6564,7 +6592,7 @@ function bindConfigActions() {
         if (next !== cur) {
           inp.value = String(next);
           updateScheduleHint();
-          markDirty();
+          markScheduleDirty();
         }
       }
       return;
@@ -6574,14 +6602,14 @@ function bindConfigActions() {
       if ($$('.schedrow').length <= 1) { toast('至少保留一个触发点', 'bad'); return; }
       row.remove();
       updateScheduleHint();
-      markDirty();
+      markScheduleDirty();
     }
   });
   if ($('#scheduleAdd')) {
     $('#scheduleAdd').onclick = () => {
       $('#schedulePoints').insertAdjacentHTML('beforeend', scheduleRow({ mode: 'fixed', time: nextScheduleTime(), count: 3 }, $$('.schedrow').length));
       updateScheduleHint();
-      markDirty();
+      markScheduleDirty();
     };
   }
   if ($('#scheduleAddRandom')) {
@@ -6589,7 +6617,7 @@ function bindConfigActions() {
       const r = nextScheduleRange();
       $('#schedulePoints').insertAdjacentHTML('beforeend', scheduleRow({ mode: 'random', from: r.from, to: r.to, count: 2 }, $$('.schedrow').length));
       updateScheduleHint();
-      markDirty();
+      markScheduleDirty();
     };
   }
   if ($('#rhythmPresets')) {
@@ -6601,7 +6629,7 @@ function bindConfigActions() {
         $('#c_min_sec').value = String(minS);
         $('#c_max_sec').value = String(maxS);
         updateScheduleHint();
-        markDirty();
+        markScheduleDirty();
       }
     });
   }
@@ -6611,7 +6639,7 @@ function bindConfigActions() {
       if ($('#c_floor')) $('#c_floor').value = next ? 'true' : 'false';
       syncFloorSwitchFromSelect();
       updateScheduleHint();
-      markDirty();
+      markScheduleDirty();
     };
     $('#c_floor_switch').onclick = flipFloor;
     $('#c_floor_switch').onkeydown = (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); flipFloor(); } };
@@ -6893,11 +6921,11 @@ function bindConfigActions() {
     if (sw) sw.addEventListener('click', markDirty);
   });
   $('#c_natural_text_switch').onclick = () => { setNaturalTextSwitch(!$('#c_natural_text_switch').classList.contains('on')); markDirty(); };
-  $('#c_daily_read_switch').onclick = () => { setDailyReadSwitch(!$('#c_daily_read_switch').classList.contains('on')); markDirty(); };
+  $('#c_daily_read_switch').onclick = () => { setDailyReadSwitch(!$('#c_daily_read_switch').classList.contains('on')); markScheduleDirty(); };
   $('#c_weekend_switch').onclick = () => {
     setWeekendSwitch(!$('#c_weekend_switch').classList.contains('on'));
     updateScheduleHint();
-    markDirty();
+    markScheduleDirty();
   };
   const setSaveMsgs = (text) => { $$('.js-save-msg').forEach((el) => { el.textContent = text; }); };
   const saveConfig = async () => {
@@ -8281,6 +8309,7 @@ function bindHomeVideoQueue() {
       const b = e.target.closest('[data-random-mode]');
       if (!b) return;
       setRandomModeUI(b.dataset.randomMode);
+      state.homeScheduleDirty = true;
     });
   }
   $$('[data-sched-preset]').forEach((b) => {

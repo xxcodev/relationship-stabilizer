@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { chromium } = require('playwright-core');
 const { EXTRACT, OPEN_STEP, parse } = require('../src/picker');
-const { openSharePanel, clickShareTarget } = require('../src/browser-server');
+const { openSharePanel, clickShareTarget, externalProtocolGuardScript } = require('../src/browser-server');
 
 const FIXTURE = `<!doctype html><html><body style="margin:0;font:14px sans-serif">
   <div style="display:flex;gap:20px;padding:20px">
@@ -165,5 +165,58 @@ test('openSharePanel waits for slow hover popovers without mis-clicking and re-t
     assert.equal(await sharePage.evaluate(() => window.__clicked), false, 'slow hover popover must not be closed by a premature click');
   } finally {
     await sharePage.close();
+  }
+});
+
+test('externalProtocolGuardScript blocks custom URL schemes without breaking normal web URLs', async () => {
+  const guardPage = await browser.newPage({ viewport: { width: 800, height: 600 } });
+  try {
+    await guardPage.addInitScript({ content: externalProtocolGuardScript() });
+    await guardPage.goto(base);
+    const result = await guardPage.evaluate(() => {
+      const openedCustom = window.open('douyin://open?id=1');
+      const iframe = document.createElement('iframe');
+      iframe.src = 'snssdk1128://aweme/detail/1';
+      const srcAfterProp = iframe.getAttribute('src');
+      iframe.setAttribute('src', 'bytedance://launch');
+      const srcAfterAttr = iframe.getAttribute('src');
+      iframe.src = 'about:blank';
+      const srcAfterSafe = iframe.getAttribute('src');
+
+      const customLink = document.createElement('a');
+      customLink.href = 'douyin://video/123';
+      document.body.appendChild(customLink);
+      customLink.click();
+
+      const fakeClickEvent = new MouseEvent('click', { bubbles: true, cancelable: true });
+      customLink.dispatchEvent(fakeClickEvent);
+
+      let safeLinkHandled = false;
+      const safeLink = document.createElement('a');
+      safeLink.href = '#ok';
+      safeLink.addEventListener('click', (e) => {
+        e.preventDefault();
+        safeLinkHandled = true;
+      });
+      document.body.appendChild(safeLink);
+      safeLink.click();
+
+      return {
+        openedCustom,
+        srcAfterProp,
+        srcAfterAttr,
+        srcAfterSafe,
+        dispatchedCancelled: fakeClickEvent.defaultPrevented,
+        safeLinkHandled,
+      };
+    });
+    assert.equal(result.openedCustom, null);
+    assert.equal(result.srcAfterProp, null);
+    assert.equal(result.srcAfterAttr, null);
+    assert.equal(result.srcAfterSafe, 'about:blank');
+    assert.equal(result.dispatchedCancelled, true);
+    assert.equal(result.safeLinkHandled, true);
+  } finally {
+    await guardPage.close();
   }
 });

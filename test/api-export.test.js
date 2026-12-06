@@ -219,3 +219,16 @@ test('Docker Xvfb screen and window position accommodate all device profiles wit
   assert.equal(resolveWindowPosition({ dockerDisplay: false, loginWorkspace: true, visiblePos: '80,80' }), '80,80');
   assert.equal(resolveWindowPosition({ dockerDisplay: false, loginWorkspace: false, hiddenPos: '-20000,-20000' }), '-20000,-20000');
 });
+
+test('Dockerfile installs valid Chromium managed policy blocking external protocols while allowing web schemes', () => {
+  const dockerfile = fs.readFileSync(path.join(__dirname, '..', 'Dockerfile'), 'utf8');
+  assert.match(dockerfile, /\/etc\/opt\/chrome\/policies\/managed/);
+  assert.match(dockerfile, /\/etc\/chromium\/policies\/managed/);
+  const match = /printf '%s\\n' '(\{[^']+\})' > "\$dir\/block-external-protocols\.json"/.exec(dockerfile);
+  assert.ok(match, 'Dockerfile should write block-external-protocols.json');
+  const policy = JSON.parse(match[1]);
+  assert.deepEqual(policy.URLBlocklist, ['*']);
+  for (const required of ['http://*', 'https://*', 'ws://*', 'wss://*', 'about:*', 'blob:*', 'data:*', 'javascript:*', 'chrome://*']) {
+    assert.ok(policy.URLAllowlist.includes(required), `URLAllowlist must include ${required}`);
+  }
+});

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.32.40 — 2026-12-06
+
+- **阻止 Chromium 弹出系统级 `Open xdg-open?` 外部协议对话框遮挡登录与自动刷新**（`Dockerfile`、`src/browser-server.js`、`test/picker.test.js`、`test/api-export.test.js`）：
+  - 在 Docker 镜像中安装 Chromium 托管策略（`block-external-protocols.json`），通过 `URLBlocklist` + `URLAllowlist` 从浏览器底层拦截自定义外部协议（如 `douyin://`、`snssdk1128://`）同时保留所有标准 Web/WebSocket/内部协议。
+  - 在 `src/browser-server.js` 注入 `externalProtocolGuardScript()`，跨平台静默拦截非标准协议的 `window.open`、`<a>` 点击与 `iframe.src`/`setAttribute`。
+- **修复首页编辑排班 15 秒后被轮询重置回旧值**（`web/src/legacy-runtime.js`、`src/public/`）：
+  - 为首页排班卡片（`#sec-plan`）增加独立的 `homeScheduleDirty` 与输入框焦点保护，避免 `loadHome()` 后台 15 秒轮询无条件重写表单 DOM 覆盖未保存修改。
+- **修复周末随机集中时段泳道配额叠加滚雪球与多好友倍增**（`src/burst.js`、`test/burst.test.js`）：
+  - `refreshPendingPlan` 在周末模式下按每条泳道剩余配额生成新批次，不再在已执行/进行中批次之上重复叠加整日配额。
+  - `reconcileState` 为周末模式新增独立收敛逻辑：配置未变时直接保留现有泳道批次（不再因总数波动重随或按多好友倍增），并对已有超额 `pending` 重复批次自动自愈收敛回每日配额。
+
 ## 0.32.39 — 2026-12-06
 
 - **修复 Docker 自动刷新会话时无法打开抖音分享面板的问题**（`src/docker.js`、`src/browser-server.js`、`src/api-export.js`、`test/api-export.test.js`、`test/picker.test.js`）：
