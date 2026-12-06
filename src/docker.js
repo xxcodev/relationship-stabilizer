@@ -9,6 +9,8 @@ const env = require('./env');
 const { Host } = require('./host');
 const { loadCredentials } = require('./docker-web');
 
+const XVFB_SCREEN = '1920x1080x24';
+
 function displayReady(socketPath) {
   return new Promise((resolve) => {
     const socket = net.connect(socketPath);
@@ -66,7 +68,7 @@ async function main() {
 
   for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => void stop(0));
   try {
-    start('Xvfb', [display, '-screen', '0', '1440x1000x24', '-nolisten', 'tcp']);
+    start('Xvfb', [display, '-screen', '0', XVFB_SCREEN, '-nolisten', 'tcp']);
     const deadline = Date.now() + 8000;
     while (!(await displayReady(displaySocket))) {
       if (shutdown) return;
@@ -91,7 +93,11 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  console.error(error.message);
-  process.exitCode = 1;
-});
+if (require.main === module) {
+  main().catch((error) => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });
+}
+
+module.exports = { XVFB_SCREEN };

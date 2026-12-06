@@ -17,11 +17,28 @@ const argOf = (name, fallback) => {
 };
 const PROFILE = argOf('--profile', 'profile-b');
 const PORT = Number(argOf('--port', '9334'));
+function resolveWindowPosition({
+  argvPos = null,
+  loginWorkspace = false,
+  dockerDisplay = false,
+  visiblePos = env.browser.visiblePosition,
+  hiddenPos = env.browser.windowPosition,
+  explicitVisiblePos = process.env.BROWSER_VISIBLE_POS,
+} = {}) {
+  if (argvPos) return argvPos;
+  if (dockerDisplay) return explicitVisiblePos ? visiblePos : '0,0';
+  return loginWorkspace ? visiblePos : hiddenPos;
+}
+
 const LOGIN_WORKSPACE = process.argv.includes('--login-workspace');
-// Docker runs inside an invisible Xvfb display; keep the window on-screen and unminimized
-// so X11/fluxbox does not suspend paint/hover events during background session refreshes.
+// Docker runs inside an invisible Xvfb display; keep the window on-screen at 0,0 and unminimized
+// so wide device-profile viewports (e.g. 1536x864) stay inside Xvfb and receive paint/hover events.
 const DOCKER_DISPLAY = process.env.DF_DOCKER === '1';
-const POS = argOf('--pos', (LOGIN_WORKSPACE || DOCKER_DISPLAY) ? env.browser.visiblePosition : env.browser.windowPosition);
+const POS = resolveWindowPosition({
+  argvPos: argOf('--pos', null),
+  loginWorkspace: LOGIN_WORKSPACE,
+  dockerDisplay: DOCKER_DISPLAY,
+});
 const fs = require('fs');
 const TAG = path.basename(PROFILE);
 const SHOT_DIR = path.resolve(env.ROOT, process.env.SHOTS_DIR || path.join('data', 'shots'));
@@ -242,10 +259,15 @@ true;
 
 const visibleFriendButtons = (p) => p.locator('[data-userid]:visible');
 
-async function openSharePanel(p) {
+async function openSharePanel(p, diag = null) {
   const heading = p.getByText(/^(分享给朋友|分享给好友|站内分享|私信给朋友)$/).filter({ visible: true }).first();
   const panel = p.getByText(/^(分享给朋友|分享给好友|站内分享|私信给朋友|复制链接)$/).filter({ visible: true }).first();
-  if (!(await panel.isVisible())) {
+  const friendBtn = visibleFriendButtons(p).first();
+  const waitAnyOpen = (timeout) => Promise.any([
+    panel.waitFor({ state: 'visible', timeout }).then(() => true),
+    friendBtn.waitFor({ state: 'visible', timeout }).then(() => true),
+  ]).catch(() => false);
+  if (!(await panel.isVisible()) && !(await friendBtn.isVisible())) {
     const buttons = p.locator('[data-e2e="video-player-share"]:visible');
     const count = await buttons.count();
     if (!count) return false;
@@ -256,13 +278,46 @@ async function openSharePanel(p) {
       return centerX >= 0 && centerX < window.innerWidth && centerY >= 0 && centerY < window.innerHeight;
     }));
     const trigger = buttons.nth(Math.max(0, inViewport));
-    await trigger.hover({ timeout: 2500 }).catch(() => {});
-    const openedOnHover = await panel.waitFor({ state: 'visible', timeout: 1000 }).then(() => true, () => false);
-    if (!openedOnHover) await trigger.click({ timeout: 2500 }).catch(() => {});
+    const box = await trigger.boundingBox().catch(() => null);
+    if (diag) {
+      diag.shareBox = box
+        ? { x: Math.round(box.x), y: Math.round(box.y), w: Math.round(box.width), h: Math.round(box.height) }
+        : null;
+    }
+    // Reset pointer away from the button first so a retry on the same video fires a fresh mouseenter.
+    if (p.mouse && typeof p.mouse.move === 'function') {
+      const parkX = box && box.x < 100 ? Math.round(box.x + box.width + 60) : 10;
+      const parkY = box && box.y < 100 ? Math.round(box.y + box.height + 60) : 10;
+      await p.mouse.move(parkX, parkY).catch(() => {});
+    }
+    let hoverError = '';
+    await trigger.hover({ timeout: 3000 }).catch((e) => {
+      hoverError = e?.message?.split('\n')[0] || 'hover failed';
+    });
+    let openedOnHover = await waitAnyOpen(2500);
+    // Fallback to raw coordinate movement when actionability/hover is blocked or slow under Xvfb.
+    if (!openedOnHover && box && p.mouse && typeof p.mouse.move === 'function') {
+      const cx = Math.round(box.x + box.width / 2);
+      const cy = Math.round(box.y + box.height / 2);
+      await p.mouse.move(Math.max(0, cx - 80), cy, { steps: 4 }).catch(() => {});
+      await p.mouse.move(cx, cy, { steps: 8 }).catch(() => {});
+      openedOnHover = await waitAnyOpen(2000);
+    }
+    let clickError = '';
+    if (!openedOnHover) {
+      await trigger.click({ timeout: 3000 }).catch((e) => {
+        clickError = e?.message?.split('\n')[0] || 'click failed';
+      });
+    }
+    if (diag) {
+      diag.openedOnHover = openedOnHover;
+      if (hoverError) diag.hoverError = hoverError;
+      if (clickError) diag.clickError = clickError;
+    }
   }
   return Promise.any([
     heading.waitFor({ state: 'visible', timeout: 7000 }).then(() => true),
-    visibleFriendButtons(p).first().waitFor({ state: 'visible', timeout: 7000 }).then(() => true),
+    friendBtn.waitFor({ state: 'visible', timeout: 7000 }).then(() => true),
   ]).catch(() => false);
 }
 
@@ -350,6 +405,16 @@ const server = http.createServer(async (req, res) => {
       await p.mouse.move(x, y, { steps: 12 });
       return res.end(JSON.stringify({ ok: true }));
     }
+    if (u.pathname === '/wheel' && req.method === 'POST') {
+      const { x, y, deltaX = 0, deltaY = 600 } = JSON.parse(await readBody(req));
+      const p = await cur();
+      const vp = p.viewportSize() || VIEW;
+      const mx = Number.isFinite(Number(x)) ? Number(x) : Math.round(vp.width / 2);
+      const my = Number.isFinite(Number(y)) ? Number(y) : Math.round(vp.height / 2);
+      await p.mouse.move(mx, my).catch(() => {});
+      await p.mouse.wheel(Number(deltaX) || 0, Number(deltaY) || 600);
+      return res.end(JSON.stringify({ ok: true, x: mx, y: my, deltaY: Number(deltaY) || 600 }));
+    }
     if (u.pathname === '/press' && req.method === 'POST') {
       const { key } = JSON.parse(await readBody(req));
       const p = await cur();
@@ -371,13 +436,15 @@ const server = http.createServer(async (req, res) => {
         }
       }
       const shareButtonCount = await p.locator('[data-e2e="video-player-share"]:visible').count().catch(() => 0);
-      const open = await openSharePanel(p);
+      const diag = { viewport: p.viewportSize() || VIEW };
+      const open = await openSharePanel(p, diag);
       if (!open) {
         const file = path.join(SHOT_DIR, `sharefail-${TAG}-${Date.now()}.png`);
         await p.screenshot({ path: file }).catch(() => {});
         const title = await p.title().catch(() => '');
         return res.end(JSON.stringify({
           ok: false, error: 'share panel did not open', shot: file, url: p.url(), title, shareButtonCount,
+          ...diag,
         }));
       }
       await visibleFriendButtons(p).first().waitFor({ state: 'visible', timeout: 4000 }).catch(() => {});
@@ -652,4 +719,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { shouldAbortSendUrl, SEND_ABORT_RE, openSharePanel, clickShareTarget, cleanStaleProfileLocks, shouldSeedCookies };
+module.exports = { shouldAbortSendUrl, SEND_ABORT_RE, openSharePanel, clickShareTarget, cleanStaleProfileLocks, shouldSeedCookies, resolveWindowPosition };

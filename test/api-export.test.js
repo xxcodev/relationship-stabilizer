@@ -138,11 +138,13 @@ test('driveShare dismisses overlays, advances past non-shareable items, and pres
   const setTimer = globalThis.setTimeout;
   t.mock.method(globalThis, 'setTimeout', (fn, delay, ...args) => setTimer(fn, Math.min(delay, 5), ...args));
   const keys = [];
+  const wheels = [];
   let openAttempts = 0;
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     const { pathname } = new URL(url);
     const input = options?.body ? JSON.parse(options.body) : {};
     if (pathname === '/press') keys.push(input.key);
+    if (pathname === '/wheel') wheels.push(input.deltaY);
     if (pathname === '/openshare') {
       openAttempts += 1;
       if (openAttempts === 1) {
@@ -155,6 +157,7 @@ test('driveShare dismisses overlays, advances past non-shareable items, and pres
   const ok = await driveShare({ port: 4000, keyword: '', logger() {} });
   assert.equal(ok.sent.ok, true);
   assert.equal(openAttempts, 2);
+  assert.deepEqual(wheels, [600]);
   assert.deepEqual(keys, ['Escape', 'ArrowDown']);
 
   t.mock.method(globalThis, 'fetch', async (url) => {
@@ -165,6 +168,9 @@ test('driveShare dismisses overlays, advances past non-shareable items, and pres
           ok: false, error: 'share panel did not open',
           url: 'https://www.douyin.com/jingxuan', title: '抖音精选',
           shot: '/data/shots/sharefail-demo.png', shareButtonCount: 0,
+          viewport: { width: 1536, height: 864 },
+          shareBox: { x: 1410, y: 620, w: 40, h: 40 },
+          hoverError: 'hover timed out',
         }),
       };
     }
@@ -176,5 +182,40 @@ test('driveShare dismisses overlays, advances past non-shareable items, and pres
       && err.detail?.url === 'https://www.douyin.com/jingxuan'
       && err.detail?.shot === 'sharefail-demo.png'
       && err.detail?.shareButtonCount === 0
+      && err.detail?.viewport?.width === 1536
+      && err.detail?.shareBox?.x === 1410
+      && err.detail?.hoverError === 'hover timed out'
   );
+});
+
+test('Docker Xvfb screen and window position accommodate all device profiles without clipping', () => {
+  const { XVFB_SCREEN } = require('../src/docker');
+  const { resolveWindowPosition } = require('../src/browser-server');
+  const deviceProfile = require('../src/device-profile');
+
+  const m = /^(\d+)x(\d+)x(\d+)$/.exec(XVFB_SCREEN);
+  assert.ok(m, `unexpected XVFB_SCREEN format: ${XVFB_SCREEN}`);
+  const screenW = Number(m[1]);
+  const screenH = Number(m[2]);
+
+  const prevProfile = process.env.DF_DEVICE_PROFILE;
+  try {
+    for (const personaName of ['windows', 'mac']) {
+      process.env.DF_DEVICE_PROFILE = personaName;
+      const persona = deviceProfile.profile({ major: 135 });
+      assert.ok(
+        screenW >= persona.screen.width && screenH >= persona.screen.height,
+        `Xvfb ${XVFB_SCREEN} must fit ${personaName} screen ${persona.screen.width}x${persona.screen.height}`
+      );
+    }
+  } finally {
+    if (prevProfile === undefined) delete process.env.DF_DEVICE_PROFILE;
+    else process.env.DF_DEVICE_PROFILE = prevProfile;
+  }
+
+  assert.equal(resolveWindowPosition({ dockerDisplay: true, explicitVisiblePos: '' }), '0,0');
+  assert.equal(resolveWindowPosition({ dockerDisplay: true, visiblePos: '40,40', explicitVisiblePos: '40,40' }), '40,40');
+  assert.equal(resolveWindowPosition({ dockerDisplay: true, argvPos: '12,34' }), '12,34');
+  assert.equal(resolveWindowPosition({ dockerDisplay: false, loginWorkspace: true, visiblePos: '80,80' }), '80,80');
+  assert.equal(resolveWindowPosition({ dockerDisplay: false, loginWorkspace: false, hiddenPos: '-20000,-20000' }), '-20000,-20000');
 });

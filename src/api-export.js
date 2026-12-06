@@ -229,11 +229,14 @@ async function driveShare({ port, friend, keyword, logger, verifyIdentity }) {
       }
       if (!recovered) {
         log(logger, `第 ${i} 次未打开分享面板，切换到下一条视频重试…`);
+        // Use mouse wheel over the player center first so feed slides advance even when keyboard focus is on the sidebar.
+        await postJson(base, '/wheel', { deltaY: 600 }).catch(() => ({}));
+        await sleep(500);
         await postJson(base, '/press', { key: 'ArrowDown' }).catch(() => ({}));
         await sleep(2000);
       }
     }
-    share = await postJson(base, '/openshare', {}, 24000);
+    share = await postJson(base, '/openshare', {}, 30000);
     if (share?.ok) break;
   }
   if (!share?.ok) {
@@ -243,6 +246,10 @@ async function driveShare({ port, friend, keyword, logger, verifyIdentity }) {
       title: share?.title || '',
       shot: share?.shot ? path.basename(share.shot) : '',
       shareButtonCount: share?.shareButtonCount ?? null,
+      ...(share?.viewport ? { viewport: share.viewport } : {}),
+      ...(share?.shareBox ? { shareBox: share.shareBox } : {}),
+      ...(share?.hoverError ? { hoverError: share.hoverError } : {}),
+      ...(share?.clickError ? { clickError: share.clickError } : {}),
     };
     throw err;
   }

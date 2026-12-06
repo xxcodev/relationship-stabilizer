@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.32.39 — 2026-12-06
+
+- **修复 Docker 自动刷新会话时无法打开抖音分享面板的问题**（`src/docker.js`、`src/browser-server.js`、`src/api-export.js`、`test/api-export.test.js`、`test/picker.test.js`）：
+  - 将 Docker Xvfb 虚拟屏幕扩大至 `1920x1080x24`，并在 Docker 模式下默认以 `0,0` 坐标启动浏览器窗口，避免 `DF_DEVICE_PROFILE=windows`（`1536x864`）等宽视口下推荐页右侧分享按钮超出 X11 屏幕边界导致悬停交互失效。
+  - 加固 `openSharePanel`：悬停前先将指针移离按钮以保证重试重新触发 `mouseenter`、将悬停等待延长至 `2500ms` 避免慢渲染时补发 `click` 误关面板、补充基于按钮坐标的平滑移动兜底，并在失败详情中记录 `viewport`、`shareBox`、`hoverError`、`clickError`。
+  - 新增 `POST /wheel` 接口并在 `driveShare` 重试切视频时先发送播放器滚轮再按 `ArrowDown`，避免焦点停在侧边栏时卡在同一条视频。
+
 ## 0.32.38 — 2026-12-03
 
 - **修复 `src/host.js` 导出 `ping` 缺失导致 Docker 容器启动崩溃**（`src/host.js`、`test/https.test.js`）：

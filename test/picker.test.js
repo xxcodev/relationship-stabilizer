@@ -128,3 +128,42 @@ test('export waits for the share panel to load and captures the delayed send req
     await sharePage.close();
   }
 });
+
+test('openSharePanel waits for slow hover popovers without mis-clicking and re-triggers mouseenter on retry', async () => {
+  const sharePage = await browser.newPage({ viewport: { width: 1000, height: 700 } });
+  try {
+    await sharePage.goto(base);
+    await sharePage.setContent(`
+      <button data-e2e="video-player-share" id="trigger" style="position:fixed;right:24px;top:300px;width:48px;height:48px">分享</button>
+      <div id="panel" hidden>
+        <div>分享给朋友</div>
+        <button data-userid="456" id="friend">测试好友</button>
+      </div>
+      <script>
+        window.__armed = false;
+        window.__clicked = false;
+        trigger.addEventListener('mouseenter', () => {
+          if (!window.__armed) return;
+          // Simulate slow NAS rendering (>1s) after hover; a premature click would close it.
+          setTimeout(() => { panel.hidden = false; }, 1400);
+        });
+        trigger.addEventListener('click', () => {
+          window.__clicked = true;
+          panel.hidden = true;
+        });
+      </script>
+    `);
+    // Place the cursor directly on the share button beforehand (simulating a previous failed attempt).
+    const box = await sharePage.locator('#trigger').boundingBox();
+    await sharePage.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await sharePage.evaluate(() => { window.__armed = true; });
+
+    const diag = {};
+    assert.equal(await openSharePanel(sharePage, diag), true);
+    assert.equal(diag.openedOnHover, true);
+    assert.ok(diag.shareBox && diag.shareBox.x > 900);
+    assert.equal(await sharePage.evaluate(() => window.__clicked), false, 'slow hover popover must not be closed by a premature click');
+  } finally {
+    await sharePage.close();
+  }
+});
