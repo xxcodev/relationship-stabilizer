@@ -297,6 +297,7 @@ async function main() {
     case 'api:friends': {
       dbReady();
       const apiSession = require('./api-session');
+      const apiSender = require('./api-sender');
       const acc = require('./repos').getAccount();
       const session = acc ? apiSession.load(acc.label) : null;
       if (!session) throw new Error('no api session');
@@ -306,7 +307,7 @@ async function main() {
         defaultFriend: session.friend,
         accountFriends: require('./repos').listEnabledFriendNames(acc.id),
         capturedFriends: (session.friends || []).map((f) => f.name),
-        canCreateConversation: !!(session.createTemplate && session.createTemplate.bodyB64),
+        canCreateConversation: apiSender.canCreateConversation(session),
       }, null, 2));
       break;
     }

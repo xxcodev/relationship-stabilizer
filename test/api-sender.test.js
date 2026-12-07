@@ -134,3 +134,66 @@ test('collectSearchCandidates applies interaction filters', async () => {
     );
   } finally { global.fetch = original; }
 });
+
+test('createConversation synthesizes a 1:1 request when createTemplate is missing', async () => {
+  const apiProto = require('../src/api-proto');
+  const varint = (value) => {
+    let n = BigInt(value);
+    const out = [];
+    while (n >= 0x80n) { out.push(Number((n & 0x7fn) | 0x80n)); n >>= 7n; }
+    out.push(Number(n));
+    return Buffer.from(out);
+  };
+  const lenField = (f, buf) => Buffer.concat([varint(BigInt(f * 8 + 2)), varint(Buffer.from(buf).length), Buffer.from(buf)]);
+  const varField = (f, n) => Buffer.concat([varint(BigInt(f * 8)), varint(n)]);
+  const sendTemplateB64 = Buffer.concat([
+    varField(1, 100),
+    varField(2, 42),
+    lenField(3, '0.1.8'),
+    lenField(8, lenField(100, Buffer.concat([
+      lenField(1, '0:1:102092647640:2892143345565097'),
+      varField(3, 7370934033628414501n),
+    ]))),
+  ]).toString('base64');
+  const createResp = Buffer.concat([
+    varField(1, 609),
+    lenField(4, 'OK'),
+    lenField(6, lenField(100, Buffer.concat([
+      lenField(1, '0:1:2892143345565097:3068071980827148'),
+      varField(2, 7589260987161739816n),
+      varField(3, 1),
+    ]))),
+  ]);
+  const s = {
+    friend: 'Hime',
+    douyinUid: '2892143345565097',
+    friends: [{ name: 'Hime', userid: '102092647640' }],
+    createTemplate: null,
+    cookies: [{ domain: '.douyin.com', name: 'sessionid', value: 'abc' }],
+    template: { url: 'https://imapi.douyin.com/v1/message/send', bodyB64: sendTemplateB64 },
+  };
+  assert.strictEqual(apiSender.canCreateConversation(s), true);
+  assert.strictEqual(apiSender.resolveSelfUid({ ...s, douyinUid: '' }), '2892143345565097');
+
+  const original = global.fetch;
+  let capturedUrl = '';
+  let capturedBody = null;
+  global.fetch = async (url, init) => {
+    capturedUrl = String(url);
+    capturedBody = Buffer.from(init.body);
+    return new Response(createResp, { status: 200, headers: { 'content-type': 'application/x-protobuf' } });
+  };
+  try {
+    const out = await apiSender.createConversation(s, '3068071980827148');
+    assert.strictEqual(out.ok, true);
+    assert.strictEqual(capturedUrl, 'https://imapi.douyin.com/v2/conversation/create');
+    assert.deepStrictEqual(
+      apiProto.createTemplateUsers(capturedBody.toString('base64')),
+      ['3068071980827148', '2892143345565097'],
+    );
+    assert.strictEqual(out.conversationId, '0:1:2892143345565097:3068071980827148');
+    assert.strictEqual(out.conversationShortId, '7589260987161739816');
+  } finally {
+    global.fetch = original;
+  }
+});

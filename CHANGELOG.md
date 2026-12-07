@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.32.43 — 2026-12-07
+
+- **根治缺少 `conversation/create` 模板导致的跨好友建会话与自动已读失败**（`src/api-proto.js`、`src/api-sender.js`、`src/auto-read.js`、`src/api-session.js`、`src/index.js`、`src/mcp.js` 及单测）：
+  - `src/api-proto.js` 新增 `synthesizeCreateBody()`，基于现有 `imapi` 请求外层信封（或内置 `mark-read-template.json` 外层信封）合成 `cmd=609` 1:1 建会话请求体，并让 `parseCreateResponse` 启用 `lenient` 容错解析。
+  - `src/api-sender.js` 新增 `resolveSelfUid()` 与 `canCreateConversation()`；`createConversation()` 与 `sendContent()` 在 `session.createTemplate` 缺失时自动合成 `POST /v2/conversation/create` 请求，无需因缺少该模板重新扫码登录。
+  - `src/auto-read.js`、`src/api-session.js`、`src/index.js` 与 `src/mcp.js` 同步改用 `canCreateConversation()` 能力判断，并在 MCP / CLI 诊断中输出 `canCreateConversation` 字段。
+
 ## 0.32.42 — 2026-12-07
 
 - **修复缺少 `conversation/create` 模板时自动已读失败与会话刷新丢失模板**（`src/auto-read.js`、`src/api-export.js`、`src/browser-server.js`、`test/auto-read.test.js`、`test/api-export.test.js`）：

@@ -151,6 +151,22 @@ test('parseCreateResponse finds conversation id and short id', () => {
   assert.strictEqual(parsed.conversationShortId, '7589260987161739816');
 });
 
+test('synthesizeCreateBody builds a valid cmd=609 create request from a send envelope', () => {
+  const { templateB64 } = buildTemplate();
+  const synthesized = apiProto.synthesizeCreateBody(templateB64, {
+    toUserId: '3068071980827148',
+    fromUserId: '2892143345565097',
+  });
+  const top = apiProto.parseRaw(synthesized);
+  assert.strictEqual(top.find((f) => f.f === 1 && f.w === 0).rawVarint.toString('hex'), varint(609).toString('hex'));
+  assert.strictEqual(top.find((f) => f.f === 3 && f.w === 2).v.toString('utf8'), '0.1.8');
+  assert.deepStrictEqual(apiProto.createTemplateUsers(synthesized.toString('base64')), ['3068071980827148', '2892143345565097']);
+  const body = apiProto.parseRaw(top.find((f) => f.f === 8 && f.w === 2).v);
+  assert.strictEqual(body.find((f) => f.f === 100), undefined);
+  const create = apiProto.parseRaw(body.find((f) => f.f === 609 && f.w === 2).v);
+  assert.strictEqual(create.find((f) => f.f === 1 && f.w === 0).rawVarint.toString('hex'), varint(1).toString('hex'));
+});
+
 test('buildSendBody can override conversation id + short id for another friend', () => {
   const { templateB64 } = buildTemplate();
   const rebuilt = apiProto.buildSendBody(templateB64, {

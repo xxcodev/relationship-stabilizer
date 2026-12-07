@@ -152,7 +152,7 @@ test('auto read supports sub-minute second intervals for random and fixed window
   assert.equal(outWin.getTime(), new Date('2026-01-01T08:00:15').getTime());
 });
 
-test('auto read falls back to send template conversation when createTemplate is missing for the default friend', async () => {
+test('auto read falls back to send template for default friend and synthesizes create for other friends when createTemplate is missing', async () => {
   const varint = (n) => {
     let v = BigInt(n);
     const out = [];
@@ -183,8 +183,23 @@ test('auto read falls back to send template conversation when createTemplate is 
     cookies: [{ domain: '.douyin.com', name: 'sid', value: 'abc' }],
   }, 'R4');
 
+  const createResp = Buffer.concat([
+    varField(1, 609),
+    lenField(4, Buffer.from('OK')),
+    lenField(6, lenField(100, Buffer.concat([
+      lenField(1, Buffer.from('0:1:10001:515151')),
+      varField(2, 7777777777777n),
+      varField(3, 1),
+    ]))),
+  ]);
+  const originalFetch = global.fetch;
   const originalRead = apiRead.markConversationRead;
+  const createCalls = [];
   const reads = [];
+  global.fetch = async (url, init) => {
+    createCalls.push({ url: String(url), body: Buffer.from(init.body) });
+    return new Response(createResp, { status: 200, headers: { 'content-type': 'application/x-protobuf' } });
+  };
   apiRead.markConversationRead = async (session, opts) => {
     reads.push(opts);
     return { ok: true, status: 200 };
@@ -192,15 +207,32 @@ test('auto read falls back to send template conversation when createTemplate is 
   try {
     const res = await autoRead.tick(acc, { force: true, now: new Date('2026-01-01T00:00:00') });
     assert.equal(res.ok, true);
-    assert.equal(reads.length, 1);
+    assert.equal(createCalls.length, 1);
+    assert.equal(createCalls[0].url, 'https://imapi.douyin.com/v2/conversation/create');
+    assert.equal(reads.length, 2);
     assert.equal(reads[0].conversationId, '0:1:10001:424242');
     assert.equal(reads[0].conversationShortId, '9876543210123');
-    const hime = res.checked.find((r) => r.uid === '424242');
-    const other = res.checked.find((r) => r.uid === '515151');
-    assert.equal(hime.ok, true);
-    assert.equal(other.ok, false);
-    assert.match(other.error, /conversation\/create/);
+    assert.equal(reads[1].conversationId, '0:1:10001:515151');
+    assert.equal(reads[1].conversationShortId, '7777777777777');
+    assert.equal(res.checked.every((r) => r.ok), true);
+
+    // Without createTemplate and without self UID, non-default friends still report a clear error.
+    apiSession.save({
+      version: 4,
+      createdAt: new Date().toISOString(),
+      account: 'R4',
+      friend: 'Hime',
+      template: { url: 'https://imapi.douyin.com/v1/message/send', bodyB64: 'ZmFrZQ==' },
+      createTemplate: null,
+      friends: [],
+      cookies: [{ domain: '.douyin.com', name: 'sid', value: 'abc' }],
+    }, 'R4');
+    repos.setAccountSetting(acc.id, 'autoReadState', {});
+    const failed = await autoRead.tick(acc, { force: true, now: new Date('2026-01-01T00:05:00') });
+    assert.equal(failed.ok, false);
+    assert.match(failed.checked.find((r) => r.uid === '515151').error, /conversation\/create/);
   } finally {
+    global.fetch = originalFetch;
     apiRead.markConversationRead = originalRead;
     apiSession.clearAccount('R4');
   }

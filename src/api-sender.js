@@ -14,6 +14,9 @@ const deviceProfile = require('./device-profile');
 const env = require('./env');
 const videoPicker = require('./video-picker');
 const { isLoginRequired } = require('./session-refresh');
+const FALLBACK_ENVELOPE_TEMPLATE = require('./mark-read-template.json');
+
+const DEFAULT_CREATE_URL = 'https://imapi.douyin.com/v2/conversation/create';
 
 // Keep pure-HTTP calls on the same device identity as the browser that exported the session.
 const UA = deviceProfile.userAgent();
@@ -349,18 +352,92 @@ function resolveFriend(session, name) {
   return friends(session).find((f) => f.name === wanted) || null;
 }
 
+/** Derive the signed-in account's Douyin UID from session metadata or captured templates. */
+function resolveSelfUid(session) {
+  if (!session || typeof session !== 'object') return '';
+  const direct = apiSession.extractUid(session);
+  if (direct) return direct;
+  if (session.createTemplate && session.createTemplate.bodyB64) {
+    try {
+      const fromCreate = apiSession.normalizeUid(apiProto.createTemplateUsers(session.createTemplate.bodyB64)[1]);
+      if (fromCreate) return fromCreate;
+    } catch (e) {}
+  }
+  if (session.template && session.template.bodyB64 && session.friend) {
+    try {
+      const tpl = apiProto.templateConversation(session.template.bodyB64);
+      const match = tpl && /^0:1:(\d+):(\d+)$/.exec(String(tpl.conversationId || ''));
+      if (match) {
+        const matches = (Array.isArray(session.friends) ? session.friends : [])
+          .filter((f) => f && f.name === session.friend && apiSession.normalizeUid(f.userid || f.uid));
+        const uniqueUids = [...new Set(matches.map((f) => apiSession.normalizeUid(f.userid || f.uid)))];
+        if (uniqueUids.length === 1) {
+          const friendUid = uniqueUids[0];
+          if (match[1] === friendUid && match[2] !== friendUid) return match[2];
+          if (match[2] === friendUid && match[1] !== friendUid) return match[1];
+        }
+      }
+    } catch (e) {}
+  }
+  return '';
+}
+
+function createUrlFor(session) {
+  if (session && session.createTemplate && session.createTemplate.url) return session.createTemplate.url;
+  const tplUrl = session && session.template && session.template.url;
+  if (tplUrl) {
+    try {
+      const parsed = new URL(tplUrl);
+      if (/\/v[12]\/message\/send\/?$/.test(parsed.pathname)) {
+        return `${parsed.origin}/v2/conversation/create`;
+      }
+    } catch (e) {}
+  }
+  return DEFAULT_CREATE_URL;
+}
+
+function envelopeTemplateForCreate(session) {
+  const sendB64 = session && session.template && session.template.bodyB64;
+  if (sendB64) {
+    try {
+      const top = apiProto.parseRaw(Buffer.from(sendB64, 'base64'));
+      // Prefer the account's own captured send envelope when it carries real SDK metadata.
+      if (top.some((x) => x.f === 8 && x.w === 2) && top.some((x) => (x.f === 3 || x.f === 15) && x.w === 2)) {
+        return sendB64;
+      }
+    } catch (e) {}
+  }
+  return FALLBACK_ENVELOPE_TEMPLATE.bodyB64;
+}
+
+function canCreateConversation(session) {
+  if (!session || typeof session !== 'object') return false;
+  if (session.createTemplate && session.createTemplate.bodyB64) return true;
+  if (!Array.isArray(session.cookies) || !session.cookies.length) return false;
+  return !!resolveSelfUid(session);
+}
+
 /**
- * Create (or fetch) the conversation with another friend via the captured
- * POST /v2/conversation/create template. Returns {ok, conversationId, conversationShortId}.
+ * Create (or fetch) the conversation with another friend via POST /v2/conversation/create.
+ * Uses the captured createTemplate when available, or synthesizes a 1:1 request from the
+ * session's imapi envelope + self UID so refreshes that skip /conversation/create never stall.
+ * Returns {ok, conversationId, conversationShortId}.
  */
 async function createConversation(session, toUserId) {
-  if (!session.createTemplate || !session.createTemplate.bodyB64) {
-    return { ok: false, error: 'session has no conversation-create template' };
+  let body;
+  if (session && session.createTemplate && session.createTemplate.bodyB64) {
+    const users = apiProto.createTemplateUsers(session.createTemplate.bodyB64);
+    const fromUserId = users[1];
+    body = apiProto.buildCreateBody(session.createTemplate.bodyB64, { toUserId, fromUserId });
+  } else {
+    const fromUserId = resolveSelfUid(session);
+    if (!fromUserId || !Array.isArray(session?.cookies) || !session.cookies.length) {
+      return { ok: false, error: 'session has no conversation-create template' };
+    }
+    // shortcut: synthesized 1:1 create omits optional group/biz_ext fields; upgrade if Douyin starts requiring signed query params or extra create fields.
+    body = apiProto.synthesizeCreateBody(envelopeTemplateForCreate(session), { toUserId, fromUserId });
   }
-  const users = apiProto.createTemplateUsers(session.createTemplate.bodyB64);
-  const fromUserId = users[1];
-  const body = apiProto.buildCreateBody(session.createTemplate.bodyB64, { toUserId, fromUserId });
-  const res = await fetch(session.createTemplate.url, {
+  const res = await fetch(createUrlFor(session), {
     method: 'POST',
     headers: {
       'user-agent': UA,
@@ -378,9 +455,16 @@ async function createConversation(session, toUserId) {
   });
   const buf = Buffer.from(await res.arrayBuffer());
   if (res.status !== 200) return { ok: false, error: `create HTTP ${res.status}` };
-  const parsed = apiProto.parseCreateResponse(buf);
+  let parsed;
+  try {
+    parsed = apiProto.parseCreateResponse(buf);
+  } catch (e) {
+    const desc = apiProto.describeSendResponse(buf, { status: res.status, contentType: res.headers.get('content-type') });
+    return { ok: false, error: desc.message };
+  }
   if (!parsed.conversationId || !parsed.conversationShortId) {
-    return { ok: false, error: parsed.error || 'conversation id missing in response', parsed };
+    const fallbackError = parsed.error || apiProto.describeSendResponse(buf, { status: res.status, contentType: res.headers.get('content-type') }).message;
+    return { ok: false, error: parsed.error || (parsed.ok ? 'conversation id missing in response' : fallbackError), parsed };
   }
   return { ok: true, conversationId: parsed.conversationId, conversationShortId: parsed.conversationShortId };
 }
@@ -412,7 +496,7 @@ async function sendContent(session, content, { friend, toUserId, video = null, c
         friend: target,
       };
     }
-    if (!session.createTemplate || !session.createTemplate.bodyB64) {
+    if (!canCreateConversation(session)) {
       return { ok: false, error: '会话缺少 conversation/create 模板，无法给新好友建会话', video, friend: target };
     }
     const conv = await createConversation(session, row.userid);
@@ -556,6 +640,8 @@ module.exports = {
   sendText,
   sendContent,
   createConversation,
+  canCreateConversation,
+  resolveSelfUid,
   friends,
   resolveFriend,
   cardContent,

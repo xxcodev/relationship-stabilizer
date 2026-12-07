@@ -52,6 +52,8 @@ test('canSendTo accepts the default friend and captured friends with a create te
   assert.strictEqual(apiSession.canSendTo(s, '别人'), false);
   const noCreate = session({ friends: [{ name: '拍拍', userid: '2' }] });
   assert.strictEqual(apiSession.canSendTo(noCreate, '拍拍'), false);
+  const synthesized = session({ douyinUid: '10001', friends: [{ name: '拍拍', userid: '2' }] });
+  assert.strictEqual(apiSession.canSendTo(synthesized, '拍拍'), true);
 });
 
 test('save/load/clear round-trip with 0600 permissions', () => {

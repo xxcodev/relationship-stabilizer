@@ -28,6 +28,13 @@ function encodeVarintBig(value) {
   return Buffer.from(out);
 }
 const tag = (field) => encodeVarint(field * 8 + 2);
+function varintField(field, value) {
+  return Buffer.concat([encodeVarint(field * 8), encodeVarintBig(value)]);
+}
+function lenField(field, buf) {
+  const bytes = Buffer.isBuffer(buf) ? buf : Buffer.from(buf);
+  return Buffer.concat([tag(field), encodeVarint(bytes.length), bytes]);
+}
 function readVarintIndex(buf, i) {
   let result = 0;
   let shift = 0;
@@ -313,10 +320,40 @@ function buildCreateBody(templateB64, { toUserId, fromUserId } = {}) {
   return encodeRaw(top);
 }
 
+/**
+ * Synthesize a 1:1 conversation/create request from any captured imapi.douyin.com envelope
+ * (such as the send_message or mark_read template) by setting cmd=609 and body.field609.
+ */
+function synthesizeCreateBody(envelopeTemplateB64, { toUserId, fromUserId } = {}) {
+  const toUid = String(toUserId ?? '').trim();
+  const fromUid = String(fromUserId ?? '').trim();
+  if (!/^\d{1,32}$/.test(toUid) || !/^\d{1,32}$/.test(fromUid)) {
+    throw new Error(`${POC_ERR}: create synthesis requires numeric toUserId and fromUserId`);
+  }
+  const top = parseRaw(Buffer.from(String(envelopeTemplateB64 || ''), 'base64'));
+  const body = findRaw(top, 8);
+  if (!body) throw new Error(`${POC_ERR}: envelope template missing body`);
+  const create = Buffer.concat([
+    varintField(1, 1),
+    varintField(2, toUid),
+    varintField(2, fromUid),
+  ]);
+  const cmd = top.find((x) => x.f === 1 && x.w === 0);
+  if (cmd) cmd.rawVarintReplace = encodeVarint(609);
+  else top.unshift({ f: 1, w: 0, keyRaw: encodeVarint(8), rawVarintReplace: encodeVarint(609) });
+  if (!top.some((x) => x.f === 2 && x.w === 0)) {
+    const cmdIdx = top.findIndex((x) => x.f === 1 && x.w === 0);
+    top.splice(cmdIdx + 1, 0, { f: 2, w: 0, keyRaw: encodeVarint(16), rawVarintReplace: encodeVarint(1) });
+  }
+  body.replace = lenField(609, create);
+  return encodeRaw(top);
+}
+
 /** Walk every length-delimited message looking for {field1: "0:1:x:y", field2: <id>}. */
 function parseCreateResponse(buf) {
   const out = { ok: false, conversationId: null, conversationShortId: null, statusCode: null, error: null };
-  const top = parseRaw(buf);
+  const lenient = { lenient: true };
+  const top = parseRaw(buf, lenient);
   const envelope = findRaw(top, 4);
   if (envelope && envelope.v.toString('utf8') === 'OK') out.ok = true;
   const visit = (fields) => {
@@ -329,7 +366,7 @@ function parseCreateResponse(buf) {
     for (const item of fields) {
       if (item.w === 2) {
         try {
-          visit(parseRaw(item.v));
+          visit(parseRaw(item.v, lenient));
         } catch (e) {}
       }
     }
@@ -423,6 +460,7 @@ module.exports = {
   encodeRaw,
   buildSendBody,
   buildCreateBody,
+  synthesizeCreateBody,
   createTemplateUsers,
   parseCreateResponse,
   contentJson,

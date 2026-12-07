@@ -300,7 +300,7 @@ async function runCheck(acc, cfg, now = new Date()) {
         if (fallback) {
           conversationId = fallback.conversationId;
           conversationShortId = fallback.conversationShortId;
-        } else if (!session.createTemplate || !session.createTemplate.bodyB64) {
+        } else if (!apiSender.canCreateConversation(session)) {
           error = '会话缺少 conversation/create 模板，请重新导出纯 API 会话';
         } else {
           try {

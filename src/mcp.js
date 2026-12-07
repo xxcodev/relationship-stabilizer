@@ -9,6 +9,7 @@ const crypto = require('node:crypto');
 const httpAuth = require('./http-auth');
 const repos = require('./repos');
 const apiSession = require('./api-session');
+const apiSender = require('./api-sender');
 const apiProto = require('./api-proto');
 const autoRead = require('./auto-read');
 const burstPlanner = require('./burst');
@@ -134,6 +135,7 @@ function sessionSummary(acc, session, ctx) {
     cookieCount: session && Array.isArray(session.cookies) ? session.cookies.length : 0,
     friendCount: session && Array.isArray(session.friends) ? session.friends.length : 0,
     hasCreateTemplate: !!(session && session.createTemplate && session.createTemplate.bodyB64),
+    canCreateConversation: apiSender.canCreateConversation(session),
     hasFeedUrl: !!(session && session.feedUrl),
     hasSearchUrl: !!(session && session.searchUrl),
     feedPaths: session && Array.isArray(session.feedPaths) ? session.feedPaths : [],

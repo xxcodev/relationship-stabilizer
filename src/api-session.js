@@ -312,7 +312,9 @@ function canSendTo(session, friend) {
   if (!session) return false;
   if (!friend) return false;
   if (session.friend && friend === session.friend) return true;
-  if (!session.createTemplate || !session.createTemplate.bodyB64) return false;
+  const hasCreate = !!(session.createTemplate && session.createTemplate.bodyB64)
+    || !!(extractUid(session) && session.template && session.template.bodyB64 && Array.isArray(session.cookies) && session.cookies.length);
+  if (!hasCreate) return false;
   return Array.isArray(session.friends) && session.friends.some((f) => f.name === friend);
 }
 
