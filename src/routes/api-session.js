@@ -7,6 +7,63 @@ const env = require('../env');
 const repos = require('../repos');
 const apiSession = require('../api-session');
 
+function startApiSessionRefresh(acc, ctx) {
+  const {
+    loginWorkspace, apiRefreshJobs, lastErrorLine, ensureMutualAutoSync, triggerAutoPrepareToday,
+  } = ctx;
+  if (loginWorkspace) {
+    return loginWorkspace.startRefresh(acc);
+  }
+  const label = acc.label;
+  const prevJob = apiRefreshJobs.get(label);
+  if (prevJob && prevJob.running) {
+    throw Object.assign(new Error('当前账户正在刷新会话，请稍候…'), { statusCode: 409 });
+  }
+  const job = { running: true, startedAt: new Date().toISOString(), finishedAt: null, ok: null, error: null };
+  apiRefreshJobs.set(label, job);
+  const child = spawn(process.execPath, [path.join(env.ROOT, 'src', 'index.js'), 'api:export', '--account', label], {
+    cwd: env.ROOT,
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+    detached: true,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
+  });
+  let output = '';
+  const collect = (chunk) => {
+    output += chunk;
+    if (output.length > 8000) output = output.slice(-8000);
+  };
+  if (child.stdout) child.stdout.on('data', collect);
+  if (child.stderr) child.stderr.on('data', collect);
+  child.on('error', (err) => {
+    apiRefreshJobs.set(label, {
+      ...job,
+      running: false,
+      finishedAt: new Date().toISOString(),
+      ok: false,
+      error: (err && err.message ? err.message : String(err)).split('\n')[0],
+    });
+  });
+  child.on('exit', (code) => {
+    apiRefreshJobs.set(label, {
+      ...job,
+      running: false,
+      finishedAt: new Date().toISOString(),
+      ok: code === 0,
+      error: code === 0 ? null : (lastErrorLine(output) || `导出退出（code ${code}）`),
+    });
+    if (code === 0) {
+      const refreshedAcc = repos.getAccount(label);
+      if (refreshedAcc) {
+        ensureMutualAutoSync(refreshedAcc, { reason: 'session-refresh', force: true });
+        if (typeof triggerAutoPrepareToday === 'function') triggerAutoPrepareToday(refreshedAcc, { force: true, reason: 'session-refresh' });
+      }
+    }
+  });
+  child.unref();
+  return { ok: true, started: true, account: label };
+}
+
 module.exports = async function handleApiSessionRoutes(req, res, u, ctx) {
   const {
     send, readJsonBody, readLoginRequest, SESSION_IMPORT_BODY_LIMIT,
@@ -57,61 +114,13 @@ module.exports = async function handleApiSessionRoutes(req, res, u, ctx) {
   if (u.pathname === '/api/api-session/refresh' && req.method === 'POST') {
     if (loginWorkspace) {
       const input = await readLoginRequest(req);
-      send(res, 202, loginWorkspace.startRefresh(accountFromInput(input)));
+      send(res, 202, startApiSessionRefresh(accountFromInput(input), ctx));
       return true;
     }
     try {
-      const label = currentAccount().label;
-      const prevJob = apiRefreshJobs.get(label);
-      if (prevJob && prevJob.running) {
-        send(res, 409, { ok: false, error: '当前账户正在刷新会话，请稍候…' });
-        return true;
-      }
-      const job = { running: true, startedAt: new Date().toISOString(), finishedAt: null, ok: null, error: null };
-      apiRefreshJobs.set(label, job);
-      const child = spawn(process.execPath, [path.join(env.ROOT, 'src', 'index.js'), 'api:export', '--account', label], {
-        cwd: env.ROOT,
-        env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
-        detached: true,
-        stdio: ['ignore', 'pipe', 'pipe'],
-        windowsHide: true,
-      });
-      let output = '';
-      const collect = (chunk) => {
-        output += chunk;
-        if (output.length > 8000) output = output.slice(-8000);
-      };
-      if (child.stdout) child.stdout.on('data', collect);
-      if (child.stderr) child.stderr.on('data', collect);
-      child.on('error', (err) => {
-        apiRefreshJobs.set(label, {
-          ...job,
-          running: false,
-          finishedAt: new Date().toISOString(),
-          ok: false,
-          error: (err && err.message ? err.message : String(err)).split('\n')[0],
-        });
-      });
-      child.on('exit', (code) => {
-        apiRefreshJobs.set(label, {
-          ...job,
-          running: false,
-          finishedAt: new Date().toISOString(),
-          ok: code === 0,
-          error: code === 0 ? null : (lastErrorLine(output) || `导出退出（code ${code}）`),
-        });
-        if (code === 0) {
-          const refreshedAcc = repos.getAccount(label);
-          if (refreshedAcc) {
-            ensureMutualAutoSync(refreshedAcc, { reason: 'session-refresh', force: true });
-            if (typeof triggerAutoPrepareToday === 'function') triggerAutoPrepareToday(refreshedAcc, { force: true, reason: 'session-refresh' });
-          }
-        }
-      });
-      child.unref();
-      send(res, 202, { ok: true, started: true, account: label });
+      send(res, 202, startApiSessionRefresh(currentAccount(), ctx));
     } catch (e) {
-      send(res, 500, { ok: false, error: e.message.split('\n')[0] });
+      send(res, e.statusCode || 500, { ok: false, error: e.message.split('\n')[0] });
     }
     return true;
   }
@@ -168,3 +177,4 @@ module.exports = async function handleApiSessionRoutes(req, res, u, ctx) {
 
   return false;
 };
+module.exports.startApiSessionRefresh = startApiSessionRefresh;

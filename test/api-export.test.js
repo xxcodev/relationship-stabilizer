@@ -4,7 +4,7 @@ const os = require('os');
 const path = require('path');
 const test = require('node:test');
 const assert = require('node:assert');
-const { findFeedUrl, findSearchUrl, findFeedRequest, feedPathHints, isFeedRequestUrl, pickFeedHeaders, chooseExportFriend, normalizeSeedCookies, driveShare } = require('../src/api-export');
+const { findFeedUrl, findSearchUrl, findFeedRequest, feedPathHints, isFeedRequestUrl, pickFeedHeaders, chooseExportFriend, normalizeSeedCookies, resolveCreateTemplate, driveShare } = require('../src/api-export');
 
 test('findFeedUrl returns the last tab/feed request and ignores other endpoints', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dyf-capture-'));
@@ -96,11 +96,24 @@ test('normalizeSeedCookies maps Electron cookies for Playwright addCookies', () 
 });
 
 test('shouldAbortSendUrl matches /v1/message/send with or without query params', () => {
-  const { shouldAbortSendUrl } = require('../src/browser-server');
+  const { shouldAbortSendUrl, isCreateUrl } = require('../src/browser-server');
   assert.equal(shouldAbortSendUrl('https://imapi.douyin.com/v1/message/send'), true);
   assert.equal(shouldAbortSendUrl('https://imapi.douyin.com/v1/message/send?msToken=abc&a_bogus=xyz'), true);
   assert.equal(shouldAbortSendUrl('https://imapi.douyin.com/v2/conversation/create'), false);
   assert.equal(shouldAbortSendUrl('https://imapi.douyin.com/v1/message/send_receipt?x=1'), false);
+  assert.equal(isCreateUrl('https://imapi.douyin.com/v2/conversation/create?msToken=1'), true);
+  assert.equal(isCreateUrl('https://imapi.douyin.com/v1/conversation/create'), true);
+  assert.equal(isCreateUrl('https://example.com/v2/conversation/create'), false);
+});
+
+test('resolveCreateTemplate preserves previous createTemplate for the same UID when refresh skips /conversation/create', () => {
+  const prevTpl = { url: 'https://imapi.douyin.com/v2/conversation/create', headers: { a: '1' }, bodyB64: 'cHJldg==' };
+  const nextTpl = { url: 'https://imapi.douyin.com/v2/conversation/create', headers: { a: '2' }, bodyB64: 'bmV3' };
+  const prevSession = { douyinUid: '10001', createTemplate: prevTpl };
+  assert.deepEqual(resolveCreateTemplate(nextTpl, prevSession, '10001'), nextTpl);
+  assert.deepEqual(resolveCreateTemplate(null, prevSession, '10001'), prevTpl);
+  assert.equal(resolveCreateTemplate(null, prevSession, '20002'), null);
+  assert.equal(resolveCreateTemplate(null, null, '10001'), null);
 });
 
 test('Docker export rechecks login and uses recommendation for the template when search has no cards', async (t) => {

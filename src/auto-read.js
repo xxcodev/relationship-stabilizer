@@ -11,6 +11,7 @@
  */
 const repos = require('./repos');
 const apiSession = require('./api-session');
+const apiProto = require('./api-proto');
 const apiRead = require('./api-read');
 const apiSender = require('./api-sender');
 
@@ -253,6 +254,25 @@ function tickOnlyState(acc, cfg, now) {
   return { ok: false, waiting: true, nextAt: previous.nextAt, state: previous };
 }
 
+function templateConversationForFriend(session, friendUid) {
+  const uid = String(friendUid || '').trim();
+  if (!uid || !session || !session.template || !session.template.bodyB64) return null;
+  let tpl = null;
+  try {
+    tpl = apiProto.templateConversation(session.template.bodyB64);
+  } catch (e) {
+    return null;
+  }
+  if (!tpl || !tpl.conversationId || !tpl.conversationShortId) return null;
+  const match = /^0:1:(\d+):(\d+)$/.exec(String(tpl.conversationId));
+  if (!match) return null;
+  const selfUid = apiSession.extractUid(session);
+  const matches = selfUid
+    ? (match[1] === selfUid && match[2] === uid) || (match[2] === selfUid && match[1] === uid)
+    : (match[1] === uid || match[2] === uid);
+  return matches ? { conversationId: tpl.conversationId, conversationShortId: tpl.conversationShortId } : null;
+}
+
 async function runCheck(acc, cfg, now = new Date()) {
   const previous = state(acc);
   const previousFriends = new Map(
@@ -276,7 +296,11 @@ async function runCheck(acc, cfg, now = new Date()) {
       let conversationShortId = String(cached.conversationShortId || '');
       let error = '';
       if (!conversationId || !conversationShortId) {
-        if (!session.createTemplate || !session.createTemplate.bodyB64) {
+        const fallback = templateConversationForFriend(session, friend.uid);
+        if (fallback) {
+          conversationId = fallback.conversationId;
+          conversationShortId = fallback.conversationShortId;
+        } else if (!session.createTemplate || !session.createTemplate.bodyB64) {
           error = '会话缺少 conversation/create 模板，请重新导出纯 API 会话';
         } else {
           try {

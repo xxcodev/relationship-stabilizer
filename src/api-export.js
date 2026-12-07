@@ -400,6 +400,23 @@ function normalizeSeedCookies(cookies = []) {
     });
 }
 
+function resolveCreateTemplate(captured, prevSession, derivedUid) {
+  if (captured && captured.url && captured.bodyB64) {
+    return { url: captured.url, headers: captured.headers, bodyB64: captured.bodyB64 };
+  }
+  const prev = prevSession && prevSession.createTemplate;
+  if (!prev || !prev.url || !prev.bodyB64) return null;
+  let prevUid = apiSession.extractUid(prevSession);
+  if (!prevUid) {
+    try {
+      const { createTemplateUsers } = require('./api-proto');
+      prevUid = apiSession.normalizeUid(createTemplateUsers(prev.bodyB64)[1]);
+    } catch (e) {}
+  }
+  if (derivedUid && prevUid && prevUid !== derivedUid) return null;
+  return { url: prev.url, headers: prev.headers, bodyB64: prev.bodyB64 };
+}
+
 /**
  * With commit=false, the Docker coordinator validates and publishes the captured bundle.
  */
@@ -535,9 +552,7 @@ async function exportSession({
         headers: bundle.lastSend.headers,
         bodyB64: bundle.lastSend.bodyB64,
       },
-      createTemplate: bundle.lastCreate
-        ? { url: bundle.lastCreate.url, headers: bundle.lastCreate.headers, bodyB64: bundle.lastCreate.bodyB64 }
-        : null,
+      createTemplate: null,
       friends,
       cookies: bundle.cookies,
     };
@@ -546,15 +561,12 @@ async function exportSession({
     // in the conversation/create template also appears in the recent-friends list under its nickname)
     let accountName = '';
     let derivedUid = apiSession.normalizeUid(expectedUid) || apiSession.extractUid(prevSession);
-    try {
-      if (session.createTemplate && session.createTemplate.bodyB64) {
+    if (!derivedUid && bundle.lastCreate && bundle.lastCreate.bodyB64) {
+      try {
         const { createTemplateUsers } = require('./api-proto');
-        const users = createTemplateUsers(session.createTemplate.bodyB64);
-        if (!derivedUid) derivedUid = apiSession.normalizeUid(users[1]);
-        const self = friends.find((f) => f.userid === users[1]);
-        if (self) accountName = self.name;
-      }
-    } catch (e) {}
+        derivedUid = apiSession.normalizeUid(createTemplateUsers(bundle.lastCreate.bodyB64)[1]);
+      } catch (e) {}
+    }
     if (!derivedUid) {
       try {
         const identity = await browserIdentity(port);
@@ -562,6 +574,15 @@ async function exportSession({
           derivedUid = apiSession.normalizeUid(identity.uid);
           if (!accountName && identity.nickname) accountName = String(identity.nickname).trim();
         }
+      } catch (e) {}
+    }
+    session.createTemplate = resolveCreateTemplate(bundle.lastCreate, prevSession, derivedUid);
+    if (!accountName && session.createTemplate && session.createTemplate.bodyB64) {
+      try {
+        const { createTemplateUsers } = require('./api-proto');
+        const users = createTemplateUsers(session.createTemplate.bodyB64);
+        const self = friends.find((f) => f.userid === users[1]);
+        if (self) accountName = self.name;
       } catch (e) {}
     }
     if (derivedUid) session.douyinUid = derivedUid;
@@ -595,4 +616,4 @@ async function exportSession({
   }
 }
 
-module.exports = { exportSession, launchBrowser, browserIdentity, chooseExportFriend, normalizeSeedCookies, driveShare, findSearchUrl, findFeedRequest, findFeedUrl, feedPathHints, isFeedRequestUrl, pickFeedHeaders, captureLines };
+module.exports = { exportSession, launchBrowser, browserIdentity, chooseExportFriend, normalizeSeedCookies, resolveCreateTemplate, driveShare, findSearchUrl, findFeedRequest, findFeedUrl, feedPathHints, isFeedRequestUrl, pickFeedHeaders, captureLines };

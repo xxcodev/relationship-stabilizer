@@ -151,3 +151,57 @@ test('auto read supports sub-minute second intervals for random and fixed window
   const outWin = autoRead.nextCheckAt(cfg, new Date('2026-01-01T08:00:00'), () => 0);
   assert.equal(outWin.getTime(), new Date('2026-01-01T08:00:15').getTime());
 });
+
+test('auto read falls back to send template conversation when createTemplate is missing for the default friend', async () => {
+  const varint = (n) => {
+    let v = BigInt(n);
+    const out = [];
+    while (v >= 0x80n) { out.push(Number((v & 0x7fn) | 0x80n)); v >>= 7n; }
+    out.push(Number(v));
+    return Buffer.from(out);
+  };
+  const lenField = (f, buf) => Buffer.concat([varint(f * 8 + 2), varint(buf.length), buf]);
+  const varField = (f, n) => Buffer.concat([varint(f * 8), varint(n)]);
+  const msg = Buffer.concat([
+    lenField(1, Buffer.from('0:1:10001:424242')),
+    varField(3, 9876543210123n),
+  ]);
+  const tplB64 = lenField(8, lenField(100, msg)).toString('base64');
+
+  const acc = repos.upsertAccount({ label: 'R4', profileDir: path.join(tmp, 'p4'), port: 9339, friend: 'Hime', enabled: true });
+  repos.setAccountSetting(acc.id, 'autoReadEnabled', true);
+  repos.setAccountSetting(acc.id, 'autoReadFriends', [{ uid: '424242', name: 'Hime' }, { uid: '515151', name: 'Other' }]);
+  apiSession.save({
+    version: 4,
+    createdAt: new Date().toISOString(),
+    account: 'R4',
+    douyinUid: '10001',
+    friend: 'Hime',
+    template: { url: 'https://imapi.douyin.com/v1/message/send', bodyB64: tplB64 },
+    createTemplate: null,
+    friends: [{ name: 'Hime', userid: '424242' }, { name: 'Other', userid: '515151' }],
+    cookies: [{ domain: '.douyin.com', name: 'sid', value: 'abc' }],
+  }, 'R4');
+
+  const originalRead = apiRead.markConversationRead;
+  const reads = [];
+  apiRead.markConversationRead = async (session, opts) => {
+    reads.push(opts);
+    return { ok: true, status: 200 };
+  };
+  try {
+    const res = await autoRead.tick(acc, { force: true, now: new Date('2026-01-01T00:00:00') });
+    assert.equal(res.ok, true);
+    assert.equal(reads.length, 1);
+    assert.equal(reads[0].conversationId, '0:1:10001:424242');
+    assert.equal(reads[0].conversationShortId, '9876543210123');
+    const hime = res.checked.find((r) => r.uid === '424242');
+    const other = res.checked.find((r) => r.uid === '515151');
+    assert.equal(hime.ok, true);
+    assert.equal(other.ok, false);
+    assert.match(other.error, /conversation\/create/);
+  } finally {
+    apiRead.markConversationRead = originalRead;
+    apiSession.clearAccount('R4');
+  }
+});

@@ -82,14 +82,28 @@ async function closeBrowser() {
 }
 
 const SEND_ABORT_RE = /\/v1\/message\/send(\?|$)/;
+const CREATE_URL_RE = /^\/v[12]\/conversation\/create\/?$/;
 
 function shouldAbortSendUrl(url) {
   return SEND_ABORT_RE.test(String(url || ''));
 }
 
+function isCreateUrl(url) {
+  try {
+    const parsed = new URL(String(url || ''));
+    return parsed.hostname === 'imapi.douyin.com' && CREATE_URL_RE.test(parsed.pathname);
+  } catch (e) {
+    return false;
+  }
+}
+
 function isSendRequest(req) {
   return req.method() === 'POST' && new URL(req.url()).hostname === 'imapi.douyin.com'
     && shouldAbortSendUrl(req.url()) && ['xhr', 'fetch'].includes(req.resourceType());
+}
+
+function isCreateRequest(req) {
+  return req.method() === 'POST' && isCreateUrl(req.url()) && ['xhr', 'fetch'].includes(req.resourceType());
 }
 
 // Optional capture for the pure-API experiment (docs/api-poc.md). Off unless POC_CAPTURE_DIR is set.
@@ -125,7 +139,7 @@ function pocWire(ctx, page) {
     };
     pocCap('request', item);
     if (bodyB64 && isSendRequest(req)) pocLastSend = item;
-    if (/imapi\.douyin\.com\/v2\/conversation\/create/.test(req.url())) pocLastCreate = item;
+    if (bodyB64 && isCreateRequest(req)) pocLastCreate = item;
   });
   ctx.on('response', async (res) => {
     const req = res.request();
@@ -793,4 +807,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { shouldAbortSendUrl, SEND_ABORT_RE, openSharePanel, clickShareTarget, cleanStaleProfileLocks, shouldSeedCookies, resolveWindowPosition, externalProtocolGuardScript };
+module.exports = { shouldAbortSendUrl, SEND_ABORT_RE, isCreateUrl, isCreateRequest, openSharePanel, clickShareTarget, cleanStaleProfileLocks, shouldSeedCookies, resolveWindowPosition, externalProtocolGuardScript };

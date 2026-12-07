@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.32.42 — 2026-12-07
+
+- **修复缺少 `conversation/create` 模板时自动已读失败与会话刷新丢失模板**（`src/auto-read.js`、`src/api-export.js`、`src/browser-server.js`、`test/auto-read.test.js`、`test/api-export.test.js`）：
+  - `src/auto-read.js` 在无缓存且缺少 `createTemplate` 时，优先通过 `apiProto.templateConversation(session.template.bodyB64)` 核对发送模板内嵌的 `0:1:<uid1>:<uid2>`，匹配目标好友 UID 后直接复用会话 ID 标记已读。
+  - `src/api-export.js` 新增 `resolveCreateTemplate`，刷新会话若本次未触发 `/conversation/create` 且抖音 UID 一致，保留旧会话中的 `createTemplate` 不再覆写清空。
+  - `src/browser-server.js` 放宽抓包匹配至 `POST imapi.douyin.com/v[12]/conversation/create` 并校验 `bodyB64`。
+- **新增无状态 HTTP MCP 接口（`POST /mcp`）**（`src/mcp.js`、`src/dashboard.js`、`src/routes/api-session.js`、`.env.example`、`compose.yaml`、`test/mcp.test.js`）：
+  - 默认关闭，通过 `.env` / 容器环境变量配置 `MCP_TOKEN` 即启用；支持 `Authorization: Bearer <MCP_TOKEN>` 并兼容面板 Basic Auth，拦截跨站 `Origin`，且不暴露 Cookie、原始模板或密钥。
+  - 提供 10 个工具：`list_accounts`、`get_account_diagnostics`、`get_events`、`get_send_records`、`get_read_records`、`get_today_plan`、`run_doctor`（只读排查）及 `trigger_auto_read`、`refresh_api_session`、`set_account_enabled`（低风险运维，写入 `mcp-action` 审计事件）。
+
 ## 0.32.41 — 2026-12-06
 
 - **修复周末中途刷新仍把新待发批次排进过去时段并与旧跳过球重叠的问题**（`src/burst.js`、`web/src/legacy-runtime.js`、`web/src/styles/legacy-base.css`、`src/public/`、`test/burst.test.js`）：

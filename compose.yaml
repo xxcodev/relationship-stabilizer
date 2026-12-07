@@ -20,6 +20,8 @@ services:
       DF_DEVICE_PROFILE: ${DF_DEVICE_PROFILE:-windows}
       # 可选：为存入数据库的 Cookie 会话启用 AES-256-GCM 加密
       SESSION_ENCRYPTION_KEY: ${SESSION_ENCRYPTION_KEY:-}
+      # 可选：启用 HTTP MCP 接口（POST /mcp，需配合 Bearer Token 使用，默认关闭）
+      MCP_TOKEN: ${MCP_TOKEN:-}
       # 可选：外部数据库（MySQL / PostgreSQL）；配置后会话会按抖音 UID 自动入库，重建容器不丢 Cookie
       DB_DRIVER: ${DB_DRIVER:-}
       DB_URL: ${DB_URL:-}

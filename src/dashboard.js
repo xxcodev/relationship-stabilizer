@@ -1618,6 +1618,8 @@ function startServer({ host = env.dashboard.host, port = env.dashboard.port, tls
   const protocol = tlsOptions ? 'https' : 'http';
   const urlHost = host.includes(':') && !host.startsWith('[') ? `[${host}]` : host;
   const httpAuth = require('./http-auth');
+  const mcp = require('./mcp');
+  const { startApiSessionRefresh } = require('./routes/api-session');
   const dockerWeb = process.env.DF_DOCKER === '1' ? require('./docker-web') : null;
   const loginWorkspace = dockerWeb ? require('./docker-login').createDockerLogin({
     onUpdated: (acc) => {
@@ -1680,11 +1682,16 @@ function startServer({ host = env.dashboard.host, port = env.dashboard.port, tls
     fetchDouyinWebJson,
     SHOTS_DIR,
   };
+  routeCtx.startApiSessionRefresh = (acc) => startApiSessionRefresh(acc, routeCtx);
   const activeAuth = dockerWeb ? dockerWeb.getAuth() : optionalAuth;
   const handleRequest = async (req, res) => {
     const u = new URL(req.url, `${protocol}://${urlHost}`);
     res.setHeader('Cache-Control', 'no-store');
     try {
+      if (u.pathname === '/mcp' && mcp.isEnabled()) {
+        await mcp.handleHttpRequest(req, res, { ...routeCtx, activeAuth, appVersion: APP_VERSION });
+        return;
+      }
       if (dockerWeb && (!dockerWeb.authorize(req, res) || dockerWeb.handle(req, res, loginAccess))) return;
       if (optionalAuth && !optionalAuth.authorize(req, res)) return;
       if (u.pathname === '/api/auth/me' && req.method === 'GET') {
