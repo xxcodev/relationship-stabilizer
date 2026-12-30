@@ -80,6 +80,7 @@ test('isAllowedCoverUrl strictly allows only HTTPS Douyin CDN image hosts', () =
 test('prepareVideos, swapSlotVideo, and updateSlot reuse candidate cache and honor locks and friend filters', async () => {
   planVideos.clearCache(acc.label);
   const cfg = scheduler.runtimeConfig(acc.label);
+  cfg.pools = [{ name: '数码', enabled: true }];
   const day = '2026-12-01';
   const plan = burst.normalizeConfig({
     points: [
@@ -227,6 +228,7 @@ test('ensureAutoPrepare fills unpicked swimlane slots automatically while respec
   planVideos.resetAutoPrepareState(acc.label);
   const day = '2026-12-03';
   const cfg = scheduler.runtimeConfig(acc.label);
+  cfg.pools = [{ name: '数码', enabled: true }];
   const friends = [
     { name: '俺滴钱啊', userid: '3068071980827148' },
     { name: 'Hime', userid: '8821045120317640' },
@@ -268,4 +270,78 @@ test('ensureAutoPrepare fills unpicked swimlane slots automatically while respec
   assert.equal(view.points[0].slots[1].video, null);
   assert.equal(view.points[1].slots[0].friend, view.points[1].friend);
   assert.ok(view.points[1].slots[0].video && view.points[1].slots[1].video);
+});
+
+test('automatic picks rotate through enabled pools before reusing each cache, including across batches', async () => {
+  planVideos.clearCache(acc.label);
+  const cfg = scheduler.runtimeConfig(acc.label);
+  const names = ['旅行', '数码', '萌宠'];
+  cfg.pools = [...names.map((name) => ({ name, enabled: true })), { name: '音乐', enabled: false }];
+  const state = { day: '2026-12-04', points: [{ id: 'am', count: 2 }, { id: 'pm', count: 4 }] };
+  const calls = [];
+  const fetchCandidatesFn = async (_, __, { poolName }) => {
+    calls.push(poolName);
+    return { items: Array.from({ length: 5 }, (_, i) => makeCandidate(100 * calls.length + i, poolName)) };
+  };
+  const options = { cfg, fetchCandidatesFn };
+  await planVideos.prepareVideos(acc, state, { ...options, pointId: 'am' });
+  await planVideos.prepareVideos(acc, state, options);
+  const videos = state.points.flatMap((p) => p.plannedVideos);
+  assert.deepEqual(new Set(calls), new Set(names));
+  assert.equal(calls.length, 3);
+  assert.deepEqual(videos.map((v) => v.bucket), [...calls, ...calls]);
+  assert.equal(new Set(videos.map((v) => v.awemeId)).size, 6);
+
+  const swap = (poolName) => planVideos.swapSlotVideo(acc, state, { ...options, pointId: 'am', slot: 0, poolName });
+  assert.notEqual((await swap()).entry.bucket, calls[0]);
+  assert.equal((await swap('数码')).entry.bucket, '数码');
+  cfg.pools = [{ name: '音乐', enabled: true }];
+  assert.equal((await swap()).entry.bucket, '音乐');
+  cfg.videoSource = 'recommend';
+  assert.equal((await swap()).entry.bucket, '默认推荐');
+});
+
+test('an exhausted category yields to another pool without repeating requests or bypassing explicit picks', async () => {
+  planVideos.clearCache(acc.label);
+  const cfg = scheduler.runtimeConfig(acc.label);
+  cfg.pools = ['旅行', '萌宠'].map((name) => ({ name, enabled: true }));
+  const state = { day: '2026-12-04', points: [{ id: 'a', count: 3, plannedVideos: [planVideos.toPlannedVideo(makeCandidate(900, '旅行'), { slot: 0 })] }] };
+  const calls = [];
+  const fetchCandidatesFn = async (_, __, { poolName }) => {
+    calls.push(poolName);
+    return { items: (poolName === '萌宠' ? [900] : [901, 902]).map((id) => makeCandidate(id, poolName)) };
+  };
+  const result = await planVideos.prepareVideos(acc, state, { cfg, fetchCandidatesFn });
+  assert.equal(result.changed, 2);
+  assert.deepEqual(calls, ['萌宠', '旅行']);
+  await assert.rejects(planVideos.swapSlotVideo(acc, state, {
+    cfg, fetchCandidatesFn, pointId: 'a', slot: 0, poolName: '萌宠',
+  }), /萌宠/);
+});
+
+test('pool search labels each clip with its own category, including ACG, and reuses one result set per pool', async (t) => {
+  planVideos.clearCache(acc.label);
+  const cfg = scheduler.runtimeConfig(acc.label);
+  cfg.pools = [
+    { name: '二次元', keyword: '@acg', enabled: true },
+    { name: '城市', keyword: '城市漫步', enabled: true },
+    { name: '山野', keyword: '森林徒步', enabled: true },
+  ];
+  const state = { day: '2026-12-04', points: [{ id: 'all', count: 9 }] };
+  t.mock.method(apiSession, 'load', () => ({
+    searchUrl: 'https://example.invalid/search', cookies: [{}], template: { bodyB64: 'eA==' },
+  }));
+  const searches = [];
+  t.mock.method(apiSender, 'collectSearchCandidates', async (_, { keyword }) => {
+    searches.push(keyword);
+    return { candidates: [1, 2, 3].map((n) => makeCandidate(1000 + searches.length * 10 + n, '')) };
+  });
+  const result = await planVideos.prepareVideos(acc, state, { cfg });
+  assert.deepEqual(result.errors, []);
+  assert.equal(result.changed, 9);
+  assert.equal(result.fromCacheCount, 6);
+  assert.deepEqual(searches.sort(), ['二次元', '城市漫步', '森林徒步'].sort());
+  const buckets = state.points[0].plannedVideos.map((v) => v.bucket);
+  assert.deepEqual(new Set(buckets.slice(0, 3)), new Set(cfg.pools.map((p) => p.name)));
+  assert.deepEqual(buckets.slice(3), buckets.slice(0, 6));
 });

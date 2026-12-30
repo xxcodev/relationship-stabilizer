@@ -1593,7 +1593,7 @@ async function readJsonBody(req, limit = DEFAULT_BODY_LIMIT) {
   }
   const chunks = [];
   let size = 0;
-  for await (const chunk of req) {
+  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
     const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     size += buf.length;
     if (size > limit) {
@@ -1810,7 +1810,8 @@ function startServer({ host = env.dashboard.host, port = env.dashboard.port, tls
       return send(res, 404, { error: 'not found' });
     } catch (e) {
       const status = e && e.statusCode ? e.statusCode : 500;
-      if (status === 413) res.setHeader('Connection', 'close');
+      // Discard the remaining upload without buffering it or resetting the socket before the 413 arrives.
+      if (status === 413) req.resume();
       return send(res, status, { ok: false, error: e.message.split('\n')[0], ...e.detail });
     }
   };

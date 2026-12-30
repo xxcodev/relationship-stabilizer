@@ -104,7 +104,7 @@ function buildSnapshot(acc) {
 }
 
 const SYSTEM_ASSISTANT =
-  '你是「心动投递」的只读运维助手。只根据给定的数据回答，不要编造；不确定就说不知道。' +
+  '你是「火花计划」的只读运维助手。只根据给定的数据回答，不要编造；不确定就说不知道。' +
   '用中文、简洁、可执行。你不能发送消息、修改配置或读取 cookies。' +
   '如果问题是推荐源/纯 API 失败，先检查 apiSession 和 hasFeedUrl；如果是某天少发，检查 todayPlan 的 times/done/failed、recentEvents 的 captcha/send-failed。';
 

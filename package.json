@@ -1,7 +1,7 @@
 {
   "name": "douyin-forwarder",
-  "version": "0.32.43",
-  "productName": "心动投递",
+  "version": "0.32.44",
+  "productName": "火花计划",
   "private": true,
   "type": "commonjs",
   "description": "Scheduled Douyin video forwarding: pick a video from configurable pools or the recommendation feed, forward it to a friend, driven by a local scheduler (SQLite by default; optional MySQL/PostgreSQL) and a control panel.",
@@ -70,7 +70,7 @@
   },
   "build": {
     "appId": "com.dsh.heartbeat-delivery",
-    "productName": "心动投递",
+    "productName": "火花计划",
     "asar": false,
     "directories": {
       "output": "dist",

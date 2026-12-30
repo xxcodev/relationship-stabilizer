@@ -71,6 +71,18 @@ function chooseKeyword(pool, random = Math.random) {
 }
 
 
+// Recent buckets are newest first. Randomize unseen categories, then reuse
+// the least recently selected category before revisiting a newer one.
+function rotatePools(pools, recent = [], random = Math.random) {
+  const order = [...pools];
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  const rank = new Map([...new Set(recent)].map((name, i) => [name, i]));
+  return order.sort((a, b) => (rank.get(b.name) ?? rank.size) - (rank.get(a.name) ?? rank.size));
+}
+
 function urlFor(keyword, { maxAgeDays = 0 } = {}) {
   if (keyword === '@acg') return CATEGORY_ACG;
   const url = new URL(BASE + '/search/' + encodeURIComponent(keyword));
@@ -84,4 +96,4 @@ function urlFor(keyword, { maxAgeDays = 0 } = {}) {
   return url.toString();
 }
 
-module.exports = { POOLS, VARIANTS, urlFor, keywordsFor, chooseKeyword, CATEGORY_ACG };
+module.exports = { rotatePools, POOLS, VARIANTS, urlFor, keywordsFor, chooseKeyword, CATEGORY_ACG };

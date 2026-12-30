@@ -10,7 +10,7 @@ const repos = require('./repos');
 const burstPlanner = require('./burst');
 const slowMail = require('./slow-mail');
 const scheduleConfig = require('./schedule');
-const { chooseKeyword } = require('./pools');
+const { chooseKeyword, rotatePools } = require('./pools');
 const picker = require('./picker');
 const apiSender = require('./api-sender');
 const apiSession = require('./api-session');
@@ -351,15 +351,6 @@ async function apiNaturalAttempt(cfg, { session, friend, toUserId, source, pool,
 const MAX_POOL_FALLBACKS = 6;
 const POOL_RETRYABLE_CODES = new Set(['no-fresh-candidate', 'metric-filter', 'no-candidate']);
 
-function shufflePools(list) {
-  const arr = [...list];
-  for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [arr[i], arr[j]] = [arr[j], arr[i]];
-  }
-  return arr;
-}
-
 function isPoolCandidateError(err) {
   if (!err) return false;
   if (POOL_RETRYABLE_CODES.has(err.code)) return true;
@@ -505,9 +496,11 @@ async function apiAttempt(cfg, { dryRun = false, preselectedVideo = null, presel
       ? '当前会话只有推荐选片，请在「配置 → 视频来源」切换到「抖音默认推荐（纯 API）」'
       : '当前会话缺少视频池搜索，请重新登录并保存会话', 'session-search-unavailable');
   }
-  let pool = enabledPools.length ? enabledPools[Math.floor(Math.random() * enabledPools.length)] : null;
+  let pool = null;
   try {
     const history = recentVideoHistory(cfg.accountId);
+    const candidates = rotatePools(enabledPools, history.buckets).slice(0, MAX_POOL_FALLBACKS);
+    pool = candidates[0] || null;
     if (cfg.naturalShare) {
       const natSource = !apiOnly && !enabledPools.length && canFeedFallback ? 'recommend' : source;
       return await apiNaturalAttempt(cfg, { session, friend, toUserId, source: natSource, pool, history, dryRun });
@@ -519,7 +512,6 @@ async function apiAttempt(cfg, { dryRun = false, preselectedVideo = null, presel
       repos.logEvent('pool-recommend-fallback', { account: cfg.accountLabel, attempts: 0, reason: 'no-enabled-pool' });
       video = await pickRecommendVideo(cfg, session, history, { bucket: '默认推荐（兜底）' });
     } else {
-      const candidates = shufflePools(enabledPools).slice(0, MAX_POOL_FALLBACKS);
       let lastPoolErr = null;
       for (let i = 0; i < candidates.length; i++) {
         const candidatePool = candidates[i];

@@ -1,5 +1,3 @@
-// `npm run init` seeds a fresh database with the default account, but it must not resurrect an
-// account after the user deliberately deleted every account: a restart keeps the empty panel.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -22,11 +20,21 @@ test.after(() => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('init seeds a fresh database with the default account', () => {
+test('init seeds video pools without creating a placeholder account', () => {
   const out = runInit();
-  assert.match(out, /account: A/);
+  assert.match(out, /no accounts yet/);
   const repos = require('../src/repos');
-  assert.equal(repos.listAccounts().map((a) => a.label).join(','), 'A');
+  assert.equal(repos.listAccounts().length, 0);
+  assert.ok(repos.listPools().length > 0);
+});
+
+test('init preserves an existing account', () => {
+  const repos = require('../src/repos');
+  repos.upsertAccount({ label: 'mine', profileDir: path.join(dir, 'mine'), port: 9334, enabled: false });
+  require('../src/db').close();
+  assert.match(runInit(), /account: mine/);
+  assert.deepEqual(repos.listAccounts().map((a) => a.label), ['mine']);
+  assert.ok(!repos.getAccount('mine').enabled);
 });
 
 test('init does not recreate an account after every account was deleted', () => {

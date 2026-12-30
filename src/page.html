@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark light"><script>try{const t=localStorage.getItem("heartbeat-theme")||((window.matchMedia&&matchMedia("(prefers-color-scheme: light)").matches)?"light":"dark");document.documentElement.dataset.theme=t;}catch(e){document.documentElement.dataset.theme="dark";}</script><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%92%8C%3C/text%3E%3C/svg%3E">
-<title>心动投递 · 控制台</title>
+<title>火花计划 · 控制台</title>
 <style>
   :root{
     color-scheme:dark;
@@ -1947,7 +1947,7 @@ html[data-theme="light"] .slow-panel .slow-friend-note{background:rgba(255,255,2
   <aside class="sidebar">
     <div class="brand">
       <div class="logo">💌</div>
-      <div><div class="brand-name">心动投递</div><div class="brand-sub">Heartbeat Delivery · v__APP_VERSION__</div></div>
+      <div><div class="brand-name">火花计划</div><div class="brand-sub">Spark Plan · v__APP_VERSION__</div></div>
     </div>
     <nav class="nav" id="nav">
       <button class="nav-item active" data-view="home"><span class="ico">🏠</span>首页</button>
@@ -2908,7 +2908,7 @@ html[data-theme="light"] .slow-panel .slow-friend-note{background:rgba(255,255,2
       </div>
     </section>
 
-    <div class="footer-note">心动投递 · 控制台 · v__APP_VERSION__ · 数据自动刷新 15s · <span id="footTime">-</span></div>
+    <div class="footer-note">火花计划 · 控制台 · v__APP_VERSION__ · 数据自动刷新 15s · <span id="footTime">-</span></div>
   </main>
 </div>
 <div class="ai-pet" id="aiFab" role="button" tabindex="0" aria-label="打开 AI 助手" aria-expanded="false" aria-controls="aiChat" title="动画素材：dsh-pet · MIT">
@@ -7085,7 +7085,7 @@ function setAIActionMode(mode) {
 }
 function chatTime() { return new Date().toLocaleTimeString('zh-CN', { hour12: false, hour: '2-digit', minute: '2-digit' }); }
 function chatWelcome() {
-  return { role: 'assistant', content: '我是小蓝鲸，心动投递的 AI 助手。可以看当前账户的排班、会话、发送记录和配置；普通问答直接回答，写入操作按下方模式处理：确认一次，或由 AI 自动执行。', time: chatTime(), welcome: true };
+  return { role: 'assistant', content: '我是小蓝鲸，火花计划的 AI 助手。可以看当前账户的排班、会话、发送记录和配置；普通问答直接回答，写入操作按下方模式处理：确认一次，或由 AI 自动执行。', time: chatTime(), welcome: true };
 }
 const AI_PET_ASSETS = {
   idle: '/assets/dsh-pet/idle.webm',

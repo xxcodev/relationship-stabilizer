@@ -133,7 +133,7 @@ jobs:
             }
           }
 
-          const footer = '未签名构建；macOS 首次打开如提示「已损坏」：`xattr -dr com.apple.quarantine "/Applications/心动投递.app"`';
+          const footer = '未签名构建；macOS 首次打开如提示「已损坏」：`xattr -dr com.apple.quarantine "/Applications/火花计划.app"`';
           const body = notes ? `${notes}\n\n${footer}\n` : `${footer}\n`;
           fs.writeFileSync('release-notes.md', body, 'utf8');
           fs.writeFileSync('release-title.txt', title, 'utf8');

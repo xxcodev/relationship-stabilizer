@@ -20,7 +20,8 @@ function loadDotEnv() {
   }
 }
 
-loadDotEnv();
+// Test workers configure isolated credentials and databases instead of inheriting local .env values.
+if (!process.env.NODE_TEST_CONTEXT) loadDotEnv();
 
 const num = (v, d) => (v === undefined || v === '' || Number.isNaN(Number(v)) ? d : Number(v));
 const bool = (v, d) => (v === undefined ? d : /^(1|true|yes|on)$/i.test(String(v)));

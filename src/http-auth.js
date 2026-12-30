@@ -246,7 +246,7 @@ function createAuth({ envObj = process.env, required = false } = {}) {
       const headers = { 'Cache-Control': 'no-store' };
       // Avoid triggering native Basic Auth popups in browsers (e.g. Safari icon probes or expired-session fetches).
       if (!isBrowserRequest(req)) {
-        headers['WWW-Authenticate'] = 'Basic realm="Heartbeat Delivery", charset="UTF-8"';
+        headers['WWW-Authenticate'] = 'Basic realm="Spark Plan", charset="UTF-8"';
       }
       res.writeHead(401, headers).end('Authentication required');
       return false;

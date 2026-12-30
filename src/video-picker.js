@@ -41,14 +41,16 @@ function parseAgeDays(text, now = new Date()) {
   const full = value.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
   const short = value.match(/^(\d{1,2})-(\d{1,2})$/);
   const cn = value.match(/^(\d{1,2})月(\d{1,2})日$/);
-  let year, month, day;
-  if (full) { year = Number(full[1]); month = Number(full[2]); day = Number(full[3]); }
-  else if (short) { year = now.getFullYear(); month = Number(short[1]); day = Number(short[2]); }
-  else if (cn) { year = now.getFullYear(); month = Number(cn[1]); day = Number(cn[2]); }
-  else return null;
-  let date = new Date(year, month - 1, day, 23, 59, 59);
-  if (date.getTime() > now.getTime() + 86400000) date = new Date(year - 1, month - 1, day, 23, 59, 59);
-  return Math.max(0, (now.getTime() - date.getTime()) / 86400000);
+  // Search cards show China Standard Time, independent of the scheduler host's TZ.
+  const parts = full ? full.slice(2) : (short || cn)?.slice(1);
+  if (!parts) return null;
+  const [month, day] = parts.map(Number);
+  const offsetMs = 8 * 3600000;
+  const year = full ? Number(full[1]) : new Date(now.getTime() + offsetMs).getUTCFullYear();
+  const endOfDay = (y) => Date.UTC(y, month - 1, day, 23, 59, 59) - offsetMs;
+  let timestamp = endOfDay(year);
+  if (!full && timestamp > now.getTime() + 86400000) timestamp = endOfDay(year - 1);
+  return Math.max(0, (now.getTime() - timestamp) / 86400000);
 }
 
 /**
@@ -163,12 +165,14 @@ function describeMetricFilters(filters) {
 function buildHistory(rows = []) {
   const ids = new Set();
   const titles = new Set();
+  const buckets = new Set();
   for (const row of Array.isArray(rows) ? rows : []) {
     if (!row) continue;
+    if (row.bucket) buckets.add(row.bucket);
     if (row.video_id) ids.add(String(row.video_id));
     if (row.title) titles.add(normalizeTitle(row.title));
   }
-  return { ids, titles };
+  return { ids, titles, buckets };
 }
 
 /**

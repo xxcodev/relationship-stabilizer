@@ -937,6 +937,17 @@ test('POST endpoints return 400 on invalid JSON and 413 on oversized bodies', as
   const hugeJson = await hugeRes.json();
   assert.equal(hugeJson.ok, false);
   assert.match(hugeJson.error, /请求内容过大/);
+
+  // A streaming request has no Content-Length and reaches the in-loop size check.
+  const streamed = await fetch(url + '/api/config', {
+    method: 'POST',
+    duplex: 'half',
+    headers: { 'Content-Type': 'application/json' },
+    body: require('node:stream').Readable.from([Buffer.alloc(1024 * 1024), Buffer.alloc(64)]),
+  });
+  assert.equal(streamed.status, 413);
+  assert.match((await streamed.json()).error, /请求内容过大/);
+  assert.equal((await get('/api/config')).account, repos.getSetting('activeAccount'));
 });
 
 test('runSendJob sends sequentially to every enabled friend and handles partial or fatal failures', async () => {

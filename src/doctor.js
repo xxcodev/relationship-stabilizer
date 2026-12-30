@@ -107,7 +107,7 @@ async function run() {
       return null;
     }
   })();
-  results.push(acc ? ok('account', `${acc.label} → ${acc.friend || '(no friend)'} :${acc.port}`) : bad('account', 'none — run `npm run init` or `npm run migrate`'));
+  results.push(acc ? ok('account', `${acc.label} → ${acc.friend || '(no friend)'} :${acc.port}`) : bad('account', 'none — add an account in the dashboard or run `npm run migrate`'));
   return results;
 }
 

@@ -5,7 +5,7 @@
 
 ![P0:Electron 窗口加载现有控制面板](assets/app-p0.png)
 
-应用显示名为「心动投递」（Heartbeat Delivery，`appId com.dsh.heartbeat-delivery`）。
+应用显示名为「火花计划」（Spark Plan，`appId com.dsh.heartbeat-delivery`）。
 托盘「抖音画面…」/「扫码登录…」会在应用内打开画面窗口，扫码与验证码都在这里完成：
 
 ![应用内抖音画面：扫码登录/验证码都在里面完成](assets/app-viewer.png)
@@ -29,9 +29,9 @@
 ## 安装（macOS）
 
 1. 从 [GitHub Releases](https://github.com/xxcodev/relationship-stabilizer/releases) 下载
-   `heartbeat-delivery-0.10.0-arm64.dmg`（标准版）或 `heartbeat-delivery-bundled-0.10.0-arm64.dmg`（自带浏览器版），把「心动投递」拖进「应用程序」；
+   `heartbeat-delivery-0.10.0-arm64.dmg`（标准版）或 `heartbeat-delivery-bundled-0.10.0-arm64.dmg`（自带浏览器版），把「火花计划」拖进「应用程序」；
 2. 首次启动选数据目录：
-   - **新建**：默认在 `~/Library/Application Support/抖音转发/data`；
+   - **新建**：默认在 `~/Library/Application Support/火花计划/data`；
    - **使用已有目录**：指向原来 `douyin-forwarder/data`，可复用数据库、截图和 Chrome 登录态（免重新扫码）；
 3. 托盘菜单里可以：打开面板 / 抖音画面 / 暂停发送 / 重启调度 / 扫码登录 / 打开日志 / 打开数据目录 / 开机自启 / 退出。
 
@@ -46,7 +46,7 @@
 > 先 `launchctl bootout gui/$(id -u)/com.dsh.douyin-forwarder` 并停掉旧 dashboard，再启动应用。
 
 未签名构建：本机自己构建、自己双击不会有隔离属性，可直接打开；若从别处拷贝 / 下载后提示“无法验证开发者”，
-右键 →「打开」，或执行 `xattr -dr com.apple.quarantine "/Applications/心动投递.app"`。
+右键 →「打开」，或执行 `xattr -dr com.apple.quarantine "/Applications/火花计划.app"`。
 
 ## 开发运行
 
@@ -58,7 +58,7 @@ npm run app:dev      # Electron 窗口 + 托盘,开发隔离数据目录 data-ap
 | 项 | 开发（`app:dev`） | 打包后 |
 |---|---|---|
 | 面板端口 | `9420` | `9400` |
-| 数据目录 | `<repo>/data-app/` | macOS `~/Library/Application Support/心动投递/data`，或首次向导选择的目录 |
+| 数据目录 | `<repo>/data-app/` | macOS `~/Library/Application Support/火花计划/data`，或首次向导选择的目录 |
 | Chrome profile 端口 | `9433` | 沿用数据库里的账号端口（默认 `9333`） |
 
 可用环境变量覆盖：`DF_PORT`、`DF_DATA_DIR`（两者在打包版也生效，便于多实例/测试）。
@@ -83,7 +83,7 @@ Electron 主进程（app/main.js）—— 托盘、窗口、生命周期
 ## 打包
 
 ```bash
-npm run app:pack        # 只出未打包目录 dist/mac-arm64/心动投递.app,便于快速验证
+npm run app:pack        # 只出未打包目录 dist/mac-arm64/火花计划.app,便于快速验证
 npm run app:dist:mac    # dmg + zip (arm64)
 npm run app:dist:win    # Windows NSIS + zip（需在 Windows 上跑；本机构建 Windows 包需要 Wine）
 ```
@@ -121,7 +121,7 @@ npm run app:dist:win    # Windows NSIS + zip（需在 Windows 上跑；本机构
 quarantine 拦截，不是文件损坏。拖入「应用程序」后执行一次：
 
 ```bash
-xattr -dr com.apple.quarantine "/Applications/心动投递.app"
+xattr -dr com.apple.quarantine "/Applications/火花计划.app"
 ```
 
 之后正常双击；每个新版本替换 app 后需要再执行一次。彻底免除此提示需要 Developer ID 签名 + 公证。

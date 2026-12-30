@@ -17,7 +17,7 @@
   </script>
   <link rel="icon" type="image/png" href="/src/assets/app-icon.png" />
   <link rel="apple-touch-icon" href="/src/assets/app-icon.png" />
-  <title>心动投递 · 控制台</title>
+  <title>火花计划 · 控制台</title>
 </head>
 <body>
 <div class="ambient-bg" id="ambientBg" aria-hidden="true"><span class="ambient-blob a"></span><span class="ambient-blob b"></span></div>
@@ -25,15 +25,15 @@
   <div id="vue-mobile-chrome"></div>
   <aside class="sidebar">
     <div class="brand">
-      <div class="logo"><img class="logo-img" src="/src/assets/app-icon.png" alt="心动投递" /></div>
-      <div><div class="brand-name">心动投递</div><div class="brand-sub">Heartbeat Delivery · v__APP_VERSION__</div></div>
+      <div class="logo"><img class="logo-img" src="/src/assets/app-icon.png" alt="火花计划" /></div>
+      <div><div class="brand-name">火花计划</div><div class="brand-sub">Spark Plan</div></div>
     </div>
     <nav class="nav" id="nav">
-      <button class="nav-item active" data-view="home"><span class="ico">🏠</span>首页</button>
-      <button class="nav-item" data-view="accounts"><span class="ico">👤</span>账户</button>
-      <button class="nav-item" data-view="config"><span class="ico">⚙️</span>配置</button>
-      <button class="nav-item" data-view="records"><span class="ico">📋</span>记录</button>
-      <button class="nav-item" data-view="diagnostics"><span class="ico">🩺</span>排查</button>
+      <button class="nav-item active" data-view="home"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z"/></svg>首页</button>
+      <button class="nav-item" data-view="accounts"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8a4 4 0 1 0 8 0 4 4 0 0 0-8 0M4 21a8 6 0 0 1 16 0"/></svg>账户</button>
+      <button class="nav-item" data-view="config"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m4 0h10M3 17h10m4 0h4M7 7a2 2 0 1 0 4 0 2 2 0 0 0-4 0m6 10a2 2 0 1 0 4 0 2 2 0 0 0-4 0"/></svg>配置</button>
+      <button class="nav-item" data-view="records"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2-6L3 8m0-5v5h5m4-1v5l3 2"/></svg>记录</button>
+      <button class="nav-item" data-view="diagnostics"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>排查</button>
 </nav>
     <div class="side-foot">
       <button class="side-theme" id="themeToggle" type="button"><span id="themeIcon">🌙</span><span id="themeLabel">黑夜模式</span></button>
@@ -71,7 +71,7 @@
         <button class="btn slow-top" id="btnSlowTop" type="button" aria-label="开始慢递">
           <span class="slow-top-mark" aria-hidden="true"></span><span id="slowTopText">开始慢递</span>
         </button>
-        <button class="btn primary" id="btnSendNow">立即发送一次</button>
+        <button class="btn primary" id="btnSendNow"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3 3 10l8 3 3 8 7-18Zm0 0L11 13"/></svg><span id="sendNowText">立即发送一次</span></button>
       </div>
       <nav class="config-tabs home-tabs" id="homeTabs" role="tablist" aria-label="首页标签页">
         <button class="config-tab is-active" type="button" role="tab" data-home-tab="overview" aria-selected="true" aria-controls="homeTabOverview"><span class="n">01</span><span>总览与好友</span></button>
@@ -90,10 +90,23 @@
     <!-- ================= 首页 ================= -->
     <section class="view" id="view-home" data-view-panel="home">
       <div id="homeTabOverview">
+      <div class="hero-grid">
+        <div class="card hero-card">
+          <div class="card-head">
+            <div class="eyebrow">今日分享进度</div>
+            <span class="pill" id="homeEnabled">…</span>
+          </div>
+          <div class="hero-num"><span id="homeDone">-</span><span class="hero-den"> / <span id="homePlan">-</span> 条</span></div>
+          <div id="homePerFriendNote"></div>
+          <div class="share-ring" id="homeBar" aria-label="今日完成比例"><span id="homePercent">0%</span></div>
+          <div class="hero-meta">
+            <span>剩余 <b id="homeLeft">-</b> 条</span>
+            <span>下次 <b id="homeNext">-</b></span>
+          </div>
+        </div>
       <div class="card slow-card" id="slowCard">
-        <div class="slow-card-icon" aria-hidden="true">☾</div>
         <div class="slow-card-copy">
-          <div class="eyebrow">慢递 · 细水长流</div>
+          <div class="eyebrow"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 13a9 9 0 1 1-10-10 7.5 7.5 0 0 0 10 10Z"/></svg>慢递</div>
           <div class="slow-card-title" id="slowTitle">把喜欢的，慢慢递给你</div>
           <div class="slow-card-sub" id="slowSub">点「开始慢递」，选时长、节奏和收件人</div>
           <div class="slow-card-meta" id="slowMeta"></div>
@@ -108,43 +121,36 @@
           <div class="slow-card-actions">
             <button class="btn primary" id="btnSlowStart" type="button" hidden>开始慢递</button>
             <button class="btn ghost" id="btnSlowStop" type="button" hidden>提前收束</button>
-            <button class="btn ghost sm" id="btnSlowSetup" type="button">设置</button>
+            <button class="btn ghost sm" id="btnSlowSetup" type="button">慢递设置</button>
           </div>
         </div>
+      </div>
+
+      </div>
+      <div class="card stats">
+        <div class="stat"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9ZM8 12l3 3 5-6"/></svg><div class="k">发送成功率</div><div class="v ok" id="statRate">-</div></div>
+        <div class="stat"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9ZM12 7v6m0 3v.5"/></svg><div class="k">今日失败</div><div class="v" id="statFail">-</div></div>
+        <div class="stat"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h7l11 11-6 6L3 10Zm4 4h.01"/></svg><div class="k">最常分享</div><div class="v small" id="statTop">-</div></div>
+        <div class="stat"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3 3 10l8 3 3 8 7-18Zm0 0L11 13"/></svg><div class="k">累计发送</div><div class="v" id="statTotal">-</div></div>
       </div>
 
       <div class="hero-grid">
-        <div class="card hero-card">
-          <div class="card-head">
-            <div>
-              <div class="eyebrow">今日进度</div>
-              <div class="hero-num"><span id="homeDone">-</span><span class="hero-den">/ <span id="homePlan">-</span></span></div>
-              <div class="field-note" id="homePerFriendNote" style="margin-top:4px"></div>
-            </div>
-            <span class="pill" id="homeEnabled">…</span>
-          </div>
-          <div class="progress"><div id="homeBar"></div></div>
-          <div class="hero-meta">
-            <span>剩余 <b id="homeLeft">-</b> 条</span>
-            <span>下次 <b id="homeNext">-</b></span>
-            <span>累计 <b id="homeTotal">-</b> 条</span>
-            <span>更新 <b id="homeUpdated">-</b></span>
-          </div>
-        </div>
-        <div class="card">
-          <div class="card-head"><div class="eyebrow">纯 API 会话</div><span class="pill" id="homeApiPill">…</span></div>
-          <div class="kv"><span>运行模式</span><b id="homeApiMode">纯 API（零浏览器）</b></div>
-          <div class="kv"><span>会话状态</span><b id="homeApiSession">-</b></div>
-          <div class="kv"><span>可选好友</span><b id="homeApiFriend">-</b></div>
-          <div class="card-actions"><button class="btn ghost sm" data-goto="accounts">管理会话</button></div>
-        </div>
+      <div class="card">
+          <div class="card-head"><div class="eyebrow">今日时刻表</div><span class="muted">更新于 <span id="homeUpdated">-</span></span></div>
+          <div class="chips timeline-wrap" id="homeTimeline"><span class="muted">加载中…</span></div>
+          <div class="eyebrow mt">分类分布</div>
+          <div class="chips mt" id="homeBuckets"><span class="muted">加载中…</span></div>
       </div>
 
-      <div class="stats">
-        <div class="card stat"><div class="k">发送成功率</div><div class="v ok" id="statRate">-</div></div>
-        <div class="card stat"><div class="k">今日失败</div><div class="v" id="statFail">-</div></div>
-        <div class="card stat"><div class="k">最常分类</div><div class="v small" id="statTop">-</div></div>
-        <div class="card stat"><div class="k">累计发送</div><div class="v" id="statTotal">-</div></div>
+
+
+        <div class="card">
+          <div class="card-head"><div class="eyebrow">账户状态</div><span class="pill" id="homeApiPill">…</span></div>
+          <div class="kv"><span>视频来源</span><b id="homeApiMode">—</b></div>
+          <div class="kv"><span>登录状态</span><b id="homeApiSession">-</b></div>
+          <div class="kv"><span>好友</span><b id="homeApiFriend">-</b></div>
+          <div class="card-actions"><button class="btn ghost sm" data-goto="accounts">管理账户</button></div>
+        </div>
       </div>
 
       <div class="home-wide-split">
@@ -154,7 +160,7 @@
         <span class="section-num">友</span>
         <div>
           <div class="eyebrow">好友与自动已读</div>
-          <div class="section-sub">系统后台自动同步关注/粉丝并按 UID 跟踪改名；下方开关直接控制视频投递与定时自动已读。</div>
+          <div class="section-sub">选择要分享视频或自动已读的好友。</div>
         </div>
       </div>
       <div class="friends-hub-right">
@@ -281,15 +287,6 @@
   </section>
 
       <div class="home-wide-side">
-      <div class="card" style="margin-bottom:16px">
-          <div class="card-head"><div class="eyebrow">今天的时刻表</div></div>
-          <div class="chips timeline-wrap" id="homeTimeline"><span class="muted">加载中…</span></div>
-          <div class="eyebrow mt">分类分布</div>
-          <div class="chips mt" id="homeBuckets"><span class="muted">加载中…</span></div>
-      </div>
-
-
-
       <div class="card" style="margin-bottom:16px">
         <div class="card-head"><div class="eyebrow">最近发送</div><button class="btn ghost sm" data-goto="records">查看全部</button></div>
         <div class="table-wrap" style="border:0">
@@ -519,12 +516,13 @@
         </div>
 
         <div class="card add-account-card">
+          <img class="setup-logo" src="/src/assets/app-icon.png" width="52" height="52" alt="" />
           <div class="card-head">
-            <div><div class="eyebrow">添加账户</div><div class="add-account-sub" id="newAcctLoginHint">应用内扫码登录，不依赖外部浏览器</div></div>
+            <div><div class="eyebrow">添加账户</div><div class="add-account-sub" id="newAcctLoginHint">用抖音扫一扫，添加你的账户。</div></div>
           </div>
           <button class="btn primary add-account-cta" id="newAcctQr" type="button" disabled>扫码添加账户</button>
           <div class="field-note add-account-msg" id="newAcctMsg"></div>
-          <div class="field-note" id="newAcctLoginNote">新账户默认暂停，扫码登录后自动识别昵称并保存会话。</div>
+          <div class="field-note" id="newAcctLoginNote">添加后默认暂停，设置好好友和排班再开启分享。</div>
           <details class="advanced-add">
             <summary>高级选项：手动创建</summary>
             <div class="form">
@@ -1021,7 +1019,7 @@
       </div>
     </section>
 
-    <div class="footer-note">心动投递 · 控制台 · v__APP_VERSION__ · 数据自动刷新 15s · <span id="footTime">-</span></div>
+    <div class="footer-note">火花计划 · 控制台 · v__APP_VERSION__ · 数据自动刷新 15s · <span id="footTime">-</span></div>
   </main>
 </div>
 <div class="ai-pet" id="aiFab" role="button" tabindex="0" aria-label="打开 AI 助手" aria-expanded="false" aria-controls="aiChat" title="动画素材：dsh-pet · MIT">

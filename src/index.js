@@ -71,22 +71,9 @@ async function main() {
       dbReady();
       const repos = require('./repos');
       const { POOLS } = require('./pools');
-      // Only a fresh database gets the default account: when every account was deleted on
-      // purpose, a restart must keep the panel's empty "add an account" state instead of
-      // silently recreating a placeholder account.
-      const fresh = repos.listPools().length === 0;
+      // Leave a new installation empty until the user adds their own account.
       repos.seedPools(POOLS);
-      let acc = repos.getAccount();
-      if (!acc && fresh) {
-        repos.upsertAccount({
-          label: 'A',
-          profileDir: path.resolve(process.env.PROFILE_DIR || path.join(require('./env').DATA_DIR, 'profile-a')),
-          port: Number(process.env.ACCOUNT_PORT || 9333),
-          friend: process.env.FRIEND || '',
-          enabled: true,
-        });
-        acc = repos.getAccount();
-      }
+      const acc = repos.getAccount();
       if (acc) {
         if (!repos.listBands(acc.id).length) {
           repos.replaceBands(acc.id, [

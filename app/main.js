@@ -19,9 +19,9 @@ const sessionRefresh = require('../src/session-refresh');
 const DEV = !app.isPackaged;
 const ROOT = path.resolve(__dirname, '..');
 const DEFAULT_PORT = DEV ? 9420 : 9400;
-const TITLE = '心动投递';
+const TITLE = '火花计划';
 // older builds used this name; keep their settings.json when upgrading
-const LEGACY_TITLES = ['抖音转发'];
+const LEGACY_TITLES = ['心动投递', '抖音转发'];
 
 // `scripts/build-app.js --variant bundled` writes app/variant.json into the package.
 const VARIANT = (() => {
@@ -698,7 +698,7 @@ async function openInAppLogin({ label = null, name = '', friend = '', isNew = fa
 
   const partition = partitionFor(targetLabel);
   const ses = session.fromPartition(partition);
-  const ua = ses.getUserAgent().replace(/\s*Electron\/[^\s]+/g, '').replace(/\s*心动投递\/[^\s]+/g, '');
+  const ua = ses.getUserAgent().replace(/\s*Electron\/[^\s]+/g, '').replace(/\s*火花计划\/[^\s]+/g, '');
   ses.setUserAgent(ua);
 
   let bounds = {};

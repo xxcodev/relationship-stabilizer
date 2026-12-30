@@ -2,3 +2,4 @@
 @import "tailwindcss";
 @import "./legacy-base.css" layer(legacy);
 @import "./responsive-modern.css";
+@import "./home.css";

@@ -39,7 +39,7 @@ const snap = ref({
   accounts: [],
 });
 
-const pageTitle = computed(() => VIEW_LABELS[snap.value.view] || '心动投递');
+const pageTitle = computed(() => VIEW_LABELS[snap.value.view] || '火花计划');
 
 const dotColor = computed(() => {
   if (snap.value.svcType === 'ok') return 'var(--ok)';
@@ -147,7 +147,7 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <div class="flex items-center gap-1.5 shrink-0">
+    <div v-if="snap.accounts.length" class="flex items-center gap-1.5 shrink-0">
       <button
         type="button"
         class="btn primary sm"
@@ -193,9 +193,9 @@ onUnmounted(() => {
       <aside class="hb-mobile-drawer">
         <div class="flex items-center justify-between gap-2 pb-3" style="border-bottom: 1px solid var(--line);">
           <div class="flex items-center gap-2.5 min-w-0">
-            <div class="logo" style="width: 34px; height: 34px;"><img :src="appIconUrl" alt="心动投递" class="logo-img" /></div>
+            <div class="logo" style="width: 34px; height: 34px;"><img :src="appIconUrl" alt="火花计划" class="logo-img" /></div>
             <div class="min-w-0">
-              <div class="font-bold text-sm truncate">心动投递</div>
+              <div class="font-bold text-sm truncate">火花计划</div>
               <div class="text-[11px] truncate" style="color: var(--dim2);">
                 {{ username ? `管理员：${username}` : '移动控制台' }}
               </div>
@@ -243,7 +243,7 @@ onUnmounted(() => {
         </div>
 
         <!-- Service Controls -->
-        <div class="space-y-2">
+        <div v-if="snap.accounts.length" class="space-y-2">
           <div class="text-[11px] font-semibold uppercase tracking-wider" style="color: var(--dim2);">服务与慢递控制</div>
           <div class="grid grid-cols-2 gap-2">
             <button

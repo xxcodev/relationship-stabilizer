@@ -56,7 +56,7 @@ function authorize(req, res, { activeAuth = null, envObj = process.env } = {}) {
   if (activeAuth && activeAuth.authenticated(req)) return true;
   res.writeHead(401, {
     'Content-Type': 'application/json; charset=utf-8',
-    'WWW-Authenticate': 'Bearer realm="Heartbeat Delivery MCP"',
+    'WWW-Authenticate': 'Bearer realm="Spark Plan MCP"',
   }).end(JSON.stringify({ ok: false, error: 'MCP authentication required' }));
   return false;
 }

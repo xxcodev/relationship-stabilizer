@@ -594,8 +594,8 @@ function renderSlow() {
   } else {
     const est = slow.estimate || slowEstimateFor(cfg);
     const friendBit = cfg.friend ? '，隔几分钟发一条给 ' + cfg.friend : '';
-    subText = '接下来 ' + slowMinutesText(cfg.durationMin) + friendBit + ' · 预计 ' + est.min + '–' + est.max + ' 条';
-    metaHtml = '间隔 ' + slowGapText(cfg.minGapSec, cfg.maxGapSec) + ' · 不短于上条视频 +5 秒 · 上限 ' + (cfg.maxSends || 0) + ' 条';
+    subText = slowMinutesText(cfg.durationMin) + '内' + friendBit + '，预计分享 ' + est.min + '–' + est.max + ' 条';
+    metaHtml = '间隔 ' + slowGapText(cfg.minGapSec, cfg.maxGapSec) + ' · 最多 ' + (cfg.maxSends || 0) + ' 条';
     warning = slowCardWarning(slow);
   }
   const topBtn = $('#btnSlowTop');
@@ -944,21 +944,21 @@ function renderHome() {
   $('#statTotal').textContent = d.totalSends ?? '-';
   $('#homeLeft').textContent = left;
   $('#homeNext').textContent = homeNextLabel(d);
-  $('#homeTotal').textContent = d.totalSends ?? '-';
   $('#homeUpdated').textContent = d.generatedAt ? timeOf(d.generatedAt) : '-';
-  $('#homeBar').style.width = (plan ? Math.min(100, (done / plan) * 100) : 0) + '%';
-  setPill($('#homeEnabled'), d.enabled ? '运行中' : '已暂停', d.enabled ? 'ok' : 'warn');
+  const percent = plan ? Math.min(100, Math.round(done / plan * 100)) : 0;
+  $('#homeBar').style.setProperty('--progress', percent + '%');
+  $('#homePercent').textContent = percent + '%';
+  setPill($('#homeEnabled'), d.enabled ? '计划已开启' : '计划已暂停', d.enabled ? 'ok' : 'warn');
 
+  $('#homeApiMode').textContent = d.slow?.videoSource === 'recommend' ? '默认推荐' : '视频池搜索';
   if (api.present) {
-    setPill($('#homeApiPill'), api.valid ? '会话可用' : '会话过期', api.valid ? 'ok' : 'bad');
-    $('#homeApiMode').textContent = '纯 API（零浏览器）';
+    setPill($('#homeApiPill'), api.valid ? '已登录' : '需重新登录', api.valid ? 'ok' : 'bad');
     $('#homeApiSession').textContent = api.valid ? ('可用 · ' + (api.ageHours ?? '-') + 'h 前') : (api.reason || '不可用');
-    $('#homeApiFriend').textContent = (d.friends || []).length + ' 位账户好友 / ' + (api.friendCount || 0) + ' 个会话好友';
+    $('#homeApiFriend').textContent = (d.friends || []).length + ' 位已开启分享 / ' + (api.friendCount || 0) + ' 位可选';
   } else {
-    setPill($('#homeApiPill'), '未配置会话', 'warn');
-    $('#homeApiMode').textContent = '纯 API（零浏览器）';
-    $('#homeApiSession').textContent = '未导入 / 未刷新';
-    $('#homeApiFriend').textContent = (d.friends || []).length + ' 位账户好友';
+    setPill($('#homeApiPill'), '未登录', 'warn');
+    $('#homeApiSession').textContent = '请先登录抖音';
+    $('#homeApiFriend').textContent = (d.friends || []).length + ' 位已开启分享';
   }
   renderSlow();
 
@@ -1661,7 +1661,7 @@ async function pollSendJob() {
   if (state.sendJobPolling) return;
   state.sendJobPolling = true;
   setSendButtonsDisabled(true);
-  const btn = $('#btnSendNow');
+  const btn = $('#sendNowText');
   try {
     let maxLoops = 80;
     for (let i = 0; i < maxLoops; i++) {
@@ -1725,9 +1725,10 @@ function renderAccounts() {
   const reconnect = $('#acctReconnect');
   reconnect.hidden = !dockerLogin || !active;
   reconnect.onclick = active ? () => openLoginWorkspace({ label: active.label }, active.name || active.label) : null;
+  document.body.classList.toggle('no-accounts', !active);
   $('#newAcctQr').disabled = false;
-  $('#newAcctLoginHint').textContent = dockerLogin ? '在网页里用抖音 App 扫码登录' : '应用内扫码登录，不依赖外部浏览器';
-  $('#newAcctLoginNote').textContent = dockerLogin ? '确认账号并保存会话后，新账户会以暂停状态添加。' : '新账户默认暂停，扫码登录后自动识别昵称并保存会话。';
+  $('#newAcctLoginHint').textContent = '用抖音扫一扫，添加你的账户。';
+  $('#newAcctLoginNote').textContent = '添加后默认暂停，设置好好友和排班再开启分享。';
   if (active) {
     $('#acctTitle').textContent = active.name || active.label;
     $('#acctLabelSub').textContent = (active.friends || []).length + ' 位好友 · ' + active.port + ' 端口 · ' + (active.enabled ? '运行中' : '已暂停');
@@ -4155,7 +4156,7 @@ function setAIActionMode(mode) {
 }
 function chatTime() { return new Date().toLocaleTimeString('zh-CN', { hour12: false, hour: '2-digit', minute: '2-digit' }); }
 function chatWelcome() {
-  return { role: 'assistant', content: '我是小蓝鲸，心动投递的 AI 助手。可以看当前账户的排班、会话、发送记录和配置；普通问答直接回答，写入操作按下方模式处理：确认一次，或由 AI 自动执行。', time: chatTime(), welcome: true };
+  return { role: 'assistant', content: '我是小蓝鲸，火花计划的 AI 助手。可以看当前账户的排班、会话、发送记录和配置；普通问答直接回答，写入操作按下方模式处理：确认一次，或由 AI 自动执行。', time: chatTime(), welcome: true };
 }
 const AI_PET_ASSETS = {
   idle: '/assets/dsh-pet/idle.webm',

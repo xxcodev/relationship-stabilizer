@@ -15,7 +15,7 @@ const AI_MODES = ['off', 'moderate', 'rank'];
 const SOURCES = ['pool', 'recommend'];
 
 const SYSTEM_ACTIONS =
-  '你是「心动投递」的受控操作规划器。只返回 JSON，不要 Markdown，不要解释。' +
+  '你是「火花计划」的受控操作规划器。只返回 JSON，不要 Markdown，不要解释。' +
   '你可以提议少量账户操作，但绝不执行；每次操作都必须由用户在界面上再次确认。' +
   '只有用户明确要求改变/操作时才返回 actions；只是咨询、问原因、让你分析时 actions=[]。' +
   '只能使用下面这些 type，不能发明新的 type：\n' +

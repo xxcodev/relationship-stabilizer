@@ -10,6 +10,7 @@ const apiSession = require('./api-session');
 const apiSender = require('./api-sender');
 const videoPicker = require('./video-picker');
 const friendPicker = require('./friend-picker');
+const { chooseKeyword, rotatePools } = require('./pools');
 
 const CACHE_TTL_MS = 15 * 60 * 1000;
 const AUTO_COOLDOWN_MS = 2 * 60 * 1000;
@@ -174,25 +175,18 @@ function pickNextFriend(friendRows, counts, lastFriend = null) {
   return { name: chosen, userid: (row && row.userid) || '' };
 }
 
-function popFromCache(accountLabel, scopeKeys, usedIds, history) {
+function popFromCache(accountLabel, scopeKey, usedIds, history) {
   pruneExpiredCache();
-  const keysToCheck = Array.isArray(scopeKeys)
-    ? scopeKeys.map((scopeKey) => `${accountLabel}::${scopeKey}`)
-    : [...candidateCache.keys()].filter((k) => k.startsWith(`${accountLabel}::`));
-  for (const key of keysToCheck) {
-    const entry = candidateCache.get(key);
-    if (!entry || !Array.isArray(entry.items)) continue;
-    while (entry.items.length) {
-      const item = entry.items.shift();
-      if (!item || !item.awemeId) continue;
-      const id = String(item.awemeId);
-      if (usedIds.has(id)) continue;
-      if (history && history.ids && history.ids.has(id)) continue;
-      if (history && history.titles && history.titles.has(videoPicker.normalizeTitle(item.title))) continue;
-      if (!entry.items.length) candidateCache.delete(key);
-      return item;
-    }
-    candidateCache.delete(key);
+  const key = `${accountLabel}::${scopeKey}`;
+  const entry = candidateCache.get(key);
+  if (!entry) return null;
+  while (entry.items.length) {
+    const item = entry.items.shift();
+    if (!entry.items.length) candidateCache.delete(key);
+    const id = String(item.awemeId);
+    if (usedIds.has(id) || history.ids.has(id)) continue;
+    if (history.titles.has(videoPicker.normalizeTitle(item.title))) continue;
+    return item;
   }
   return null;
 }
@@ -206,109 +200,74 @@ async function defaultFetchCandidates(acc, cfg, { poolName = '' } = {}) {
     throw err;
   }
 
-  const effectiveFilters = cfg.metricFilters || null;
-  const wantRecommend = poolName === '默认推荐' || (!poolName && cfg.videoSource === 'recommend');
-  const enabledPools = Array.isArray(cfg.pools) ? cfg.pools.filter((p) => p.enabled) : [];
-  const allPools = Array.isArray(cfg.pools) ? cfg.pools : [];
-
-  if (wantRecommend) {
+  const options = { banWords: cfg.banWords || [], filters: cfg.metricFilters || null };
+  if (!poolName || poolName === '默认推荐') {
+    if (!poolName && !session.feedUrl) throw new Error('没有可用的推荐视频');
     const { candidates } = await apiSender.collectFeedCandidates(session, {
-      banWords: cfg.banWords || [],
+      ...options,
       maxAgeDays: cfg.ageEnabled === false ? 0 : (cfg.recommendMaxAgeDays || 30),
-      filters: effectiveFilters,
     });
-    return {
-      scopeKey: 'recommend',
-      items: (candidates || []).map((c) => ({ ...c, bucket: '默认推荐', source: 'recommend' })),
-    };
+    const bucket = poolName || '默认推荐（兜底）';
+    return { items: candidates.map((c) => ({ ...c, bucket, source: 'recommend' })) };
   }
 
-  const targets = poolName
-    ? allPools.filter((p) => p.name === poolName)
-    : enabledPools.slice().sort(() => Math.random() - 0.5);
-
-  if (poolName && !targets.length) {
-    const err = new Error(`分类「${poolName}」不存在`);
-    err.statusCode = 404;
-    throw err;
-  }
-
-  if (!targets.length || !session.searchUrl) {
-    if (session.feedUrl) {
-      const { candidates } = await apiSender.collectFeedCandidates(session, {
-        banWords: cfg.banWords || [],
-        maxAgeDays: cfg.ageEnabled === false ? 0 : (cfg.recommendMaxAgeDays || 30),
-        filters: effectiveFilters,
-      });
-      return {
-        scopeKey: 'recommend',
-        items: (candidates || []).map((c) => ({ ...c, bucket: '默认推荐（兜底）', source: 'recommend' })),
-      };
-    }
-    throw new Error('当前会话缺少视频搜索或推荐流接口，请先刷新会话');
-  }
-
-  let lastErr = null;
-  const maxTry = poolName ? 1 : Math.min(targets.length, 4);
-  for (let i = 0; i < maxTry; i += 1) {
-    const pool = targets[i];
-    try {
-      const { candidates } = await apiSender.collectSearchCandidates(session, {
-        keyword: pool.keyword,
-        banWords: cfg.banWords || [],
-        maxAgeDays: cfg.ageEnabled === false ? 0 : (cfg.maxVideoAgeDays || 7),
-        filters: effectiveFilters,
-      });
-      if (candidates && candidates.length) {
-        return {
-          scopeKey: `pool:${pool.name}`,
-          items: candidates.map((c) => ({ ...c, bucket: pool.name, source: 'pool' })),
-        };
-      }
-    } catch (e) {
-      lastErr = e;
-      if (e && e.code === 'session-login-required') throw e;
-    }
-  }
-
-  if (!poolName && session.feedUrl) {
-    const { candidates } = await apiSender.collectFeedCandidates(session, {
-      banWords: cfg.banWords || [],
-      maxAgeDays: cfg.ageEnabled === false ? 0 : (cfg.recommendMaxAgeDays || 30),
-      filters: effectiveFilters,
-    });
-    if (candidates && candidates.length) {
-      return {
-        scopeKey: 'recommend',
-        items: candidates.map((c) => ({ ...c, bucket: '默认推荐（兜底）', source: 'recommend' })),
-      };
-    }
-  }
-
-  throw lastErr || new Error('没有符合过滤条件的新视频候选');
+  const pool = (cfg.pools || []).find((p) => p.name === poolName);
+  if (!pool) throw Object.assign(new Error(`分类「${poolName}」不存在`), { statusCode: 404 });
+  if (!session.searchUrl) throw new Error('当前无法搜索视频，请重新登录');
+  const keyword = chooseKeyword(pool);
+  const { candidates } = await apiSender.collectSearchCandidates(session, {
+    ...options,
+    keyword: keyword.startsWith('@') ? pool.name : keyword,
+    maxAgeDays: cfg.ageEnabled === false ? 0 : (cfg.maxVideoAgeDays || 7),
+  });
+  return { items: candidates.map((c) => ({ ...c, bucket: pool.name, source: 'pool' })) };
 }
 
-async function acquireVideo(acc, cfg, state, { poolName = '', history, usedIds, fetchCandidatesFn = defaultFetchCandidates } = {}) {
-  const scopeKeys = poolName
-    ? (poolName === '默认推荐' ? ['recommend'] : [`pool:${poolName}`])
-    : (cfg.videoSource === 'recommend' ? ['recommend'] : null);
+function plannedPoolOrder(cfg, state, history) {
+  const planned = (state.points || [])
+    .flatMap((p) => p?.plannedVideos || [])
+    .filter((v) => v?.awemeId && v.bucket)
+    .reverse()
+    .map((v) => v.bucket);
+  return rotatePools((cfg.pools || []).filter((p) => p.enabled), [...planned, ...history.buckets]);
+}
 
-  const cached = popFromCache(acc.label, scopeKeys, usedIds, history);
-  if (cached) return { video: cached, fromCache: true };
+async function acquireVideo(acc, cfg, { poolName, history, usedIds, fetchCandidatesFn, poolOrder }) {
+  async function take(name) {
+    const scope = !name ? 'fallback' : (name === '默认推荐' ? 'recommend' : `pool:${name}`);
+    const cached = popFromCache(acc.label, scope, usedIds, history);
+    if (cached) return { video: cached, fromCache: true };
 
-  const fetched = await fetchCandidatesFn(acc, cfg, { poolName });
-  const freshItems = Array.isArray(fetched && fetched.items) ? fetched.items : [];
-  const filtered = videoPicker.filterHistory(freshItems, history).filter((item) => item && item.awemeId && !usedIds.has(String(item.awemeId)));
-  if (!filtered.length) {
-    throw new Error(poolName ? `分类「${poolName}」暂无更多未发新视频` : '暂无更多未发新视频，请稍后或放宽筛选条件');
+    const { items } = await fetchCandidatesFn(acc, cfg, { poolName: name });
+    const fresh = videoPicker.filterHistory(items, history)
+      .filter((item) => item.awemeId && !usedIds.has(String(item.awemeId)));
+    if (!fresh.length) throw new Error(name ? `分类「${name}」暂无更多未发新视频` : '暂无更多未发新视频');
+    const [video, ...rest] = fresh;
+    if (rest.length) candidateCache.set(`${acc.label}::${scope}`, { fetchedAt: Date.now(), items: rest });
+    return { video, fromCache: false };
   }
-  const chosen = filtered[0];
-  const rest = filtered.slice(1);
-  if (rest.length) {
-    const cacheKey = `${acc.label}::${(fetched && fetched.scopeKey) || (poolName ? `pool:${poolName}` : 'default')}`;
-    candidateCache.set(cacheKey, { fetchedAt: Date.now(), items: rest });
+
+  if (poolName || cfg.videoSource === 'recommend') return take(poolName || '默认推荐');
+
+  // Rotate before reading the cache. A failed pool sits out this batch only.
+  let lastError;
+  for (let attempt = 0; attempt < 4 && poolOrder.length; attempt++) {
+    const pool = poolOrder.shift();
+    try {
+      const picked = await take(pool.name);
+      poolOrder.push(pool);
+      return picked;
+    } catch (err) {
+      if (err.code === 'session' || err.code === 'session-login-required') throw err;
+      lastError = err;
+    }
   }
-  return { video: chosen, fromCache: false };
+  try {
+    return await take('');
+  } catch (err) {
+    if (err.code === 'session' || err.code === 'session-login-required') throw err;
+    throw lastError || err;
+  }
 }
 
 function getSlotEntry(point, slot) {
@@ -340,6 +299,7 @@ async function prepareVideos(acc, state, {
 } = {}) {
   const history = videoPicker.buildHistory(repos.listRecentSentVideos(acc.id, 30));
   const usedIds = collectUsedIds(state);
+  const poolOrder = plannedPoolOrder(cfg, state, history);
   const friendRows = Array.isArray(cfg.friendRows) && cfg.friendRows.length
     ? cfg.friendRows
     : repos.listFriends(acc.id).filter((f) => f.enabled).map((f) => ({ name: f.name, userid: f.userid || '' }));
@@ -379,8 +339,9 @@ async function prepareVideos(acc, state, {
       }
 
       try {
-        const picked = await acquireVideo(acc, cfg, state, {
+        const picked = await acquireVideo(acc, cfg, {
           poolName,
+          poolOrder,
           history,
           usedIds,
           fetchCandidatesFn,
@@ -447,13 +408,16 @@ async function swapSlotVideo(acc, state, {
   const existing = getSlotEntry(point, slotNum);
   const history = videoPicker.buildHistory(repos.listRecentSentVideos(acc.id, 30));
   const usedIds = collectUsedIds(state);
+  const poolOrder = plannedPoolOrder(cfg, state, history);
+  if (poolOrder.length > 1 && poolOrder[0].name === existing?.bucket) poolOrder.push(poolOrder.shift());
   if (existing && existing.awemeId) {
     addRejected(state, existing.awemeId);
     usedIds.add(String(existing.awemeId));
   }
 
-  const picked = await acquireVideo(acc, cfg, state, {
+  const picked = await acquireVideo(acc, cfg, {
     poolName,
+    poolOrder,
     history,
     usedIds,
     fetchCandidatesFn,

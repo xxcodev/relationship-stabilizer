@@ -731,7 +731,7 @@ function listRecentSentVideos(accountId, days = 30) {
   const since = new Date(Date.now() - Math.max(1, Number(days) || 30) * 86400000).toISOString();
   return db.open()
     .prepare(
-      `SELECT video_id, title, friend, ts FROM sends
+      `SELECT video_id, title, friend, bucket, ts FROM sends
        WHERE account_id = ? AND ok = 1 AND ts >= ?
        ORDER BY ts DESC`
     )

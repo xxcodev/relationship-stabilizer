@@ -64,6 +64,13 @@ test('parseAgeDays understands common card date labels', () => {
   assert.equal(parseAgeDays('没有日期', now), null);
 });
 
+test('undated years roll over at midnight in China regardless of host time zone', () => {
+  const now = new Date('2026-12-31T16:30:00Z');
+  assert.equal(parseAgeDays('· 1月1日', now), 0);
+  assert.equal(parseAgeDays('· 12-31', now), 1801 / 86400);
+  assert.equal(parseAgeDays('· 2026-12-31', now), 1801 / 86400);
+});
+
 test('filterRecent drops known-old and undated videos', () => {
   const now = new Date('2026-11-25T12:00:00+08:00');
   const fresh = filterRecent([

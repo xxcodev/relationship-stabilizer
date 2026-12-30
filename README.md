@@ -1,6 +1,6 @@
 <div align="center">
-  <img src="logo.png" alt="心动投递 Heartbeat Delivery" width="96" height="96" style="border-radius: 22px;" />
-  <h1>心动投递 · Heartbeat Delivery</h1>
+  <img src="logo.png" alt="火花计划 Spark Plan" width="96" height="96" style="border-radius: 22px;" />
+  <h1>火花计划 · Spark Plan</h1>
   <p><strong>把喜欢的抖音视频，按自己的节奏慢慢递给重要的人。</strong></p>
   <p>
     支持纯 API 调度、多好友 24h 泳道排班、今日待发预选、慢递、互关自动已读与 AI 选片；<br/>
@@ -19,7 +19,7 @@
 
 ## 简介
 
-**心动投递（`douyin-forwarder`）** 是一个数据默认落盘在本机 SQLite（可选 MySQL / PostgreSQL）的多账号抖音视频定时转发助手。
+**火花计划（`douyin-forwarder`）** 是一个数据默认落盘在本机 SQLite（可选 MySQL / PostgreSQL）的多账号抖音视频定时转发助手。
 
 它以**纯 HTTP API 调度为主、受控浏览器（Playwright）兜底与续期为辅**：平时无需常驻打开浏览器窗口即可低开销完成选片、转发与已读；在需要扫码登录、刷新会话或处理人机验证时，可直接在桌面端或 Docker 网页内置的登录工作区（noVNC）中完成。
 
@@ -106,12 +106,12 @@ npm install
 cp .env.example .env      # 可选，默认值即可运行
 
 npm run doctor            # 环境自检：Node / SQLite / 数据目录 / 浏览器 / 端口
-npm run init              # 初始化数据库、默认视频池与排班配置
+npm run init              # 初始化数据库和视频池，不创建默认账户
 npm run verify            # 跨层冒烟测试（不触碰调度与浏览器）
 npm run dashboard         # 启动控制台：http://127.0.0.1:9400
 ```
 
-另开终端启动后台调度（或配置为系统守护进程，见 [docs/daemon.md](docs/daemon.md)）：
+首次使用请在「账户」页添加自己的抖音账户。另开终端启动后台调度（或配置为系统守护进程，见 [docs/daemon.md](docs/daemon.md)）：
 
 ```bash
 npm run schedule
@@ -242,7 +242,7 @@ node src/index.js account move-profile work --to data/profile-work
 这是 macOS Gatekeeper 对**未签名且从浏览器下载**应用的常见拦截，并非安装包损坏。将应用拖入「应用程序」后，在终端执行一次即可：
 
 ```bash
-xattr -dr com.apple.quarantine "/Applications/心动投递.app"
+xattr -dr com.apple.quarantine "/Applications/火花计划.app"
 ```
 
 执行后直接双击打开，数据与登录态不受影响；每次覆盖升级新版本后执行一次即可。
